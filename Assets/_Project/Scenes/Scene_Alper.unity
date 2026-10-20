@@ -511,6 +511,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Enemy
   moveSpeed: 4
+  maxHealth: 50
+  currentHealth: 0
+  gold: {fileID: 8079812207101089055, guid: d9015926c6a228742bbd85daf384d5e3, type: 3}
   playerTags:
   - Player1
   - Player2

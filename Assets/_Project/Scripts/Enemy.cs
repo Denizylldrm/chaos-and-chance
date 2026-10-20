@@ -5,6 +5,11 @@ public class Enemy : MonoBehaviour
 {
     [Header("Enemy Options")]
     [SerializeField] private float moveSpeed = 4f;
+    [SerializeField] private float maxHealth = 50f;
+    [SerializeField] private float currentHealth;
+
+    [Header("Loot Ayarlarý")]
+    [SerializeField] private GameObject gold;
 
     [Header("Target Player Tags")]
     [SerializeField] private string[] playerTags = { "Player1", "Player2", "Player3", "Player4" };
@@ -15,20 +20,57 @@ public class Enemy : MonoBehaviour
 
     private Transform currentTarget;
     private Rigidbody rb;
-
+    private bool isDead = false; //Ayný anda iki mermi yerse çift altýn düþmesini engeller
+    private bool hasInitialized = false; // baþladýðý gibi ölmesini engelliyor.
     private void Awake()
     {
         rb = GetComponent<Rigidbody>();
         //Kapsül yürürken Devrilmemesi için x ve z'yi kilitleme kodu
         rb.constraints = RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ;
+
+        currentHealth = maxHealth;
+        hasInitialized = true;
+    }
+    //Ölüm Testi Current Healthý 0 yaparsan ölümü tetikler
+    public void OnValidate()
+    {
+        if (Application.isPlaying && hasInitialized && currentHealth <= 0f && !isDead)
+        {
+            Die();
+        }
     }
 
     private void FixedUpdate()
     {
+        if (isDead) return;
+        
         UpdateTarget();
         MoveTorwardsTarget();
     }
 
+    //silah veya mermiler bu fonksiyonu çaðýracak
+    public void TakeDamage(float damage)
+    {
+        if (isDead) return;
+        currentHealth -= damage;
+
+        if (currentHealth <= 0f)
+        {
+            Die();
+        }
+    }
+
+    private void Die()
+    { 
+        isDead = true;
+        //Altýn düþürme kontrolü
+        if(gold != null)
+        {
+            //yerin altýna kaçmamasý için olduðu son pozisyona 
+            Instantiate(gold, transform.position, Quaternion.identity);
+        }
+        Destroy(transform.root.gameObject);
+    }
     private void UpdateTarget()
     {
         //Jackpottan çýkan oyuncuya kilitlenme durumu
