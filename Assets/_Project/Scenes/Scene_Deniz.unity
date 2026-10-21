@@ -1416,7 +1416,7 @@ MonoBehaviour:
   attackRange: 20
   manualAimAssistAngle: 20
   firePoint: {fileID: 840619095}
-  projectilePrefab: {fileID: 3885316510871751589, guid: 7e2c45549c955b04dacd95d88c6458b2, type: 3}
+  projectilePrefab: {fileID: 7140350378686564705, guid: 69bdc726918e62e4386d44e43fef2d9a, type: 3}
 --- !u!23 &1252603439
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -1971,6 +1971,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::InGameStore
   itemName: "Y\xF6r\xFCnge Kalkan\u0131"
+  itemNameKey: ITEM_ORBIT_SHIELD
   cost: 50
   skillPrefabToGive: {fileID: 220431704486487573, guid: 508fed0bafb91a94f9176444f7dddc9a, type: 3}
   interactRange: 3

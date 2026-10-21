@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.EventSystems;
@@ -7,16 +8,18 @@ using TMPro;
 public class MainMenuController : MonoBehaviour
 {
     [Header("Sahne Ayarý")]
-    [Tooltip("Oyunu Baþlat'a basýnca yüklenecek sahnenin tam adý")]
     public string gameSceneName = "Scene_Deniz";
 
     [Header("Paneller (Ekranlar)")]
-    public GameObject mainPanel;              // Ýlk açýlan Tek / Çok Oyunculu seçim ekraný
-    public GameObject lobbyPanel;             // Karakter seçimi ve oda ayarlarý ekraný
-    public GameObject multiplayerTopBar;      // Sadece Çok Oyunculuda görünen üst ayar kutusu
+    public GameObject mainPanel;
+    public GameObject lobbyPanel;
+    public GameObject settingsPanel;
+    public GameObject multiplayerTopBar;
+
+    [Header("Ayarlar - Dil Seçici (< DÝL >)")]
+    public TextMeshProUGUI currentLanguageNameText;
 
     [Header("Karakter Seçimi")]
-    [Tooltip("Oluþturduðun Hýzlý ve Tank karakter kartlarýný buraya sürükle")]
     public CharacterData[] availableCharacters;
     public TextMeshProUGUI selectedCharacterText;
 
@@ -25,11 +28,9 @@ public class MainMenuController : MonoBehaviour
     public Button startGameButton;
     public TextMeshProUGUI readyButtonText;
 
-    [Header("Steam Test Modu (Steam Baðlanýnca Kapatýlacak)")]
-    [Tooltip("Açýksa: Unity'de test edebilmen için Davet butonuna basýnca arkadaþýn daveti kabul etmiþ gibi odaya ekler.\nKapalýysa: Sadece davet gönderir, gerçek oyuncunun girmesini bekler.")]
+    [Header("Steam Test Modu")]
     public bool testSimulateFriendJoin = true;
 
-    // Lobi içi durum deðiþkenleri
     private int currentCharacterIndex = 0;
     private int currentPlayersInLobby = 1;
     private bool isLocalPlayerReady = false;
@@ -44,15 +45,124 @@ public class MainMenuController : MonoBehaviour
             GameObject sessionObj = new GameObject("GameSessionManager");
             sessionObj.AddComponent<GameSessionManager>();
         }
+
+        AutoBindSceneButtons();
+    }
+
+    private void OnEnable()
+    {
+        LocalizationManager.OnLanguageChanged += RefreshAllDynamicTexts;
+    }
+
+    private void OnDisable()
+    {
+        LocalizationManager.OnLanguageChanged -= RefreshAllDynamicTexts;
     }
 
     private void Start()
     {
         ShowMainMenu();
         SelectCharacter(0);
+        UpdateLanguageSelectorUI();
     }
 
-    // --- 1. ANA MENÜ BUTON FONKSÝYONLARI ---
+    // L TUÞU ÝPTAL EDÝLDÝ - Update fonksiyonu tamamen silindi.
+
+    private void AutoBindSceneButtons()
+    {
+        Dictionary<string, string> textToKeyMap = new Dictionary<string, string>()
+        {
+            { "TEK OYUNCULU", "BTN_SINGLEPLAYER" },
+            { "ÇOK OYUNCULU", "BTN_MULTIPLAYER" },
+            { "AYARLAR", "BTN_SETTINGS" },
+            { "DÝL", "LBL_LANGUAGE" },
+            { "DÝLÝ", "LBL_LANGUAGE" }, // EKLENDÝ
+            { "DÝL:", "LBL_LANGUAGE" },
+            { "ÇIKIÞ", "BTN_QUIT" },
+            { "2 KÝÞÝ", "BTN_2PLAYERS" },
+            { "3 KÝÞÝ", "BTN_3PLAYERS" },
+            { "4 KÝÞÝ", "BTN_4PLAYERS" },
+            { "GÝZLÝLÝK DEÐÝÞTÝR", "BTN_PRIVACY" },
+            { "GÝZLÝLÝK", "BTN_PRIVACY" }, // EKLENDÝ
+            { "PRIVACY", "BTN_PRIVACY" },  // EKLENDÝ
+            { "+ ARKADAÞ DAVET ET", "BTN_INVITE" },
+            { "ARKADAÞ DAVET ET", "BTN_INVITE" },
+            { "+ INVITE FRIEND", "BTN_INVITE" }, // EKLENDÝ
+            { "HIZLI SEÇ", "BTN_CHAR_FAST" },
+            { "TANK SEÇ", "BTN_CHAR_TANK" },
+            { "OYUNU BAÞLAT", "BTN_START_GAME" },
+            { "GERÝ DÖN", "BTN_BACK" }
+        };
+
+        TMP_Text[] allTexts = FindObjectsByType<TMP_Text>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        foreach (TMP_Text tmp in allTexts)
+        {
+            if (tmp == selectedCharacterText || tmp == lobbyStatusText ||
+                tmp == readyButtonText || tmp == currentLanguageNameText)
+                continue;
+
+            LocalizedText loc = tmp.GetComponent<LocalizedText>();
+            if (loc != null && !string.IsNullOrEmpty(loc.translationKey))
+                continue;
+
+            string cleanText = tmp.text.Trim().ToUpperInvariant();
+            if (textToKeyMap.TryGetValue(cleanText, out string matchedKey))
+            {
+                if (loc == null) loc = tmp.gameObject.AddComponent<LocalizedText>();
+                loc.SetKey(matchedKey);
+            }
+        }
+    }
+
+    private void RefreshAllDynamicTexts()
+    {
+        SelectCharacter(currentCharacterIndex);
+        UpdateLobbyUI();
+        UpdateLanguageSelectorUI();
+    }
+
+    private void UpdateLanguageSelectorUI()
+    {
+        if (currentLanguageNameText != null)
+        {
+            currentLanguageNameText.text = LocalizationManager.Get("LANG_NAME");
+        }
+    }
+
+    public void OnClickOpenSettings()
+    {
+        mainPanel.SetActive(false);
+        lobbyPanel.SetActive(false);
+        if (settingsPanel != null) settingsPanel.SetActive(true);
+        UpdateLanguageSelectorUI();
+    }
+
+    public void OnClickNextLanguage()
+    {
+        LocalizationManager.NextLanguage();
+    }
+
+    public void OnClickPreviousLanguage()
+    {
+        LocalizationManager.PreviousLanguage();
+    }
+
+    public void OnClickToggleLanguage()
+    {
+        LocalizationManager.NextLanguage();
+    }
+
+    public void OnClickSetLanguage(string langCode)
+    {
+        LocalizationManager.SetLanguage(langCode);
+    }
+
+    public void ShowMainMenu()
+    {
+        mainPanel.SetActive(true);
+        lobbyPanel.SetActive(false);
+        if (settingsPanel != null) settingsPanel.SetActive(false);
+    }
 
     public void OnClickSingleplayer()
     {
@@ -61,6 +171,7 @@ public class MainMenuController : MonoBehaviour
         isLocalPlayerReady = true;
 
         mainPanel.SetActive(false);
+        if (settingsPanel != null) settingsPanel.SetActive(false);
         lobbyPanel.SetActive(true);
         multiplayerTopBar.SetActive(false);
 
@@ -70,41 +181,30 @@ public class MainMenuController : MonoBehaviour
     public void OnClickMultiplayer()
     {
         GameSessionManager.Instance.ConfigureMultiplayer(2, LobbyPrivacy.FriendsOnly);
-        currentPlayersInLobby = 1; // Odayý kuran kiþi (Sen)
+        currentPlayersInLobby = 1;
         isLocalPlayerReady = false;
 
         mainPanel.SetActive(false);
+        if (settingsPanel != null) settingsPanel.SetActive(false);
         lobbyPanel.SetActive(true);
         multiplayerTopBar.SetActive(true);
 
         UpdateLobbyUI();
     }
 
-    public void ShowMainMenu()
-    {
-        mainPanel.SetActive(true);
-        lobbyPanel.SetActive(false);
-    }
-
     public void OnClickQuit()
     {
         Application.Quit();
-        Debug.Log("Oyundan çýkýldý.");
     }
-
-    // --- 2. ÇOK OYUNCULU ODA AYARLARI (2-3-4 KÝÞÝ, GÝZLÝLÝK, DAVET) ---
 
     public void SetRoomCapacity(int capacity)
     {
         GameSessionManager.Instance.ConfigureMultiplayer(capacity, GameSessionManager.Instance.privacy);
-
-        // Kapasite düþürüldüyse fazla oyuncu sayýsýný sýnýrla ve Hazýr durumunu sýfýrla
         if (currentPlayersInLobby > capacity)
         {
             currentPlayersInLobby = capacity;
         }
         isLocalPlayerReady = false;
-
         UpdateLobbyUI();
     }
 
@@ -121,37 +221,25 @@ public class MainMenuController : MonoBehaviour
     public void OnClickInviteFriend()
     {
         int max = GameSessionManager.Instance.maxPlayers;
+        if (currentPlayersInLobby >= max) return;
 
-        if (currentPlayersInLobby >= max)
-        {
-            Debug.Log("[LOBÝ] Oda zaten tam kapasite dolu! Daha fazla davet gönderilemez.");
-            return;
-        }
-
-        // Gerçek Steam davet penceresi burada açýlacak (SteamFriends.ActivateGameOverlayInviteDialog)
-        Debug.Log("[STEAM] Steam arkadaþ davet penceresi açýldý, arkadaþýnýn katýlmasý bekleniyor...");
-
-        // Sadece Unity Editor içinde tek baþýna test yaparken odayý doldurabilmen için:
         if (testSimulateFriendJoin)
         {
             OnPlayerJoinedLobby();
         }
     }
 
-    // STEAM CALLBACK: Gerçekte bir oyuncu Steam lobisine girdiðinde bu fonksiyon çalýþacak
     public void OnPlayerJoinedLobby()
     {
         int max = GameSessionManager.Instance.maxPlayers;
         if (currentPlayersInLobby < max)
         {
             currentPlayersInLobby++;
-            isLocalPlayerReady = false; // Yeni biri girince herkes tekrar hazýr olmalý
-            Debug.Log($"[LOBÝ] Odaya yeni oyuncu katýldý! ({currentPlayersInLobby}/{max})");
+            isLocalPlayerReady = false;
             UpdateLobbyUI();
         }
     }
 
-    // STEAM CALLBACK: Bir oyuncu odadan çýkarsa bu fonksiyon çalýþacak
     public void OnPlayerLeftLobby()
     {
         if (currentPlayersInLobby > 1)
@@ -161,8 +249,6 @@ public class MainMenuController : MonoBehaviour
             UpdateLobbyUI();
         }
     }
-
-    // --- 3. KARAKTER SEÇÝMÝ VE HAZIR / BAÞLAT SÝSTEMÝ ---
 
     public void SelectCharacter(int index)
     {
@@ -174,10 +260,14 @@ public class MainMenuController : MonoBehaviour
 
         if (selectedCharacterText != null)
         {
-            selectedCharacterText.text =
-                $"<b>SEÇÝLEN KARAKTER: {chosen.characterName.ToUpper()}</b>\n" +
-                $"{chosen.description}\n\n" +
-                $"Can: {chosen.baseMaxHealth} | Hýz: {chosen.baseMoveSpeed} | Zýplama: {chosen.baseJumpForce}";
+            selectedCharacterText.text = LocalizationManager.Get(
+                "CHAR_INFO_FORMAT",
+                chosen.GetLocalizedName().ToUpper(),
+                chosen.GetLocalizedDescription(),
+                chosen.baseMaxHealth,
+                chosen.baseMoveSpeed,
+                chosen.baseJumpForce
+            );
         }
     }
 
@@ -189,20 +279,10 @@ public class MainMenuController : MonoBehaviour
 
     public void OnClickStartGame()
     {
-        // ÇOK OYUNCULU KATI KONTROL: Oda tam dolmadan ve hazýr olmadan kesinlikle baþlatma!
         if (GameSessionManager.Instance.isMultiplayer)
         {
             int max = GameSessionManager.Instance.maxPlayers;
-            if (currentPlayersInLobby < max)
-            {
-                Debug.LogWarning($"[LOBÝ] Oyun baþlatýlamaz! Oda {max} kiþilik ama odada {currentPlayersInLobby} kiþi var.");
-                return;
-            }
-            if (!isLocalPlayerReady)
-            {
-                Debug.LogWarning("[LOBÝ] Oyun baþlatýlamaz! Henüz Hazýr Olmadýnýz.");
-                return;
-            }
+            if (currentPlayersInLobby < max || !isLocalPlayerReady) return;
         }
 
         if (GameSessionManager.Instance.selectedCharacter == null && availableCharacters.Length > 0)
@@ -210,7 +290,6 @@ public class MainMenuController : MonoBehaviour
             GameSessionManager.Instance.selectedCharacter = availableCharacters[0];
         }
 
-        // Sahne geçiþinde UI.Image MissingReferenceException hatasýný önlemek için seçili UI objesini býrak
         if (EventSystem.current != null)
         {
             EventSystem.current.SetSelectedGameObject(null);
@@ -228,42 +307,39 @@ public class MainMenuController : MonoBehaviour
         {
             if (!GameSessionManager.Instance.isMultiplayer)
             {
-                lobbyStatusText.text = "MOD: TEK OYUNCULU (Karakterini seç ve baþla)";
+                lobbyStatusText.text = LocalizationManager.Get("LOBBY_SINGLEPLAYER_INFO");
             }
             else
             {
                 string privacyStr = (GameSessionManager.Instance.privacy == LobbyPrivacy.FriendsOnly)
-                    ? "Sadece Arkadaþlar"
-                    : "Herkese Açýk";
+                    ? LocalizationManager.Get("PRIVACY_FRIENDS")
+                    : LocalizationManager.Get("PRIVACY_PUBLIC");
 
                 int needed = max - currentPlayersInLobby;
                 string roomRequirementMsg = isRoomFull
-                    ? "<color=green>(Oda Tam Dolu! Hazýr olup baþlatabilirsin)</color>"
-                    : $"<color=yellow>(Baþlamak için {needed} oyuncunun daha odaya girmesi bekleniyor!)</color>";
+                    ? LocalizationManager.Get("LOBBY_ROOM_FULL")
+                    : LocalizationManager.Get("LOBBY_WAITING_PLAYERS", needed);
 
-                lobbyStatusText.text =
-                    $"ODA KAPASÝTESÝ: {max} Kiþilik | GÝZLÝLÝK: {privacyStr}\n" +
-                    $"ODADAKÝ OYUNCULAR: {currentPlayersInLobby} / {max} {roomRequirementMsg}";
+                lobbyStatusText.text = LocalizationManager.Get(
+                    "LOBBY_STATUS_FORMAT",
+                    max,
+                    privacyStr,
+                    currentPlayersInLobby,
+                    roomRequirementMsg
+                );
             }
         }
 
         if (readyButtonText != null)
         {
-            readyButtonText.text = isLocalPlayerReady ? "HAZIRSIN (Ýptal)" : "HAZIR OL";
+            readyButtonText.text = isLocalPlayerReady
+                ? LocalizationManager.Get("BTN_READY_CANCEL")
+                : LocalizationManager.Get("BTN_READY");
         }
 
-        // OYUNU BAÞLAT BUTONU KÝLÝDÝ:
-        // Tek oyunculuda her zaman açýk; Çok oyunculuda ise SADECE oda tam doluysa (2/2, 3/3, 4/4) VE Hazýr olunduysa açýk!
         if (startGameButton != null)
         {
-            if (!GameSessionManager.Instance.isMultiplayer)
-            {
-                startGameButton.interactable = true;
-            }
-            else
-            {
-                startGameButton.interactable = isRoomFull && isLocalPlayerReady;
-            }
+            startGameButton.interactable = !GameSessionManager.Instance.isMultiplayer || (isRoomFull && isLocalPlayerReady);
         }
     }
 }

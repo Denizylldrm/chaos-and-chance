@@ -1,6 +1,6 @@
 using UnityEngine;
 using UnityEngine.UI;
-using TMPro; // Unity'nin yeni nesil yüksek çözünürlüklü yazý sistemi
+using TMPro;
 
 public class UIManager : MonoBehaviour
 {
@@ -15,19 +15,18 @@ public class UIManager : MonoBehaviour
 
     private void Start()
     {
-        // Sahnedeki (senin kontrol ettiðin) kendi oyuncunu bulur
         localPlayer = FindFirstObjectByType<PlayerStats>();
     }
 
     private void Update()
     {
-        // Ortak Kasa Güncellemesi (GameManager'dan anlýk çeker)
+        // Ortak Kasa Güncellemesi (Seçili dile göre "ORTAK KASA: 10" veya "SHARED GOLD: 10" yazar)
         if (GameManager.Instance != null && sharedGoldText != null)
         {
-            sharedGoldText.text = "ORTAK KASA: " + GameManager.Instance.sharedGold.ToString();
+            sharedGoldText.text = LocalizationManager.Get("UI_SHARED_GOLD", GameManager.Instance.sharedGold);
         }
 
-        // Can Barý Güncellemesi (Kendi PlayerStats'ýndan anlýk çeker)
+        // Can Barý Güncellemesi
         if (localPlayer != null && healthBar != null)
         {
             healthBar.maxValue = localPlayer.maxHealth;
@@ -35,7 +34,6 @@ public class UIManager : MonoBehaviour
 
             if (healthText != null)
             {
-                // Can küsuratlýysa (Örn: 99.5) ekranda tam sayý (100) göstersin diye CeilToInt kullanýyoruz
                 healthText.text = Mathf.CeilToInt(localPlayer.currentHealth).ToString() + " / " + localPlayer.maxHealth.ToString();
             }
         }
