@@ -7,6 +7,10 @@ public class Enemy : MonoBehaviour
     [SerializeField] private float moveSpeed = 4f;
     [SerializeField] private float maxHealth = 50f;
     [SerializeField] private float currentHealth;
+    [SerializeField] private float armor = 0f;
+    [SerializeField] private float armorConstantK = 100f;
+    //zýrhýn engellediði hasar yüzdesi
+    [SerializeField] private float damageMitigationPercent;
 
     [Header("Loot Ayarlarý")]
     [SerializeField] private GameObject gold;
@@ -34,12 +38,35 @@ public class Enemy : MonoBehaviour
     //Ölüm Testi Current Healthý 0 yaparsan ölümü tetikler
     public void OnValidate()
     {
+        //zýrhý deðiþtirdiðinde yüzdesel olarak karþýlýðýný hesaplama
+        UpdateMitingationDisplay();
+
         if (Application.isPlaying && hasInitialized && currentHealth <= 0f && !isDead)
         {
             Die();
         }
     }
+    private void UpdateMitingationDisplay()
+    {
+        if (armorConstantK <= 0f) armorConstantK = 100f;
+        // formül: % == armor / (armor + k)
+        float mitigation = CalculateMitigation();
+        damageMitigationPercent = Mathf.Round(mitigation * 100f);
+        
+    }
 
+    public float CalculateMitigation()
+    {
+
+        if (armor >= 0f)
+        {
+            return armor / (armor + armorConstantK);
+        }
+        else 
+        { 
+            return -(-armor / (-armor + armorConstantK));   
+        }
+    }
     private void FixedUpdate()
     {
         if (isDead) return;
@@ -49,11 +76,14 @@ public class Enemy : MonoBehaviour
     }
 
     //silah veya mermiler bu fonksiyonu çaðýracak
-    public void TakeDamage(float damage)
+    public void TakeDamage(float rawDamage)
     {
         if (isDead) return;
-        currentHealth -= damage;
 
+        float mitigation = CalculateMitigation();
+        float finalDamage = rawDamage * (1f-mitigation);
+        currentHealth -= finalDamage;
+        Debug.Log($"Ham hasar: {rawDamage} | zýrh sonrasý net hasar: {finalDamage:F1} | Kalan Can: {currentHealth:F1}");
         if (currentHealth <= 0f)
         {
             Die();
