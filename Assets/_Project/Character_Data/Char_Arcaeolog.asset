@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 10777dd5e524b35409ff2a1d04a6ff70, type: 3}
+  m_Name: Char_Arcaeolog
+  m_EditorClassIdentifier: Assembly-CSharp::CharacterData
+  characterName: Arkeolog
+  description: "Kemik atar ve kemik k\u0131rar bir tarih\xE7i."
+  characterNameKey: Arcaeolog
+  descriptionKey: 
+  characterColor: {r: 0, g: 1, b: 1, a: 1}
+  baseMaxHealth: 100
+  baseMoveSpeed: 10
+  baseJumpForce: 4
+  baseJumpDistance: 8
+  baseDamageMultiplier: 1
+  startingWeaponPrefab: {fileID: 660455210556711225, guid: d9c65312583247b4f9cc852eca0544b2, type: 3}
+  characterPrefab: {fileID: 6222779829787425138, guid: 6448f7a9b252f034ea70e9f90879a387, type: 3}

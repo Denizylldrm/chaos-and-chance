@@ -11,8 +11,6 @@ public class CharacterData : ScriptableObject
     public string characterNameKey = "";
     public string descriptionKey = "";
 
-    public Color characterColor = Color.cyan;
-
     [Header("Baþlangýç Ýstatistikleri")]
     public float baseMaxHealth = 100f;
     public float baseMoveSpeed = 10f;
@@ -22,6 +20,9 @@ public class CharacterData : ScriptableObject
 
     [Header("Baþlangýç Silahý / Yeteneði")]
     public GameObject startingWeaponPrefab;
+
+    [Header("Referanslar")]
+    public GameObject characterPrefab;
 
     public string GetLocalizedName()
     {
