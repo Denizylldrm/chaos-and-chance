@@ -21,10 +21,16 @@ public class PlayerMovement : MonoBehaviour
     private Vector3 velocity;
     private Vector3 jumpForwardMomentum;
 
+    // YENÝ: Arkeolog karakterinin animasyon beyni
+    private Animator animator;
+
     private void Awake()
     {
         controller = GetComponent<CharacterController>();
         stats = GetComponent<PlayerStats>();
+
+        // YENÝ: Player'ýn içindeki (çocuðundaki) Animator bileþenini otomatik bulur
+        animator = GetComponentInChildren<Animator>();
 
         if (cameraTransform == null && Camera.main != null)
         {
@@ -42,19 +48,26 @@ public class PlayerMovement : MonoBehaviour
             jumpForwardMomentum = Vector3.zero;
         }
 
-        float horizontal = Input.GetAxisRaw("Horizontal");
-        float vertical = Input.GetAxisRaw("Vertical");
-        Vector3 inputDir = new Vector3(horizontal, 0f, vertical).normalized;
+        // YENÝ: Animasyonlarýn yumuþak (Smooth) geçmesi için GetAxisRaw yerine GetAxis kullanýyoruz
+        float horizontal = Input.GetAxis("Horizontal");
+        float vertical = Input.GetAxis("Vertical");
 
+        Vector3 inputDir = new Vector3(horizontal, 0f, vertical).normalized;
         Vector3 moveDir = Vector3.zero;
 
-        // 1. Hareket Yönünü Hesaplama (WASD daima kameraya göre çalýþýr)
+        // YENÝ: Klavyeden gelen WASD (X ve Y) deðerlerini doðrudan kurduðumuz Blend Tree'ye gönder
+        if (animator != null)
+        {
+            animator.SetFloat("InputX", horizontal);
+            animator.SetFloat("InputY", vertical);
+        }
+
+        // 1. Hareket Yönünü Hesaplama
         if (inputDir.magnitude >= 0.1f)
         {
             float moveAngle = Mathf.Atan2(inputDir.x, inputDir.z) * Mathf.Rad2Deg + cameraTransform.eulerAngles.y;
             moveDir = Quaternion.Euler(0f, moveAngle, 0f) * Vector3.forward;
 
-            // Eski Mod: Eðer Kiting kapalýysa karakter koþtuðu yöne döner
             if (!faceCameraDirection)
             {
                 Quaternion targetRotation = Quaternion.Euler(0f, moveAngle, 0f);
@@ -62,7 +75,7 @@ public class PlayerMovement : MonoBehaviour
             }
         }
 
-        // 2. YENÝ PROFESYONEL MOD: Karakter daima kameranýn baktýðý yere döner
+        // 2. Kiting (Vur-Kaç) Yön Modu
         if (faceCameraDirection && cameraTransform != null)
         {
             float cameraYaw = cameraTransform.eulerAngles.y;

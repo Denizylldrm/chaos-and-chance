@@ -1,31 +1,34 @@
 using UnityEngine;
+using System.Collections.Generic;
+
+// FARKLI DÜÞMANLARI, ÝHTÝMALLERÝ VE ZAMANLAMALARI TUTAN YAPI
+[System.Serializable]
+public class SpawnableEnemy
+{
+    public GameObject enemyPrefab;
+
+    [Tooltip("Doðma þansý (Örn: Normal için 80, Büyük için 20)")]
+    public float spawnWeight = 100f;
+
+    [Tooltip("Bu düþmanýn çýkmaya baþlamasý için geçmesi gereken SÜRE (Saniye). Örn: 60 yazarsan 1. dakikadan sonra çýkmaya baþlar.")]
+    public float unlockTime = 0f;
+}
 
 public class EnemySpawner : MonoBehaviour
 {
     [Header("Dalga (Wave) Ayarlarý")]
-    [Tooltip("Doðacak düþman prefabý")]
-    public GameObject enemyPrefab;
-
-    [Tooltip("Düþmanlarýn oyuncudan ne kadar uzakta rastgele doðacaðý (Daire yarýçapý)")]
+    public SpawnableEnemy[] enemyTypes;
     public float spawnRadius = 25f;
-
-    [Tooltip("Oyuncu sayýsý arttýkça doðma süresi hýzlanýr mý? (Açýksa 4 kiþide çok daha fazla düþman gelir)")]
     public bool scaleWithPlayerCount = true;
 
     [Header("Zorluk Çarpanlarý")]
-    [Tooltip("Kaç saniyede bir oyunun zorluk seviyesi 1 artacak?")]
-    public float timePerDifficultyLevel = 30f; // Her 30 saniyede bir düþmanlar güçlenir
-
-    [Tooltip("Baþlangýçta kaç saniyede bir düþman doðsun?")]
+    public float timePerDifficultyLevel = 30f;
     public float baseSpawnInterval = 2f;
-
-    [Tooltip("Zorluk arttýkça düþmanlarýn alacaðý bonus istatistikler")]
     public float bonusHealthPerLevel = 15f;
     public float bonusDamagePerLevel = 3f;
     public float bonusArmorPerLevel = 2f;
     public float bonusSpeedPerLevel = 0.2f;
 
-    // Arka plan takip deðiþkenleri
     private float timer = 0f;
     private float spawnTimer = 0f;
     private int currentDifficultyLevel = 0;
@@ -33,25 +36,15 @@ public class EnemySpawner : MonoBehaviour
 
     private void Update()
     {
-        // Zamaný iþlet ve zorluk seviyesini hesapla
         timer += Time.deltaTime;
         currentDifficultyLevel = Mathf.FloorToInt(timer / timePerDifficultyLevel);
 
-        // Yaþayan oyuncu sayýsýný bul (Lobi kalabalýksa düþman daha hýzlý doðar)
-        if (scaleWithPlayerCount)
-        {
-            CountAlivePlayers();
-        }
+        if (scaleWithPlayerCount) CountAlivePlayers();
 
-        // Doðma süresini zorluða ve oyuncu sayýsýna göre hesapla (Minimum 0.3 saniyeye kadar düþebilir)
         float currentSpawnInterval = baseSpawnInterval / (1f + (currentDifficultyLevel * 0.2f));
-        if (scaleWithPlayerCount && alivePlayerCount > 0)
-        {
-            currentSpawnInterval /= alivePlayerCount;
-        }
-        currentSpawnInterval = Mathf.Max(0.3f, currentSpawnInterval); // Aþýrý spam'i engelleme
+        if (scaleWithPlayerCount && alivePlayerCount > 0) currentSpawnInterval /= alivePlayerCount;
+        currentSpawnInterval = Mathf.Max(0.3f, currentSpawnInterval);
 
-        // Düþman doður
         spawnTimer += Time.deltaTime;
         if (spawnTimer >= currentSpawnInterval)
         {
@@ -62,20 +55,52 @@ public class EnemySpawner : MonoBehaviour
 
     private void SpawnEnemy()
     {
-        if (enemyPrefab == null) return;
+        if (enemyTypes == null || enemyTypes.Length == 0) return;
+        if (GameManager.Instance == null) return;
 
-        // 1. Haritanýn etrafýnda rastgele bir nokta bul (X ve Z ekseninde bir daire)
+        float currentTime = GameManager.Instance.survivalTime;
+
+        // 1. Sadece süresi gelmiþ (kilidi açýlmýþ) düþmanlarý bir listeye topla
+        List<SpawnableEnemy> unlockedEnemies = new List<SpawnableEnemy>();
+        float totalWeight = 0f;
+
+        foreach (var et in enemyTypes)
+        {
+            if (currentTime >= et.unlockTime)
+            {
+                unlockedEnemies.Add(et);
+                totalWeight += et.spawnWeight;
+            }
+        }
+
+        // Eðer henüz hiçbir düþmanýn süresi gelmediyse çýk (Hata önleyici)
+        if (unlockedEnemies.Count == 0) return;
+
+        // 2. Aðýrlýklý Rastgele Seçim (Sadece kilidi açýlanlar arasýndan zar at)
+        float randomVal = Random.Range(0f, totalWeight);
+        GameObject selectedPrefab = null;
+
+        float currentWeight = 0f;
+        foreach (var et in unlockedEnemies)
+        {
+            currentWeight += et.spawnWeight;
+            if (randomVal <= currentWeight)
+            {
+                selectedPrefab = et.enemyPrefab;
+                break;
+            }
+        }
+
+        if (selectedPrefab == null) return;
+
+        // 3. Seçilen düþmaný haritada rastgele bir yere doður
         Vector2 randomCircle = Random.insideUnitCircle.normalized * spawnRadius;
-        Vector3 spawnPosition = new Vector3(randomCircle.x, 0f, randomCircle.y);
+        Vector3 spawnPosition = new Vector3(randomCircle.x, 1f, randomCircle.y);
 
-        // Noktanýn zemine tam oturmasýný saðla
-        spawnPosition.y = 1f;
+        GameObject spawnedEnemy = Instantiate(selectedPrefab, spawnPosition, Quaternion.identity);
+        Enemy enemyScript = spawnedEnemy.GetComponentInChildren<Enemy>();
 
-        // 2. Düþmaný Doður
-        GameObject spawnedEnemy = Instantiate(enemyPrefab, spawnPosition, Quaternion.identity);
-        Enemy enemyScript = spawnedEnemy.GetComponentInChildren<Enemy>(); // Prefab'ýn child'ýndaki scripti bulur
-
-        // 3. Düþmana Seviyesine Göre "Buff" (Güçlendirme) Bas
+        // 4. Zamanla güçlenen statlarý (Buff) uygula
         if (enemyScript != null && currentDifficultyLevel > 0)
         {
             float extraHealth = currentDifficultyLevel * bonusHealthPerLevel;
@@ -95,6 +120,6 @@ public class EnemySpawner : MonoBehaviour
         {
             if (!p.isDead) count++;
         }
-        alivePlayerCount = Mathf.Max(1, count); // En az 1 say
+        alivePlayerCount = Mathf.Max(1, count);
     }
 }

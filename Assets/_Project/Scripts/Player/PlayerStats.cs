@@ -31,7 +31,7 @@ public class PlayerStats : MonoBehaviour
 
     private void ApplySelectedCharacter()
     {
-        // Eðer menüden bir karakter seçildiyse istatistiklerini ve rengini oyuncuya uygula
+        // Eðer menüden bir karakter seçildiyse istatistiklerini oyuncuya uygula
         if (GameSessionManager.Instance != null && GameSessionManager.Instance.selectedCharacter != null)
         {
             CharacterData data = GameSessionManager.Instance.selectedCharacter;
@@ -40,13 +40,6 @@ public class PlayerStats : MonoBehaviour
             jumpForce = data.baseJumpForce;
             jumpDistance = data.baseJumpDistance;
             damageMultiplier = data.baseDamageMultiplier;
-
-            // Kapsülün (Visuals) rengini seçilen karakterin rengine boya
-            MeshRenderer renderer = GetComponentInChildren<MeshRenderer>();
-            if (renderer != null)
-            {
-                renderer.material.color = data.characterColor;
-            }
 
             Debug.Log($"[KARAKTER YÜKLENDÝ] Seçilen Karakter: {data.characterName}");
         }

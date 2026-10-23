@@ -11,6 +11,9 @@ public class UIManager : MonoBehaviour
     public Slider healthBar;
     public TextMeshProUGUI healthText;
 
+    [Header("Oyun Sayacý")]
+    public TextMeshProUGUI timerText; // EKRANDAKÝ SÜRE YAZISI
+
     private PlayerStats localPlayer;
 
     private void Start()
@@ -20,13 +23,11 @@ public class UIManager : MonoBehaviour
 
     private void Update()
     {
-        // Ortak Kasa Güncellemesi (Seçili dile göre "ORTAK KASA: 10" veya "SHARED GOLD: 10" yazar)
         if (GameManager.Instance != null && sharedGoldText != null)
         {
             sharedGoldText.text = LocalizationManager.Get("UI_SHARED_GOLD", GameManager.Instance.sharedGold);
         }
 
-        // Can Barý Güncellemesi
         if (localPlayer != null && healthBar != null)
         {
             healthBar.maxValue = localPlayer.maxHealth;
@@ -36,6 +37,14 @@ public class UIManager : MonoBehaviour
             {
                 healthText.text = Mathf.CeilToInt(localPlayer.currentHealth).ToString() + " / " + localPlayer.maxHealth.ToString();
             }
+        }
+
+        // Sayacý MM:SS (Dakika:Saniye) formatýnda ekrana yazdýr
+        if (GameManager.Instance != null && timerText != null)
+        {
+            int minutes = Mathf.FloorToInt(GameManager.Instance.survivalTime / 60f);
+            int seconds = Mathf.FloorToInt(GameManager.Instance.survivalTime % 60f);
+            timerText.text = string.Format("{0:00}:{1:00}", minutes, seconds);
         }
     }
 }
