@@ -24,17 +24,28 @@ public class CharacterData : ScriptableObject
     [Header("Referanslar")]
     public GameObject characterPrefab;
 
+    [Header("Lobi Vitrin ve Çerçeve Ayarlarý")]
+    [Tooltip("Boþ býrakýrsan sistem 3D modelin hareketsiz fotoðrafýný otomatik çeker!")]
+    public Sprite characterIcon;
+    [Tooltip("3D önizleme panelindeki modelin pozisyon ince ayarý")]
+    public Vector3 previewPositionOffset = Vector3.zero;
+    [Tooltip("3D önizleme panelindeki modelin büyüklük çarpaný")]
+    public float previewScale = 1f;
+
     public string GetLocalizedName()
     {
-        if (!string.IsNullOrEmpty(characterNameKey))
-            return LocalizationManager.Get(characterNameKey);
-
-        // Inspector'da key girilmediyse isme göre otomatik çevir
         string lower = characterName.ToLowerInvariant();
+        string keyLower = characterNameKey != null ? characterNameKey.ToLowerInvariant() : "";
+
+        if (lower.Contains("arkeolog") || lower.Contains("arcaeolog") || keyLower.Contains("arcaeolog"))
+            return LocalizationManager.Get("CHAR_ARCH_NAME");
         if (lower.Contains("muz") || lower.Contains("hýz") || lower.Contains("hiz") || lower.Contains("fast"))
             return LocalizationManager.Get("CHAR_FAST_NAME");
         if (lower.Contains("tank"))
             return LocalizationManager.Get("CHAR_TANK_NAME");
+
+        if (!string.IsNullOrEmpty(characterNameKey))
+            return LocalizationManager.Get(characterNameKey);
 
         return characterName;
     }
@@ -45,6 +56,10 @@ public class CharacterData : ScriptableObject
             return LocalizationManager.Get(descriptionKey);
 
         string lower = characterName.ToLowerInvariant();
+        string keyLower = characterNameKey != null ? characterNameKey.ToLowerInvariant() : "";
+
+        if (lower.Contains("arkeolog") || lower.Contains("arcaeolog") || keyLower.Contains("arcaeolog"))
+            return LocalizationManager.Get("CHAR_ARCH_DESC");
         if (lower.Contains("muz") || lower.Contains("hýz") || lower.Contains("hiz") || lower.Contains("fast"))
             return LocalizationManager.Get("CHAR_FAST_DESC");
         if (lower.Contains("tank"))
