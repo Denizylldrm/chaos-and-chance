@@ -34,20 +34,22 @@ public class MainMenuController : MonoBehaviour
     [Header("3. Oyuncu Ýsimlerinin Altýndaki Seçilen Karakter Çerçeveleri")]
     public Image[] playerSlotPortraitImages;
 
-    [Header("Büyük Panel (Canlý 3D Vitrin) Kamera Kadraj Ayarlarý")]
-    [Tooltip("0.5 = Tam Boy Ortasý | 0.8 = Baþ Hizasý")]
-    [Range(0.1f, 1.2f)] public float liveCameraHeightRatio = 0.52f;
-    [Tooltip("Kamera uzaklýðý (Küçüldükçe yakýnlaþýr, büyüdükçe uzaklaþýr)")]
-    [Range(0.4f, 3.0f)] public float liveCameraDistanceMultiplier = 1.35f;
-    [Range(-25f, 25f)] public float liveCameraPitch = 4f;
-    public float previewRotateSpeed = 120f;
+    [Header("--- KADRAJ AYARLARI (CANLI TEST) ---")]
+    [Tooltip("Ayarlarýný deðiþtirmek istediðin karakterin sýrasý (0 = Ýlk Karakter, 1 = Ýkinci)")]
+    public int editingCharacterIndex = 0;
 
-    [Header("Küçük Kare Çerçeve (Hareketsiz Fotoðraf) Kadraj Ayarlarý")]
-    [Tooltip("0.78 = Göðüs ve Yüz Portresi | 0.5 = Tam Boy")]
+    [Header("Büyük Panel (3D Vitrin) Ayarlarý")]
+    [Range(0.1f, 1.2f)] public float liveHeightRatio = 0.52f;
+    [Range(0.4f, 3.0f)] public float liveDistanceMultiplier = 1.35f;
+    [Range(-25f, 25f)] public float liveCameraPitch = 4f;
+
+    [Header("Küçük Kare Fotoðraf (2D Portre) Ayarlarý")]
     [Range(0.1f, 1.2f)] public float portraitHeightRatio = 0.78f;
-    [Tooltip("Fotoðraf yakýnlýðý (0.5 = Yakýn Portre | 1.3 = Tam Boy)")]
     [Range(0.25f, 2.5f)] public float portraitDistanceMultiplier = 0.55f;
     [Range(-25f, 25f)] public float portraitCameraPitch = 6f;
+
+    [Header("Genel Kontroller")]
+    public float previewRotateSpeed = 120f;
 
     [Header("Çok Oyunculu Oda & Lobi UI")]
     public TextMeshProUGUI lobbyStatusText;
@@ -71,14 +73,13 @@ public class MainMenuController : MonoBehaviour
     private RenderTexture livePreviewRT;
     private Sprite[] generatedPortraits;
 
-    // Canlý Model Boyut Verileri
     private float currentModelMinY = 0f;
     private float currentModelHeight = 2f;
 
-    // Play Modunda Canlý Portre Güncelleme Takibi
-    private float lastPortraitHeight;
-    private float lastPortraitDist;
-    private float lastPortraitPitch;
+    // Canlý kaydýrýcý deðiþimi takibi
+    private int lastEditingIndex = -1;
+    private float lastLiveH, lastLiveD, lastLiveP;
+    private float lastPortH, lastPortD, lastPortP;
 
     private void Awake()
     {
@@ -120,9 +121,7 @@ public class MainMenuController : MonoBehaviour
 
     private void Start()
     {
-        lastPortraitHeight = portraitHeightRatio;
-        lastPortraitDist = portraitDistanceMultiplier;
-        lastPortraitPitch = portraitCameraPitch;
+        lastEditingIndex = -1; // Update metodunda ilk karede tetiklenmesini saðlar
 
         GenerateStatic3DPortraitsAndSetupGrid();
         ClearPlayerSlotPortraits();
@@ -136,22 +135,74 @@ public class MainMenuController : MonoBehaviour
 
     private void Update()
     {
-        // Play modunda küçük kare fotoðraf ayarlarý deðiþtirilirse anýnda yeniden fotoðraf çek!
-        if (Mathf.Abs(lastPortraitHeight - portraitHeightRatio) > 0.001f ||
-            Mathf.Abs(lastPortraitDist - portraitDistanceMultiplier) > 0.001f ||
-            Mathf.Abs(lastPortraitPitch - portraitCameraPitch) > 0.001f)
+        if (availableCharacters == null || availableCharacters.Length == 0) return;
+
+        // editingCharacterIndex deðerini dizinin sýnýrlarý içinde güvenli tut
+        editingCharacterIndex = Mathf.Clamp(editingCharacterIndex, 0, availableCharacters.Length - 1);
+        CharacterData activeData = availableCharacters[editingCharacterIndex];
+
+        // Inspector'dan baþka karaktere geçildiyse, slider'larý o karakterin mevcut ayarýna eþitle
+        if (lastEditingIndex != editingCharacterIndex)
         {
-            lastPortraitHeight = portraitHeightRatio;
-            lastPortraitDist = portraitDistanceMultiplier;
-            lastPortraitPitch = portraitCameraPitch;
-            GenerateStatic3DPortraitsAndSetupGrid();
-            if (confirmedCharacterIndex >= 0) UpdateLocalPlayerSlotPortrait(confirmedCharacterIndex);
+            liveHeightRatio = activeData.customLiveHeightRatio;
+            liveDistanceMultiplier = activeData.customLiveDistanceMult;
+            liveCameraPitch = activeData.customLivePitch;
+
+            portraitHeightRatio = activeData.customPortraitHeightRatio;
+            portraitDistanceMultiplier = activeData.customPortraitDistanceMult;
+            portraitCameraPitch = activeData.customPortraitPitch;
+
+            lastLiveH = liveHeightRatio; lastLiveD = liveDistanceMultiplier; lastLiveP = liveCameraPitch;
+            lastPortH = portraitHeightRatio; lastPortD = portraitDistanceMultiplier; lastPortP = portraitCameraPitch;
+
+            lastEditingIndex = editingCharacterIndex;
         }
 
-        // Ön inceleme paneli açýksa kamerayý canlý güncelle ve fareyle döndürmeye izin ver
+        // --- 1. KAYDIRICI (SLIDER) KONTROLLERÝ ---
+        // Artýk bu blok panelin açýk olup olmamasýndan BAÐIMSIZ olarak her zaman çalýþýr!
+        bool liveChanged = false;
+        if (Mathf.Abs(lastLiveH - liveHeightRatio) > 0.001f ||
+            Mathf.Abs(lastLiveD - liveDistanceMultiplier) > 0.001f ||
+            Mathf.Abs(lastLiveP - liveCameraPitch) > 0.001f)
+        {
+            activeData.customLiveHeightRatio = liveHeightRatio;
+            activeData.customLiveDistanceMult = liveDistanceMultiplier;
+            activeData.customLivePitch = liveCameraPitch;
+
+            lastLiveH = liveHeightRatio; lastLiveD = liveDistanceMultiplier; lastLiveP = liveCameraPitch;
+            liveChanged = true;
+        }
+
+        bool portChanged = false;
+        if (Mathf.Abs(lastPortH - portraitHeightRatio) > 0.001f ||
+            Mathf.Abs(lastPortD - portraitDistanceMultiplier) > 0.001f ||
+            Mathf.Abs(lastPortP - portraitCameraPitch) > 0.001f)
+        {
+            activeData.customPortraitHeightRatio = portraitHeightRatio;
+            activeData.customPortraitDistanceMult = portraitDistanceMultiplier;
+            activeData.customPortraitPitch = portraitCameraPitch;
+
+            lastPortH = portraitHeightRatio; lastPortD = portraitDistanceMultiplier; lastPortP = portraitCameraPitch;
+            portChanged = true;
+        }
+
+        // 2D Portre ayarý deðiþtiyse UI fotoðraflarýný yeniden çek
+        if (portChanged)
+        {
+            GenerateStatic3DPortraitsAndSetupGrid();
+            if (confirmedCharacterIndex >= 0)
+            {
+                UpdateLocalPlayerSlotPortrait(confirmedCharacterIndex);
+            }
+        }
+
+        // --- 2. SADECE 3D PANEL AÇIKSA YAPILACAKLAR ---
         if (characterInspectPanel != null && characterInspectPanel.activeSelf && current3DPreviewInstance != null)
         {
-            ApplyLiveCameraTransform();
+            if (liveChanged && previewingCharacterIndex == editingCharacterIndex)
+            {
+                ApplyLiveCameraTransform(activeData);
+            }
 
             if (Input.GetMouseButton(0))
             {
@@ -161,7 +212,6 @@ public class MainMenuController : MonoBehaviour
         }
     }
 
-    // --- OTOMATÝK 3D VÝTRÝN VE PORTRE STÜDYOSU ---
     private void Setup3DPreviewStudio()
     {
         studioRoot = new GameObject("3D_CharacterPreviewStudio");
@@ -215,22 +265,21 @@ public class MainMenuController : MonoBehaviour
         height = Mathf.Max(0.5f, bounds.size.y);
     }
 
-    private void ApplyLiveCameraTransform()
+    private void ApplyLiveCameraTransform(CharacterData data)
     {
-        if (studioCamera == null) return;
+        if (studioCamera == null || data == null) return;
 
-        float targetY = currentModelMinY + (currentModelHeight * liveCameraHeightRatio);
-        float distance = currentModelHeight * liveCameraDistanceMultiplier;
+        float targetY = currentModelMinY + (currentModelHeight * data.customLiveHeightRatio);
+        float distance = currentModelHeight * data.customLiveDistanceMult;
 
         studioCamera.transform.localPosition = new Vector3(0f, targetY, distance);
-        studioCamera.transform.localEulerAngles = new Vector3(liveCameraPitch, 180f, 0f);
+        studioCamera.transform.localEulerAngles = new Vector3(data.customLivePitch, 180f, 0f);
     }
 
     public void GenerateStatic3DPortraitsAndSetupGrid()
     {
         if (availableCharacters == null) return;
 
-        // Eðer canlý model açýksa fotoðraf çekilirken üst üste binmemesi için geçici gizle
         bool wasLiveActive = current3DPreviewInstance != null && current3DPreviewInstance.activeSelf;
         if (wasLiveActive) current3DPreviewInstance.SetActive(false);
 
@@ -271,7 +320,12 @@ public class MainMenuController : MonoBehaviour
         if (wasLiveActive)
         {
             current3DPreviewInstance.SetActive(true);
-            ApplyLiveCameraTransform();
+
+            // Paneli geri açarken sadece previewingCharacterIndex sýnýrlarý içindeyse uygula
+            if (previewingCharacterIndex >= 0 && previewingCharacterIndex < availableCharacters.Length)
+            {
+                ApplyLiveCameraTransform(availableCharacters[previewingCharacterIndex]);
+            }
         }
     }
 
@@ -288,17 +342,17 @@ public class MainMenuController : MonoBehaviour
         if (anim != null)
         {
             anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            anim.SetBool("IsGrounded", true);
             anim.Update(0.1f);
         }
 
-        // Karakterin gerçek boyunu ölç ve kamerayý tam portre (göðüs/baþ) hizasýna odakla
         MeasureCharacterHeight(tempModel, out float modelMinY, out float modelHeight);
-        float targetY = modelMinY + (modelHeight * portraitHeightRatio);
-        float distance = modelHeight * portraitDistanceMultiplier;
+        float targetY = modelMinY + (modelHeight * data.customPortraitHeightRatio);
+        float distance = modelHeight * data.customPortraitDistanceMult;
 
         RenderTexture tempRT = RenderTexture.GetTemporary(512, 512, 24, RenderTextureFormat.ARGB32);
         studioCamera.transform.localPosition = new Vector3(0f, targetY, distance);
-        studioCamera.transform.localEulerAngles = new Vector3(portraitCameraPitch, 180f, 0f);
+        studioCamera.transform.localEulerAngles = new Vector3(data.customPortraitPitch, 180f, 0f);
         studioCamera.targetTexture = tempRT;
 
         studioCamera.Render();
@@ -356,18 +410,14 @@ public class MainMenuController : MonoBehaviour
         }
     }
 
-    // --- 1. KARE ÇERÇEVEYE TIKLANDIÐINDA (ÖN ÝNCELEME PANELÝNÝ AÇAR) ---
     public void OnClickCharacterFrame(int index)
     {
-        if (isLocalPlayerReady)
-        {
-            Debug.Log("[LOBÝ] Hazýr durumdayken karakter deðiþtirilemez! Önce Hazýr durumunu iptal edin.");
-            return;
-        }
-
+        if (isLocalPlayerReady) return;
         if (availableCharacters == null || index < 0 || index >= availableCharacters.Length) return;
 
         previewingCharacterIndex = index;
+        editingCharacterIndex = index; // Bir karaktere týklandýðýnda ayar modunu otomatik ona geçirir
+
         CharacterData chosen = availableCharacters[previewingCharacterIndex];
 
         if (characterInspectPanel != null)
@@ -379,10 +429,7 @@ public class MainMenuController : MonoBehaviour
         UpdateInspectPanelTexts(chosen);
     }
 
-    public void SelectCharacter(int index)
-    {
-        OnClickCharacterFrame(index);
-    }
+    public void SelectCharacter(int index) => OnClickCharacterFrame(index);
 
     private void SpawnLive3DPreviewModel(CharacterData data)
     {
@@ -403,18 +450,14 @@ public class MainMenuController : MonoBehaviour
             anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
             anim.SetFloat("InputX", 0f);
             anim.SetFloat("InputY", 0f);
+            anim.SetBool("IsGrounded", true);
             anim.Update(0.05f);
         }
 
-        // Karakterin boyunu ölç ve kamerayý tam boy gösterecek þekilde hizala
         MeasureCharacterHeight(current3DPreviewInstance, out currentModelMinY, out currentModelHeight);
-        ApplyLiveCameraTransform();
+        ApplyLiveCameraTransform(data);
 
-        if (studioCamera != null)
-        {
-            studioCamera.enabled = true;
-        }
-
+        if (studioCamera != null) studioCamera.enabled = true;
         if (preview3DRawImage != null)
         {
             preview3DRawImage.texture = livePreviewRT;
@@ -429,11 +472,7 @@ public class MainMenuController : MonoBehaviour
             Destroy(current3DPreviewInstance);
             current3DPreviewInstance = null;
         }
-
-        if (studioCamera != null)
-        {
-            studioCamera.enabled = false;
-        }
+        if (studioCamera != null) studioCamera.enabled = false;
     }
 
     private void UpdateInspectPanelTexts(CharacterData chosen)
@@ -451,7 +490,6 @@ public class MainMenuController : MonoBehaviour
         );
     }
 
-    // --- 2. ÖN PANELDEKÝ "SEÇ" BUTONUNA BASILDIÐINDA ---
     public void OnClickConfirmCharacter()
     {
         if (isLocalPlayerReady) return;
@@ -468,11 +506,7 @@ public class MainMenuController : MonoBehaviour
 
     public void OnClickCloseInspectPanel()
     {
-        if (characterInspectPanel != null)
-        {
-            characterInspectPanel.SetActive(false);
-        }
-
+        if (characterInspectPanel != null) characterInspectPanel.SetActive(false);
         ClearLive3DPreviewModel();
         previewingCharacterIndex = -1;
     }
@@ -494,7 +528,6 @@ public class MainMenuController : MonoBehaviour
     private void ClearPlayerSlotPortraits()
     {
         if (playerSlotPortraitImages == null) return;
-
         foreach (Image slotImg in playerSlotPortraitImages)
         {
             if (slotImg != null)
@@ -505,7 +538,6 @@ public class MainMenuController : MonoBehaviour
         }
     }
 
-    // --- DÝL VE BUTON BAÐLANTILARI ---
     private void AutoBindSceneButtons()
     {
         Dictionary<string, string> textToKeyMap = new Dictionary<string, string>()
@@ -634,18 +666,12 @@ public class MainMenuController : MonoBehaviour
         ClearPlayerSlotPortraits();
     }
 
-    public void OnClickQuit()
-    {
-        Application.Quit();
-    }
+    public void OnClickQuit() => Application.Quit();
 
     public void SetRoomCapacity(int capacity)
     {
         GameSessionManager.Instance.ConfigureMultiplayer(capacity, GameSessionManager.Instance.privacy);
-        if (currentPlayersInLobby > capacity)
-        {
-            currentPlayersInLobby = capacity;
-        }
+        if (currentPlayersInLobby > capacity) currentPlayersInLobby = capacity;
         isLocalPlayerReady = false;
         UpdateLobbyUI();
     }
@@ -664,11 +690,7 @@ public class MainMenuController : MonoBehaviour
     {
         int max = GameSessionManager.Instance.maxPlayers;
         if (currentPlayersInLobby >= max) return;
-
-        if (testSimulateFriendJoin)
-        {
-            OnPlayerJoinedLobby();
-        }
+        if (testSimulateFriendJoin) OnPlayerJoinedLobby();
     }
 
     public void OnPlayerJoinedLobby()
@@ -694,28 +716,15 @@ public class MainMenuController : MonoBehaviour
 
     public void OnClickToggleReady()
     {
-        if (confirmedCharacterIndex < 0 && !isLocalPlayerReady)
-        {
-            Debug.Log("[LOBÝ] Hazýr olmadan önce bir karakter seçmelisiniz!");
-            return;
-        }
-
+        if (confirmedCharacterIndex < 0 && !isLocalPlayerReady) return;
         isLocalPlayerReady = !isLocalPlayerReady;
-
-        if (isLocalPlayerReady)
-        {
-            OnClickCloseInspectPanel();
-        }
-
+        if (isLocalPlayerReady) OnClickCloseInspectPanel();
         UpdateLobbyUI();
     }
 
     public void OnClickStartGame()
     {
-        if (confirmedCharacterIndex < 0 || GameSessionManager.Instance.selectedCharacter == null)
-        {
-            return;
-        }
+        if (confirmedCharacterIndex < 0 || GameSessionManager.Instance.selectedCharacter == null) return;
 
         if (GameSessionManager.Instance.isMultiplayer)
         {
@@ -723,10 +732,7 @@ public class MainMenuController : MonoBehaviour
             if (currentPlayersInLobby < max || !isLocalPlayerReady) return;
         }
 
-        if (EventSystem.current != null)
-        {
-            EventSystem.current.SetSelectedGameObject(null);
-        }
+        if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
 
         OnClickCloseInspectPanel();
         SceneManager.LoadScene(gameSceneName);
@@ -742,17 +748,11 @@ public class MainMenuController : MonoBehaviour
         {
             foreach (Button btn in characterFrameButtons)
             {
-                if (btn != null)
-                {
-                    btn.interactable = !isLocalPlayerReady;
-                }
+                if (btn != null) btn.interactable = !isLocalPlayerReady;
             }
         }
 
-        if (readyButton != null)
-        {
-            readyButton.interactable = hasSelectedCharacter;
-        }
+        if (readyButton != null) readyButton.interactable = hasSelectedCharacter;
 
         if (lobbyStatusText != null)
         {
@@ -768,10 +768,9 @@ public class MainMenuController : MonoBehaviour
                     ? LocalizationManager.Get("PRIVACY_FRIENDS")
                     : LocalizationManager.Get("PRIVACY_PUBLIC");
 
-                int needed = max - currentPlayersInLobby;
                 string roomRequirementMsg = isRoomFull
                     ? LocalizationManager.Get("LOBBY_ROOM_FULL")
-                    : LocalizationManager.Get("LOBBY_WAITING_PLAYERS", needed);
+                    : LocalizationManager.Get("LOBBY_WAITING_PLAYERS", max - currentPlayersInLobby);
 
                 lobbyStatusText.text = LocalizationManager.Get(
                     "LOBBY_STATUS_FORMAT",

@@ -12,17 +12,40 @@ public class UIManager : MonoBehaviour
     public TextMeshProUGUI healthText;
 
     [Header("Oyun Sayacý")]
-    public TextMeshProUGUI timerText; // EKRANDAKÝ SÜRE YAZISI
+    public TextMeshProUGUI timerText;
 
     private PlayerStats localPlayer;
 
     private void Start()
     {
-        localPlayer = FindFirstObjectByType<PlayerStats>();
+        FindLocalPlayer();
+    }
+
+    private void FindLocalPlayer()
+    {
+        PlayerStats[] allPlayers = FindObjectsByType<PlayerStats>(FindObjectsSortMode.None);
+        foreach (PlayerStats p in allPlayers)
+        {
+            if (p.isLocalPlayer)
+            {
+                localPlayer = p;
+                return;
+            }
+        }
+
+        if (allPlayers.Length > 0)
+        {
+            localPlayer = allPlayers[0];
+        }
     }
 
     private void Update()
     {
+        if (localPlayer == null || !localPlayer.isLocalPlayer)
+        {
+            FindLocalPlayer();
+        }
+
         if (GameManager.Instance != null && sharedGoldText != null)
         {
             sharedGoldText.text = LocalizationManager.Get("UI_SHARED_GOLD", GameManager.Instance.sharedGold);
@@ -39,7 +62,6 @@ public class UIManager : MonoBehaviour
             }
         }
 
-        // Sayacý MM:SS (Dakika:Saniye) formatýnda ekrana yazdýr
         if (GameManager.Instance != null && timerText != null)
         {
             int minutes = Mathf.FloorToInt(GameManager.Instance.survivalTime / 60f);

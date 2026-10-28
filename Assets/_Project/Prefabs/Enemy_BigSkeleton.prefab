@@ -84,6 +84,7 @@ MonoBehaviour:
   attackRange: 1.6
   attackCooldown: 1
   gold: {fileID: 8079812207101089055, guid: d9015926c6a228742bbd85daf384d5e3, type: 3}
+  damagePopUpPrefab: {fileID: 4773574094601275110, guid: e40f33a694708f741b9174fc1362ebaf, type: 3}
   playerTags:
   - Player1
   - Player2

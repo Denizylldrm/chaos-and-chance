@@ -19,12 +19,15 @@ public class GameSessionManager : MonoBehaviour
 
     public LobbyPrivacy privacy = LobbyPrivacy.FriendsOnly;
 
-    [Header("Seçilen Karakter")]
+    [Header("Yerel Oyuncunun Seçtiði Karakter")]
     public CharacterData selectedCharacter;
+
+    [Header("Odadaki Tüm Oyuncularýn Karakterleri (1-4 Kiþi)")]
+    public int localPlayerSlotIndex = 0;
+    public CharacterData[] lobbyPlayerCharacters = new CharacterData[4];
 
     private void Awake()
     {
-        // Sahne deðiþse bile (Menüden Oyuna geçerken) bu objeyi silme!
         if (Instance == null)
         {
             Instance = this;
@@ -36,7 +39,6 @@ public class GameSessionManager : MonoBehaviour
         }
     }
 
-    // Ana Menüden "Tek Oyunculu" seçildiðinde çaðrýlýr
     public void ConfigureSingleplayer()
     {
         isMultiplayer = false;
@@ -44,12 +46,40 @@ public class GameSessionManager : MonoBehaviour
         Debug.Log("[LOBÝ] Tek Oyunculu mod seçildi.");
     }
 
-    // Ana Menüden "Çok Oyunculu" seçildiðinde çaðrýlýr (2, 3 veya 4 kiþilik)
     public void ConfigureMultiplayer(int roomSize, LobbyPrivacy roomPrivacy)
     {
         isMultiplayer = true;
-        maxPlayers = Mathf.Clamp(roomSize, 2, 4); // En az 2, en fazla 4 kiþi garantisi
+        maxPlayers = Mathf.Clamp(roomSize, 2, 4);
         privacy = roomPrivacy;
         Debug.Log($"[LOBÝ] Çok Oyunculu oda kuruldu! Kapasite: {maxPlayers} Kiþi | Gizlilik: {privacy}");
+    }
+
+    public void SetPlayerCharacter(int slotIndex, CharacterData data)
+    {
+        if (lobbyPlayerCharacters == null || lobbyPlayerCharacters.Length < 4)
+        {
+            lobbyPlayerCharacters = new CharacterData[4];
+        }
+
+        if (slotIndex >= 0 && slotIndex < 4)
+        {
+            lobbyPlayerCharacters[slotIndex] = data;
+        }
+
+        if (slotIndex == localPlayerSlotIndex)
+        {
+            selectedCharacter = data;
+        }
+    }
+
+    public CharacterData GetPlayerCharacter(int slotIndex, CharacterData fallback = null)
+    {
+        if (lobbyPlayerCharacters != null && slotIndex >= 0 && slotIndex < lobbyPlayerCharacters.Length)
+        {
+            if (lobbyPlayerCharacters[slotIndex] != null)
+                return lobbyPlayerCharacters[slotIndex];
+        }
+
+        return selectedCharacter != null ? selectedCharacter : fallback;
     }
 }

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 public class GameManager : MonoBehaviour
@@ -11,6 +12,24 @@ public class GameManager : MonoBehaviour
     public float survivalTime = 0f;
     public bool isTimerRunning = true;
 
+    [Header("Spawn Noktalarý (Haritada Ýstediðin Yere Koy)")]
+    [Tooltip("Sahnede karakterlerin doðacaðý noktalar. Boþ býrakýrsan otomatik oluþturulur.")]
+    public Transform[] spawnPoints = new Transform[4];
+    public float defaultSpawnSpacing = 3.5f;
+
+    [Header("Test / Çoklu Oyuncu Yedek Karakter Listesi")]
+    [Tooltip("Lobide diðer oyuncularýn karakteri seçilmediyse test için buradan sýrayla karakter atanýr.")]
+    public CharacterData[] fallbackCharacters;
+
+    [Header("Kamera ve Kontrol Testi (Play Modunda Deðiþtirilebilir)")]
+    [Tooltip("0 = Player1, 1 = Player2, 2 = Player3, 3 = Player4 kamerasý ve kontrolü")]
+    [Range(0, 3)] public int activeLocalPlayerSlot = 0;
+    private int lastActiveSlot = -1;
+
+    // Sahnede doðan oyuncular ve kendilerine ait kameralarý
+    private readonly List<PlayerStats> spawnedPlayers = new List<PlayerStats>();
+    private readonly List<CameraController> playerCameras = new List<CameraController>();
+
     private void Awake()
     {
         if (Instance == null)
@@ -20,10 +39,11 @@ public class GameManager : MonoBehaviour
         else
         {
             Destroy(gameObject);
+            return;
         }
 
-        // YENÝ: Sahne açýlýr açýlmaz seçilen karakteri yarat (Spawn)
-        SpawnSelectedCharacter();
+        EnsureSpawnPointsExist();
+        SpawnSessionPlayers();
     }
 
     private void Update()
@@ -32,35 +52,208 @@ public class GameManager : MonoBehaviour
         {
             survivalTime += Time.deltaTime;
         }
+
+        // Play modunda Inspector'dan baþka bir oyuncunun kamerasýna/kontrolüne geçilirse anýnda uygula
+        if (lastActiveSlot != activeLocalPlayerSlot && spawnedPlayers.Count > 0)
+        {
+            SetActiveLocalPlayer(Mathf.Clamp(activeLocalPlayerSlot, 0, spawnedPlayers.Count - 1));
+        }
     }
 
-    private void SpawnSelectedCharacter()
+    [ContextMenu("Sahneye 4 Spawn Noktasý Oluþtur")]
+    public void EnsureSpawnPointsExist()
     {
-        // 1. Ana menüden (GameSessionManager) seçilen karakterin verisini kontrol et
-        if (GameSessionManager.Instance != null && GameSessionManager.Instance.selectedCharacter != null)
+        Transform container = transform.Find("SpawnPoints_Container");
+        if (container == null)
         {
-            GameObject prefabToSpawn = GameSessionManager.Instance.selectedCharacter.characterPrefab;
-
-            if (prefabToSpawn != null)
+            GameObject existingContainer = GameObject.Find("SpawnPoints_Container");
+            if (existingContainer != null)
             {
-                // 2. Karakteri sahnenin ortasýnda doður
-                GameObject spawnedPlayer = Instantiate(prefabToSpawn, new Vector3(0f, 1f, 0f), Quaternion.identity);
+                container = existingContainer.transform;
+            }
+            else
+            {
+                GameObject newContainer = new GameObject("SpawnPoints_Container");
+                container = newContainer.transform;
+            }
+        }
 
-                // 3. Kamerayý yeni doðan bu karaktere otomatik olarak baðla
-                CameraController camController = FindFirstObjectByType<CameraController>();
-                if (camController != null)
+        if (spawnPoints == null || spawnPoints.Length != 4)
+        {
+            spawnPoints = new Transform[4];
+        }
+
+        Vector3[] defaultOffsets = new Vector3[]
+        {
+            new Vector3(-defaultSpawnSpacing, 1f, 0f),
+            new Vector3(defaultSpawnSpacing, 1f, 0f),
+            new Vector3(0f, 1f, -defaultSpawnSpacing),
+            new Vector3(0f, 1f, defaultSpawnSpacing)
+        };
+
+        for (int i = 0; i < 4; i++)
+        {
+            if (spawnPoints[i] == null)
+            {
+                Transform existingPoint = container.Find($"SpawnPoint_{i + 1}");
+                if (existingPoint != null)
                 {
-                    // Karakterin içindeki odak noktasýný (CameraTarget) bul
-                    Transform camTarget = spawnedPlayer.transform.Find("CameraTarget");
-
-                    // Hedef varsa hedefe, yoksa direkt karakterin kendisine odaklan
-                    camController.target = camTarget != null ? camTarget : spawnedPlayer.transform;
+                    spawnPoints[i] = existingPoint;
+                }
+                else
+                {
+                    GameObject spObj = new GameObject($"SpawnPoint_{i + 1}");
+                    spObj.transform.SetParent(container);
+                    spObj.transform.position = defaultOffsets[i];
+                    spObj.transform.rotation = Quaternion.identity;
+                    spawnPoints[i] = spObj.transform;
                 }
             }
         }
+    }
+
+    private void SpawnSessionPlayers()
+    {
+        if (GameSessionManager.Instance == null || GameSessionManager.Instance.selectedCharacter == null)
+        {
+            Debug.LogWarning("[GameManager] Seçili karakter verisi yok! Sahnedeki mevcut karakter kullanýlýyor.");
+            return;
+        }
+
+        // 1. Odada kaç oyuncu olacaðýný belirle (Tek oyunculuysa 1, Çok oyunculuysa seçilen oda kapasitesi kadar: 2, 3 veya 4)
+        int playerCountToSpawn = GameSessionManager.Instance.isMultiplayer
+            ? Mathf.Clamp(GameSessionManager.Instance.maxPlayers, 1, 4)
+            : 1;
+
+        activeLocalPlayerSlot = Mathf.Clamp(GameSessionManager.Instance.localPlayerSlotIndex, 0, playerCountToSpawn - 1);
+
+        // 2. Sadece odadaki oyuncu sayýsý kadar Spawn Noktasýný aktif tut, fazlalýklarý kapat!
+        for (int i = 0; i < spawnPoints.Length; i++)
+        {
+            if (spawnPoints[i] != null)
+            {
+                spawnPoints[i].gameObject.SetActive(i < playerCountToSpawn);
+            }
+        }
+
+        // Sahnedeki ana kamerayý þablon olarak al
+        CameraController sceneMainCam = FindFirstObjectByType<CameraController>();
+
+        // 3. Her oyuncuyu kendi Spawn Noktasýnda doður ve kendi kamerasýný baðla
+        for (int i = 0; i < playerCountToSpawn; i++)
+        {
+            CharacterData charData = GetCharacterDataForSlot(i);
+            if (charData == null || charData.characterPrefab == null) continue;
+
+            Transform sp = (spawnPoints != null && i < spawnPoints.Length && spawnPoints[i] != null)
+                ? spawnPoints[i]
+                : transform;
+
+            GameObject spawnedPlayerObj = Instantiate(charData.characterPrefab, sp.position, sp.rotation);
+            spawnedPlayerObj.name = $"Player_{i + 1}_{charData.characterName}";
+
+            PlayerStats stats = spawnedPlayerObj.GetComponent<PlayerStats>();
+            if (stats == null) stats = spawnedPlayerObj.AddComponent<PlayerStats>();
+
+            bool isLocal = (i == activeLocalPlayerSlot);
+            stats.InitializeForSlot(charData, i, isLocal);
+            spawnedPlayers.Add(stats);
+
+            // Bu oyuncuya özel kamera oluþtur / ata
+            CameraController playerCam = CreateOrAssignCameraForPlayer(spawnedPlayerObj, i, sceneMainCam);
+            playerCameras.Add(playerCam);
+        }
+
+        SetActiveLocalPlayer(activeLocalPlayerSlot);
+    }
+
+    private CharacterData GetCharacterDataForSlot(int slotIndex)
+    {
+        if (GameSessionManager.Instance != null)
+        {
+            CharacterData slotData = GameSessionManager.Instance.lobbyPlayerCharacters != null &&
+                                     slotIndex < GameSessionManager.Instance.lobbyPlayerCharacters.Length
+                ? GameSessionManager.Instance.lobbyPlayerCharacters[slotIndex]
+                : null;
+
+            if (slotData != null) return slotData;
+
+            if (slotIndex == 0 && GameSessionManager.Instance.selectedCharacter != null)
+                return GameSessionManager.Instance.selectedCharacter;
+        }
+
+        if (fallbackCharacters != null && fallbackCharacters.Length > 0)
+        {
+            return fallbackCharacters[slotIndex % fallbackCharacters.Length];
+        }
+
+        return GameSessionManager.Instance != null ? GameSessionManager.Instance.selectedCharacter : null;
+    }
+
+    private CameraController CreateOrAssignCameraForPlayer(GameObject playerObj, int slotIndex, CameraController templateCam)
+    {
+        Transform camTarget = playerObj.transform.Find("CameraTarget");
+        Transform targetToFollow = camTarget != null ? camTarget : playerObj.transform;
+
+        CameraController camCtrl = null;
+
+        if (slotIndex == 0 && templateCam != null)
+        {
+            camCtrl = templateCam;
+            camCtrl.gameObject.name = "Camera_Player_1";
+        }
+        else if (templateCam != null)
+        {
+            GameObject newCamObj = Instantiate(templateCam.gameObject);
+            newCamObj.name = $"Camera_Player_{slotIndex + 1}";
+            camCtrl = newCamObj.GetComponent<CameraController>();
+        }
         else
         {
-            Debug.LogWarning("[GameManager] Seçili karakter verisi yok! Ana menüden baþlatýlmamýþ olabilir.");
+            GameObject newCamObj = new GameObject($"Camera_Player_{slotIndex + 1}");
+            Camera cam = newCamObj.AddComponent<Camera>();
+            newCamObj.AddComponent<AudioListener>();
+            camCtrl = newCamObj.AddComponent<CameraController>();
+        }
+
+        camCtrl.target = targetToFollow;
+
+        PlayerMovement movement = playerObj.GetComponent<PlayerMovement>();
+        if (movement != null)
+        {
+            movement.cameraTransform = camCtrl.transform;
+        }
+
+        return camCtrl;
+    }
+
+    public void SetActiveLocalPlayer(int slotIndex)
+    {
+        if (spawnedPlayers.Count == 0) return;
+
+        activeLocalPlayerSlot = Mathf.Clamp(slotIndex, 0, spawnedPlayers.Count - 1);
+        lastActiveSlot = activeLocalPlayerSlot;
+
+        for (int i = 0; i < spawnedPlayers.Count; i++)
+        {
+            bool isLocal = (i == activeLocalPlayerSlot);
+
+            if (spawnedPlayers[i] != null)
+            {
+                spawnedPlayers[i].isLocalPlayer = isLocal;
+            }
+
+            if (i < playerCameras.Count && playerCameras[i] != null)
+            {
+                Camera cam = playerCameras[i].GetComponent<Camera>();
+                AudioListener listener = playerCameras[i].GetComponent<AudioListener>();
+
+                // Sadece bu bilgisayardaki yerel oyuncunun kamerasý ekrana görüntü verir
+                if (cam != null) cam.enabled = isLocal;
+                if (listener != null) listener.enabled = isLocal;
+                playerCameras[i].enabled = isLocal;
+                playerCameras[i].gameObject.tag = isLocal ? "MainCamera" : "Untagged";
+            }
         }
     }
 
@@ -78,5 +271,22 @@ public class GameManager : MonoBehaviour
             return true;
         }
         return false;
+    }
+
+    // Scene ekranýnda Spawn Noktalarýný renkli küreler olarak gösterir
+    private void OnDrawGizmos()
+    {
+        if (spawnPoints == null) return;
+
+        Color[] slotColors = { Color.green, Color.cyan, Color.yellow, Color.magenta };
+
+        for (int i = 0; i < spawnPoints.Length; i++)
+        {
+            if (spawnPoints[i] == null || !spawnPoints[i].gameObject.activeInHierarchy) continue;
+
+            Gizmos.color = slotColors[i % slotColors.Length];
+            Gizmos.DrawWireSphere(spawnPoints[i].position, 0.75f);
+            Gizmos.DrawLine(spawnPoints[i].position, spawnPoints[i].position + spawnPoints[i].forward * 1.5f);
+        }
     }
 }

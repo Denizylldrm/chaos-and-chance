@@ -4,45 +4,69 @@ using UnityEngine;
 [RequireComponent(typeof(Rigidbody))]
 public class Projectile : MonoBehaviour
 {
+    [Header("Görsel Hareket Ayarý")]
+    [Tooltip("Muz, kemik, midye için AÇIK; tabanca mermisi için KAPALI yapýn.")]
+    public bool useChaoticSpin = true;
+    public float lifeTime = 3.5f;
+
     private float damage;
     private float speed;
-    private float lifeTime = 4f;
+    private float lifeTimer;
     private bool hasHit = false;
 
     private Vector3 moveDirection;
-    private Vector3 chaoticSpin; // Mermiye özel rastgele takla kuvveti
+    private Vector3 chaoticSpin;
+
+    private Rigidbody rb;
+    private SphereCollider col;
+
+    private void Awake()
+    {
+        rb = GetComponent<Rigidbody>();
+        rb.useGravity = false;
+        rb.isKinematic = true;
+
+        col = GetComponent<SphereCollider>();
+        col.isTrigger = true;
+    }
 
     public void Initialize(float projectileDamage, float projectileSpeed)
     {
         damage = projectileDamage;
         speed = projectileSpeed;
+        hasHit = false;
+        lifeTimer = lifeTime;
 
         moveDirection = transform.forward;
 
-        // DÜZELTME 3: Sabit dönüþ yerine 3 eksende rastgele takla (Tumble)
-        // Her fýrlatýlan muz/kart havada farklý þekilde dönecek
-        float spinX = Random.Range(300f, 700f) * (Random.value > 0.5f ? 1 : -1);
-        float spinY = Random.Range(-400f, 400f);
-        float spinZ = Random.Range(-400f, 400f);
-        chaoticSpin = new Vector3(spinX, spinY, spinZ);
-
-        Rigidbody rb = GetComponent<Rigidbody>();
-        rb.useGravity = false;
-        rb.isKinematic = true;
-
-        SphereCollider col = GetComponent<SphereCollider>();
-        col.isTrigger = true;
-
-        Destroy(gameObject, lifeTime);
+        if (useChaoticSpin)
+        {
+            float spinX = Random.Range(300f, 700f) * (Random.value > 0.5f ? 1 : -1);
+            float spinY = Random.Range(-400f, 400f);
+            float spinZ = Random.Range(-400f, 400f);
+            chaoticSpin = new Vector3(spinX, spinY, spinZ);
+        }
+        else
+        {
+            // Tabanca mermisi sadece kendi ekseni (Z) etrafýnda yiv hareketi yapar
+            chaoticSpin = new Vector3(0f, 0f, 720f);
+        }
     }
 
     private void Update()
     {
         // Mermiyi düz rotasýnda ilerlet
-        transform.position += moveDirection * speed * Time.deltaTime;
+        transform.position += moveDirection * (speed * Time.deltaTime);
 
-        // Rastgele taklalarýný attýr
+        // Dönüþ efektini uygula
         transform.Rotate(chaoticSpin * Time.deltaTime, Space.Self);
+
+        // Süre dolduðunda Destroy etmek yerine havuza geri gönder
+        lifeTimer -= Time.deltaTime;
+        if (lifeTimer <= 0f)
+        {
+            ReturnToPool();
+        }
     }
 
     private void OnTriggerEnter(Collider other)
@@ -61,7 +85,15 @@ public class Projectile : MonoBehaviour
         {
             hasHit = true;
             enemy.TakeDamage(damage);
-            Destroy(gameObject);
+            ReturnToPool();
         }
+    }
+
+    private void ReturnToPool()
+    {
+        if (ObjectPoolManager.Instance != null)
+            ObjectPoolManager.Instance.Despawn(gameObject);
+        else
+            Destroy(gameObject);
     }
 }

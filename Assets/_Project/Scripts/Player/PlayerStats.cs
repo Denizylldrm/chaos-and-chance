@@ -2,8 +2,10 @@ using UnityEngine;
 
 public class PlayerStats : MonoBehaviour
 {
-    [Header("Lobi Ayarlarý (1-4 Oyuncu Esnek Sistem)")]
-    [Tooltip("Oyun baþladýðýnda boþ olan Player1..Player4 tag'ini otomatik alýr")]
+    [Header("Lobi ve Çok Oyunculu Kimliði (1-4 Oyuncu)")]
+    [Tooltip("Bu bilgisayardan kontrol edilen ana oyuncu mu?")]
+    public bool isLocalPlayer = true;
+    public int playerSlotIndex = 0;
     public string assignedPlayerTag = "";
     public bool isDead = false;
 
@@ -21,17 +23,42 @@ public class PlayerStats : MonoBehaviour
     public float attackSpeedMultiplier = 1f;
 
     private static readonly string[] lobbyTags = { "Player1", "Player2", "Player3", "Player4" };
+    private bool initializedExternally = false;
 
     private void Awake()
     {
-        ApplySelectedCharacter();
+        if (!initializedExternally)
+        {
+            ApplySelectedCharacter();
+            currentHealth = maxHealth;
+            AssignPlayerTag();
+        }
+    }
+
+    public void InitializeForSlot(CharacterData data, int slotIndex, bool isLocal)
+    {
+        initializedExternally = true;
+        playerSlotIndex = Mathf.Clamp(slotIndex, 0, 3);
+        isLocalPlayer = isLocal;
+
+        if (data != null)
+        {
+            maxHealth = data.baseMaxHealth;
+            moveSpeed = data.baseMoveSpeed;
+            jumpForce = data.baseJumpForce;
+            jumpDistance = data.baseJumpDistance;
+            damageMultiplier = data.baseDamageMultiplier;
+        }
+
         currentHealth = maxHealth;
-        AssignPlayerTag();
+
+        string targetTag = lobbyTags[playerSlotIndex];
+        gameObject.tag = targetTag;
+        assignedPlayerTag = targetTag;
     }
 
     private void ApplySelectedCharacter()
     {
-        // Eðer menüden bir karakter seçildiyse istatistiklerini oyuncuya uygula
         if (GameSessionManager.Instance != null && GameSessionManager.Instance.selectedCharacter != null)
         {
             CharacterData data = GameSessionManager.Instance.selectedCharacter;
@@ -40,8 +67,6 @@ public class PlayerStats : MonoBehaviour
             jumpForce = data.baseJumpForce;
             jumpDistance = data.baseJumpDistance;
             damageMultiplier = data.baseDamageMultiplier;
-
-            Debug.Log($"[KARAKTER YÜKLENDÝ] Seçilen Karakter: {data.characterName}");
         }
     }
 

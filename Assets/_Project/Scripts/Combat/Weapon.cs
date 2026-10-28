@@ -40,57 +40,52 @@ public class Weapon : MonoBehaviour
 
         if (autoAimAndFire)
         {
-            FindNearestEnemyInCone();
-
-            if (currentTarget != null)
+            // OPTÝMÝZASYON: Sadece ateþ etme sýrasý geldiðinde hedef ara!
+            if (Time.time >= nextFireTime)
             {
-                // Hedefin Göðsüne Niþan Al
-                Vector3 aimPoint = currentTarget.position + Vector3.up * 1.2f;
+                FindNearestEnemyInCone();
 
-                // KARAKTERÝ DÖNDÜRME KOMUTLARI TAMAMEN SÝLÝNDÝ. 
-                // Karakter sadece hareket tuþlarýna itaat eder.
-
-                if (Time.time >= nextFireTime)
+                if (currentTarget != null)
                 {
+                    Vector3 aimPoint = currentTarget.position + Vector3.up * 1.2f;
                     Shoot(aimPoint);
                     nextFireTime = Time.time + fireCooldown;
+                }
+                else
+                {
+                    // Hedef yoksa her frame sahneyi taramamak için 0.1 saniye bekle
+                    nextFireTime = Time.time + 0.1f;
                 }
             }
         }
         else
         {
-            if (Camera.main != null)
+            if (Camera.main != null && Input.GetMouseButton(0) && Time.time >= nextFireTime)
             {
                 Vector3 aimPoint = GetComfortableTPPAimPoint();
-
-                if (Input.GetMouseButton(0) && Time.time >= nextFireTime)
-                {
-                    Shoot(aimPoint);
-                    nextFireTime = Time.time + fireCooldown;
-                }
+                Shoot(aimPoint);
+                nextFireTime = Time.time + fireCooldown;
             }
         }
     }
 
     private void FindNearestEnemyInCone()
     {
-        Enemy[] enemies = FindObjectsByType<Enemy>(FindObjectsSortMode.None);
         float closestDistance = attackRange;
         Transform closestEnemy = null;
-
-        // Karakterin o an yürüdüðü/baktýðý yönü merkez alýr
         Vector3 forwardDirection = transform.forward;
+        Vector3 flatForward = new Vector3(forwardDirection.x, 0f, forwardDirection.z).normalized;
 
-        foreach (Enemy enemy in enemies)
+        foreach (Enemy enemy in Enemy.ActiveEnemies)
         {
+            if (enemy == null) continue;
+
             Vector3 dirToEnemy = enemy.transform.position - firePoint.position;
             float distance = dirToEnemy.magnitude;
 
             if (distance <= closestDistance)
             {
                 Vector3 flatDirToEnemy = new Vector3(dirToEnemy.x, 0f, dirToEnemy.z).normalized;
-                Vector3 flatForward = new Vector3(forwardDirection.x, 0f, forwardDirection.z).normalized;
-
                 float angle = Vector3.Angle(flatForward, flatDirToEnemy);
 
                 if (angle <= maxTargetAngle)
@@ -110,18 +105,18 @@ public class Weapon : MonoBehaviour
         flatCameraForward.y = 0f;
 
         if (flatCameraForward.sqrMagnitude < 0.001f)
-        {
             flatCameraForward = transform.forward;
-        }
+
         flatCameraForward.Normalize();
 
         Vector3 defaultAimPoint = firePoint.position + flatCameraForward * 30f;
-        Enemy[] enemies = FindObjectsByType<Enemy>(FindObjectsSortMode.None);
         float bestAngle = manualAimAssistAngle;
         Transform assistedEnemy = null;
 
-        foreach (Enemy enemy in enemies)
+        foreach (Enemy enemy in Enemy.ActiveEnemies)
         {
+            if (enemy == null) continue;
+
             Vector3 dirToEnemy = enemy.transform.position - firePoint.position;
             float distance = dirToEnemy.magnitude;
 
@@ -139,9 +134,7 @@ public class Weapon : MonoBehaviour
         }
 
         if (assistedEnemy != null)
-        {
             return assistedEnemy.position + Vector3.up * 1.2f;
-        }
 
         return defaultAimPoint;
     }
@@ -150,9 +143,12 @@ public class Weapon : MonoBehaviour
     {
         if (projectilePrefab == null) return;
 
-        // Merminin fýrlatýlacaðý yönü hesaplar (Mermi kendi baþýna hedefe döner)
         Vector3 direction = (targetPoint - firePoint.position).normalized;
-        GameObject projObj = Instantiate(projectilePrefab, firePoint.position, Quaternion.LookRotation(direction));
+        Quaternion rot = Quaternion.LookRotation(direction);
+
+        GameObject projObj = ObjectPoolManager.Instance != null
+            ? ObjectPoolManager.Instance.Spawn(projectilePrefab, firePoint.position, rot)
+            : Instantiate(projectilePrefab, firePoint.position, rot);
 
         Projectile proj = projObj.GetComponent<Projectile>();
         if (proj == null) proj = projObj.AddComponent<Projectile>();
