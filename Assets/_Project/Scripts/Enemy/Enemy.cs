@@ -1,11 +1,15 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 [RequireComponent(typeof(Rigidbody))]
 public class Enemy : MonoBehaviour
 {
+    // OPTÝMÝZASYON: Sahnedeki tüm düþmanlarý FindObjectsByType kullanmadan takip eden statik liste
+    public static readonly List<Enemy> ActiveEnemies = new List<Enemy>();
+
     [Header("Enemy Options")]
     [SerializeField] private float moveSpeed = 4f;
-    public float maxHealth = 50f; // Spawner eriþebilsin diye public yapýldý
+    public float maxHealth = 50f;
     public float currentHealth;
 
     [Header("Zýrh Ayarlarý (Arkadaþýnýn Sistemi)")]
@@ -19,8 +23,10 @@ public class Enemy : MonoBehaviour
     [SerializeField] private float attackCooldown = 1f;
     private float nextAttackTime = 0f;
 
-    [Header("Loot Ayarlarý")]
+    [Header("Loot ve Görsel Efekt Ayarlarý")]
     [SerializeField] private GameObject gold;
+    [Tooltip("Hasar alýndýðýnda çýkacak MegaBonk tarzý yazý prefabý")]
+    public GameObject damagePopUpPrefab;
 
     [Header("Target Player Tags")]
     [SerializeField] private string[] playerTags = { "Player1", "Player2", "Player3", "Player4" };
@@ -32,6 +38,10 @@ public class Enemy : MonoBehaviour
     private bool isDead = false;
     private bool hasInitialized = false;
 
+    // Sürekli hasar (OrbitSkill gibi) vurulduðunda yazýlarý birleþtirmek için zamanlayýcý
+    private float accumulatedPopupDamage = 0f;
+    private float nextPopupTime = 0f;
+
     private void Awake()
     {
         rb = GetComponent<Rigidbody>();
@@ -40,7 +50,17 @@ public class Enemy : MonoBehaviour
         hasInitialized = true;
     }
 
-    // --- Spawner'ýn Düþmaný Güçlendireceði Fonksiyon ---
+    private void OnEnable()
+    {
+        if (!ActiveEnemies.Contains(this))
+            ActiveEnemies.Add(this);
+    }
+
+    private void OnDisable()
+    {
+        ActiveEnemies.Remove(this);
+    }
+
     public void InitializeDifficulty(float extraHealth, float extraDamage, float extraArmor, float extraSpeed)
     {
         maxHealth += extraHealth;
@@ -71,13 +91,9 @@ public class Enemy : MonoBehaviour
     public float CalculateMitigation()
     {
         if (armor >= 0f)
-        {
             return armor / (armor + armorConstantK);
-        }
         else
-        {
             return -(-armor / (-armor + armorConstantK));
-        }
     }
 
     private void FixedUpdate()
@@ -86,7 +102,7 @@ public class Enemy : MonoBehaviour
 
         UpdateTarget();
         MoveTorwardsTarget();
-        TryAttackTarget(); // Bizim eklediðimiz saldýrý kontrolü
+        TryAttackTarget();
     }
 
     public void TakeDamage(float rawDamage)
@@ -97,17 +113,48 @@ public class Enemy : MonoBehaviour
         float finalDamage = rawDamage * (1f - mitigation);
         currentHealth -= finalDamage;
 
-        // Debug.Log($"Ham hasar: {rawDamage} | Zýrh sonrasý net hasar: {finalDamage:F1} | Kalan Can: {currentHealth:F1}");
+        // Hasar yazýsýný göster (OrbitSkill gibi saniyede 60 kez vuran yetenekler için 0.15 sn'de bir toplu gösterir)
+        accumulatedPopupDamage += finalDamage;
+        if (Time.time >= nextPopupTime && accumulatedPopupDamage >= 1f)
+        {
+            SpawnDamagePopup(Mathf.RoundToInt(accumulatedPopupDamage));
+            accumulatedPopupDamage = 0f;
+            nextPopupTime = Time.time + 0.15f;
+        }
 
         if (currentHealth <= 0f)
         {
+            if (accumulatedPopupDamage >= 1f)
+            {
+                SpawnDamagePopup(Mathf.RoundToInt(accumulatedPopupDamage));
+                accumulatedPopupDamage = 0f;
+            }
             Die();
+        }
+    }
+
+    private void SpawnDamagePopup(int damageValue)
+    {
+        if (damagePopUpPrefab == null || damageValue <= 0) return;
+
+        Vector3 spawnPos = transform.position + Vector3.up * 1.8f + new Vector3(Random.Range(-0.3f, 0.3f), 0f, Random.Range(-0.3f, 0.3f));
+
+        GameObject popupObj = ObjectPoolManager.Instance != null
+            ? ObjectPoolManager.Instance.Spawn(damagePopUpPrefab, spawnPos, Quaternion.identity)
+            : Instantiate(damagePopUpPrefab, spawnPos, Quaternion.identity);
+
+        DamagePopUp popup = popupObj.GetComponent<DamagePopUp>();
+        if (popup != null)
+        {
+            popup.Setup(damageValue);
         }
     }
 
     private void Die()
     {
         isDead = true;
+        ActiveEnemies.Remove(this);
+
         if (gold != null)
         {
             Instantiate(gold, transform.position, Quaternion.identity);

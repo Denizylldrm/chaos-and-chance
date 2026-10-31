@@ -16,11 +16,19 @@ MonoBehaviour:
   description: "Kemik atar ve kemik k\u0131rar bir tarih\xE7i."
   characterNameKey: Arcaeolog
   descriptionKey: 
-  characterColor: {r: 0, g: 1, b: 1, a: 1}
   baseMaxHealth: 100
   baseMoveSpeed: 10
-  baseJumpForce: 4
+  baseJumpForce: 2
   baseJumpDistance: 8
   baseDamageMultiplier: 1
   startingWeaponPrefab: {fileID: 660455210556711225, guid: d9c65312583247b4f9cc852eca0544b2, type: 3}
   characterPrefab: {fileID: 6222779829787425138, guid: 6448f7a9b252f034ea70e9f90879a387, type: 3}
+  characterIcon: {fileID: 0}
+  previewPositionOffset: {x: 0, y: 0, z: 0}
+  previewScale: 1
+  customLiveHeightRatio: 0.527
+  customLiveDistanceMult: 1.39
+  customLivePitch: 1.1
+  customPortraitHeightRatio: 0.658
+  customPortraitDistanceMult: 0.81
+  customPortraitPitch: -3.8

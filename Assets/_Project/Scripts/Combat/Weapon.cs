@@ -1,15 +1,28 @@
+using System.Collections;
 using UnityEngine;
 
 public class Weapon : MonoBehaviour
 {
     [Header("Silah Türü ve Modu")]
     public bool autoAimAndFire = true;
+    [Tooltip("Þövalye gibi yakýn dövüþ karakterleri için AÇIN. Menzilli karakterlerde KAPALI kalsýn.")]
+    public bool isMeleeWeapon = false;
+    [Tooltip("Yakýn dövüþte menzilde düþman olmasa bile MegaBonk gibi önüne doðru sürekli kýlýç savursun mu?")]
+    public bool alwaysSwingMelee = true;
 
     [Header("Silah Ýstatistikleri")]
     public float baseDamage = 25f;
     public float fireRate = 2f;
     public float projectileSpeed = 25f;
     public float attackRange = 25f;
+
+    [Header("Çoklu Atýþ / Savurma ve Boyut Ayarlarý")]
+    [Tooltip("Silahýn baþlangýçtaki mermi veya kýlýç savurma sayýsý")]
+    public int baseProjectileCount = 1;
+    [Tooltip("Silahýn baþlangýçtaki mermi veya kýlýç dalgasý boyutu")]
+    public float baseProjectileSize = 1f;
+    [Tooltip("Birden fazla mermi/kýlýç atýlýrken aralarýndaki seri atýþ süresi (saniye)")]
+    public float burstInterval = 0.09f;
 
     [Header("Görüþ Açýsý Sýnýrý (Cone of Vision)")]
     public float maxTargetAngle = 60f;
@@ -40,57 +53,108 @@ public class Weapon : MonoBehaviour
 
         if (autoAimAndFire)
         {
-            FindNearestEnemyInCone();
-
-            if (currentTarget != null)
+            if (Time.time >= nextFireTime)
             {
-                // Hedefin Göðsüne Niþan Al
-                Vector3 aimPoint = currentTarget.position + Vector3.up * 1.2f;
+                FindNearestEnemyInCone();
 
-                // KARAKTERÝ DÖNDÜRME KOMUTLARI TAMAMEN SÝLÝNDÝ. 
-                // Karakter sadece hareket tuþlarýna itaat eder.
-
-                if (Time.time >= nextFireTime)
+                if (currentTarget != null)
                 {
-                    Shoot(aimPoint);
+                    Vector3 aimPoint = currentTarget.position + Vector3.up * 1.2f;
+                    StartAttackSequence(aimPoint);
                     nextFireTime = Time.time + fireCooldown;
+                }
+                else if (isMeleeWeapon && alwaysSwingMelee)
+                {
+                    // Yakýn dövüþçü (Þövalye) baktýðý yöne doðru kýlýcýný savurur
+                    Vector3 forwardPoint = firePoint.position + transform.forward * 5f;
+                    StartAttackSequence(forwardPoint);
+                    nextFireTime = Time.time + fireCooldown;
+                }
+                else
+                {
+                    nextFireTime = Time.time + 0.1f;
                 }
             }
         }
         else
         {
-            if (Camera.main != null)
+            if (Camera.main != null && Input.GetMouseButton(0) && Time.time >= nextFireTime)
             {
                 Vector3 aimPoint = GetComfortableTPPAimPoint();
+                StartAttackSequence(aimPoint);
+                nextFireTime = Time.time + fireCooldown;
+            }
+        }
+    }
 
-                if (Input.GetMouseButton(0) && Time.time >= nextFireTime)
-                {
-                    Shoot(aimPoint);
-                    nextFireTime = Time.time + fireCooldown;
-                }
+    private void StartAttackSequence(Vector3 initialAimPoint)
+    {
+        int totalCount = Mathf.Max(1, baseProjectileCount + (ownerStats != null ? ownerStats.bonusProjectileCount : 0));
+
+        if (totalCount == 1)
+        {
+            ShootSingle(initialAimPoint);
+        }
+        else
+        {
+            StartCoroutine(BurstShootRoutine(totalCount));
+        }
+    }
+
+    private IEnumerator BurstShootRoutine(int count)
+    {
+        float currentFireRate = fireRate * (ownerStats != null ? ownerStats.attackSpeedMultiplier : 1f);
+        // Çoklu savurmalarýn toplam süresi bir sonraki ana saldýrý süresini taþmasýn
+        float maxAllowedInterval = (1f / Mathf.Max(0.1f, currentFireRate)) / (count + 0.5f);
+        float delay = Mathf.Min(burstInterval, maxAllowedInterval);
+
+        for (int i = 0; i < count; i++)
+        {
+            if (ownerStats != null && ownerStats.isDead) yield break;
+
+            Vector3 aimPoint;
+            if (isMeleeWeapon)
+            {
+                // Þövalye her savurmada o an nereye bakýyorsa (veya hedef neredeyse) oraya savurur
+                if (currentTarget != null)
+                    aimPoint = currentTarget.position + Vector3.up * 1.2f;
+                else
+                    aimPoint = firePoint.position + transform.forward * 5f;
+            }
+            else
+            {
+                if (currentTarget != null)
+                    aimPoint = currentTarget.position + Vector3.up * 1.2f;
+                else
+                    aimPoint = firePoint.position + transform.forward * 20f;
+            }
+
+            ShootSingle(aimPoint);
+
+            if (i < count - 1)
+            {
+                yield return new WaitForSeconds(delay);
             }
         }
     }
 
     private void FindNearestEnemyInCone()
     {
-        Enemy[] enemies = FindObjectsByType<Enemy>(FindObjectsSortMode.None);
         float closestDistance = attackRange;
         Transform closestEnemy = null;
-
-        // Karakterin o an yürüdüðü/baktýðý yönü merkez alýr
         Vector3 forwardDirection = transform.forward;
+        Vector3 flatForward = new Vector3(forwardDirection.x, 0f, forwardDirection.z).normalized;
 
-        foreach (Enemy enemy in enemies)
+        foreach (Enemy enemy in Enemy.ActiveEnemies)
         {
+            if (enemy == null) continue;
+
             Vector3 dirToEnemy = enemy.transform.position - firePoint.position;
             float distance = dirToEnemy.magnitude;
 
             if (distance <= closestDistance)
             {
                 Vector3 flatDirToEnemy = new Vector3(dirToEnemy.x, 0f, dirToEnemy.z).normalized;
-                Vector3 flatForward = new Vector3(forwardDirection.x, 0f, forwardDirection.z).normalized;
-
                 float angle = Vector3.Angle(flatForward, flatDirToEnemy);
 
                 if (angle <= maxTargetAngle)
@@ -110,18 +174,18 @@ public class Weapon : MonoBehaviour
         flatCameraForward.y = 0f;
 
         if (flatCameraForward.sqrMagnitude < 0.001f)
-        {
             flatCameraForward = transform.forward;
-        }
+
         flatCameraForward.Normalize();
 
         Vector3 defaultAimPoint = firePoint.position + flatCameraForward * 30f;
-        Enemy[] enemies = FindObjectsByType<Enemy>(FindObjectsSortMode.None);
         float bestAngle = manualAimAssistAngle;
         Transform assistedEnemy = null;
 
-        foreach (Enemy enemy in enemies)
+        foreach (Enemy enemy in Enemy.ActiveEnemies)
         {
+            if (enemy == null) continue;
+
             Vector3 dirToEnemy = enemy.transform.position - firePoint.position;
             float distance = dirToEnemy.magnitude;
 
@@ -139,25 +203,37 @@ public class Weapon : MonoBehaviour
         }
 
         if (assistedEnemy != null)
-        {
             return assistedEnemy.position + Vector3.up * 1.2f;
-        }
 
         return defaultAimPoint;
     }
 
-    private void Shoot(Vector3 targetPoint)
+    private void ShootSingle(Vector3 targetPoint)
     {
         if (projectilePrefab == null) return;
 
-        // Merminin fýrlatýlacaðý yönü hesaplar (Mermi kendi baþýna hedefe döner)
-        Vector3 direction = (targetPoint - firePoint.position).normalized;
-        GameObject projObj = Instantiate(projectilePrefab, firePoint.position, Quaternion.LookRotation(direction));
+        Vector3 direction = (targetPoint - firePoint.position);
+        if (isMeleeWeapon)
+        {
+            // Kýlýç dalgasýnýn yere paralel (yatay) çýkmasýný garantile
+            direction.y = 0f;
+            if (direction.sqrMagnitude < 0.001f) direction = transform.forward;
+        }
+        direction.Normalize();
+
+        Quaternion rot = Quaternion.LookRotation(direction);
+
+        GameObject projObj = ObjectPoolManager.Instance != null
+            ? ObjectPoolManager.Instance.Spawn(projectilePrefab, firePoint.position, rot)
+            : Instantiate(projectilePrefab, firePoint.position, rot);
 
         Projectile proj = projObj.GetComponent<Projectile>();
         if (proj == null) proj = projObj.AddComponent<Projectile>();
 
         float finalDamage = baseDamage * (ownerStats != null ? ownerStats.damageMultiplier : 1f);
-        proj.Initialize(finalDamage, projectileSpeed);
+        float finalSize = baseProjectileSize * (ownerStats != null ? ownerStats.projectileSizeMultiplier : 1f);
+        float speedMult = ownerStats != null ? ownerStats.projectileSpeedMultiplier : 1f;
+
+        proj.Initialize(finalDamage, projectileSpeed, finalSize, speedMult);
     }
 }
