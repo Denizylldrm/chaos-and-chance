@@ -550,6 +550,63 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 471057463}
   m_CullTransparentMesh: 1
+--- !u!1001 &512120953
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 5793341779420668287, guid: 573b6d9a80adee9488d3bd08613c738d, type: 3}
+      propertyPath: m_Name
+      value: MageStaff
+      objectReference: {fileID: 0}
+    - target: {fileID: 6570124086506961861, guid: 573b6d9a80adee9488d3bd08613c738d, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: -1.6354822
+      objectReference: {fileID: 0}
+    - target: {fileID: 6570124086506961861, guid: 573b6d9a80adee9488d3bd08613c738d, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0.912
+      objectReference: {fileID: 0}
+    - target: {fileID: 6570124086506961861, guid: 573b6d9a80adee9488d3bd08613c738d, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 10.132171
+      objectReference: {fileID: 0}
+    - target: {fileID: 6570124086506961861, guid: 573b6d9a80adee9488d3bd08613c738d, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 6570124086506961861, guid: 573b6d9a80adee9488d3bd08613c738d, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6570124086506961861, guid: 573b6d9a80adee9488d3bd08613c738d, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6570124086506961861, guid: 573b6d9a80adee9488d3bd08613c738d, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6570124086506961861, guid: 573b6d9a80adee9488d3bd08613c738d, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6570124086506961861, guid: 573b6d9a80adee9488d3bd08613c738d, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6570124086506961861, guid: 573b6d9a80adee9488d3bd08613c738d, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 573b6d9a80adee9488d3bd08613c738d, type: 3}
 --- !u!1 &528427124
 GameObject:
   m_ObjectHideFlags: 0
@@ -844,7 +901,7 @@ Transform:
   m_GameObject: {fileID: 1098795823}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0.93, y: 3.66, z: -7.3}
+  m_LocalPosition: {x: 0.93, y: 4.25, z: -7.3}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -863,7 +920,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CameraController
   target: {fileID: 0}
-  distance: 6.5
+  distance: 10
   mouseSensitivity: 3
   minVerticalAngle: -15
   maxVerticalAngle: 60
@@ -1843,3 +1900,4 @@ SceneRoots:
   - {fileID: 1128543014}
   - {fileID: 812778141}
   - {fileID: 1815137064}
+  - {fileID: 512120953}

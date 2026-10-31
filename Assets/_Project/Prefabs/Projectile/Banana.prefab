@@ -185,3 +185,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 24fc8919886d61f488bdd9c2684f9006, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Projectile
+  useChaoticSpin: 1
+  lifeTime: 3.5
+  flyStraightWithAxialSpin: 0
+  axialSpinSpeed: 920
+  isMeleeSlash: 0
+  autoGenerateCrescentMesh: 0
+  slashSweepAngle: 110
+  slashColor: {r: 0.65, g: 0.92, b: 1, a: 0.95}

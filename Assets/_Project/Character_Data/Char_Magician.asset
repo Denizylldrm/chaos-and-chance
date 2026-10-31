@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 10777dd5e524b35409ff2a1d04a6ff70, type: 3}
+  m_Name: Char_Magician
+  m_EditorClassIdentifier: Assembly-CSharp::CharacterData
+  characterName: "Sava\u015F\xE7\u0131"
+  description: Dengeli istatistiklere sahip standart karakter.
+  characterNameKey: 
+  descriptionKey: 
+  baseMaxHealth: 100
+  baseMoveSpeed: 10
+  baseJumpForce: 4
+  baseJumpDistance: 8
+  baseDamageMultiplier: 1
+  startingWeaponPrefab: {fileID: 738653380776412483, guid: f340a3024e2bdf44fbbcc0bc82d521e7, type: 3}
+  characterPrefab: {fileID: 8470204475393518626, guid: b7103d21cf859b2439da3f5c49df96c2, type: 3}
+  characterIcon: {fileID: 0}
+  previewPositionOffset: {x: 0, y: 0, z: 0}
+  previewScale: 1
+  customLiveHeightRatio: 0.656
+  customLiveDistanceMult: 1.44
+  customLivePitch: 6.6
+  customPortraitHeightRatio: 0.789
+  customPortraitDistanceMult: 0.88
+  customPortraitPitch: 6

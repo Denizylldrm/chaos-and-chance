@@ -48,6 +48,18 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: -2740627868907016953, guid: ef137daf6f3bfbf45b904b5d00ec7212, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -2740627868907016953, guid: ef137daf6f3bfbf45b904b5d00ec7212, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -2740627868907016953, guid: ef137daf6f3bfbf45b904b5d00ec7212, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 919132149155446097, guid: ef137daf6f3bfbf45b904b5d00ec7212, type: 3}
       propertyPath: m_Name
       value: Bullet
@@ -92,8 +104,8 @@ SphereCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Radius: 0.5
-  m_Center: {x: 0, y: 0, z: 0}
+  m_Radius: 0.028020397
+  m_Center: {x: 0, y: 0.02, z: 2.0022496e-17}
 --- !u!54 &1826033205893803989
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -133,5 +145,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 24fc8919886d61f488bdd9c2684f9006, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Projectile
-  useChaoticSpin: 1
+  modelRotationOffset: {x: 0, y: 90, z: 0}
+  useChaoticSpin: 0
   lifeTime: 3.5
+  flyStraightWithAxialSpin: 1
+  axialSpinSpeed: 1000
+  isMeleeSlash: 0
+  autoGenerateCrescentMesh: 0
+  slashSweepAngle: 110
+  slashColor: {r: 0.65, g: 0.92, b: 1, a: 0.95}

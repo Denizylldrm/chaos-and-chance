@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 10777dd5e524b35409ff2a1d04a6ff70, type: 3}
+  m_Name: Char_Knight
+  m_EditorClassIdentifier: Assembly-CSharp::CharacterData
+  characterName: "\u015Eovalye"
+  description: "K\u0131l\u0131\xE7l\u0131 \u015Eovalye"
+  characterNameKey: "\u015Eovalye"
+  descriptionKey: 
+  baseMaxHealth: 100
+  baseMoveSpeed: 10
+  baseJumpForce: 4
+  baseJumpDistance: 8
+  baseDamageMultiplier: 1
+  startingWeaponPrefab: {fileID: 9022313565633339578, guid: 27275ff493389b74cbe8a552312a432c, type: 3}
+  characterPrefab: {fileID: 6882060479939562175, guid: 102cc308840b5a34a95b743171d57186, type: 3}
+  characterIcon: {fileID: 0}
+  previewPositionOffset: {x: 0, y: 0, z: 0}
+  previewScale: 1
+  customLiveHeightRatio: 0.612
+  customLiveDistanceMult: 1.48
+  customLivePitch: 1.2
+  customPortraitHeightRatio: 0.718
+  customPortraitDistanceMult: 0.86
+  customPortraitPitch: 6

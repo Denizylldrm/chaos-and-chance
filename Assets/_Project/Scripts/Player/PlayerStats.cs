@@ -18,9 +18,15 @@ public class PlayerStats : MonoBehaviour
     public float jumpForce = 4f;
     public float jumpDistance = 8f;
 
-    [Header("Silah ve Saldýrý Çarpanlarý")]
+    [Header("Silah ve Saldýrý Çarpanlarý (Geliþtirilebilir)")]
     public float damageMultiplier = 1f;
     public float attackSpeedMultiplier = 1f;
+    [Tooltip("Ekstra mermi veya kýlýç savurma sayýsý (0 = 1 adet, +2 = 3 adet fýrlatýr/savurur)")]
+    public int bonusProjectileCount = 0;
+    [Tooltip("Mermilerin veya kýlýç dalgasýnýn ileriye doðru büyüklük çarpaný")]
+    public float projectileSizeMultiplier = 1f;
+    [Tooltip("Mermi gidiþ hýzý veya kýlýç savurma hýzý çarpaný")]
+    public float projectileSpeedMultiplier = 1f;
 
     private static readonly string[] lobbyTags = { "Player1", "Player2", "Player3", "Player4" };
     private bool initializedExternally = false;
