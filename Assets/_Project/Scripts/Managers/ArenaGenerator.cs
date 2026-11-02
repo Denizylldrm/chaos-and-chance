@@ -75,115 +75,169 @@ public class ArenaGenerator : MonoBehaviour
 
     private void PlanInnerTiles()
     {
-        //jackpotu sadece düzlüklerin üzerine koyabilmek için uygun düzlük koordinatýný tutacaðýmýz liste
-        List<Vector2Int> validFlatSpots = new List<Vector2Int>();
+        bool[,] visited = new bool[gridSize, gridSize];
 
-        //dýþ kenarlar(0 ve gridsize -1) duvar olduðu için iç alaný(1den gridsize -2'ye kadar) planlýyoruz.
+        // 1. Önce tüm iç haritayý Kat 0'da Düzlük (Flat) olarak baþlat
         for (int x = 1; x < gridSize - 1; x++)
         {
-            // her þeride alt sýnýrdan ve düzlük olarak baþlýyoruz.
-            int currentHeight = minHeightLevel;
-            TileType previousType = TileType.Flat;
-
-            for(int z = 1; z < gridSize - 1; z++)
+            for (int z = 1; z < gridSize - 1; z++)
             {
-                CellData cell = new CellData();
-                bool isLastInnerCell = (z == gridSize - 2);
-                //kural 1: haritanýn ilk veya son karesiyse, rampa duvara çarpmasýn diye mecburi düzlük olur
-                if(z == 1 || isLastInnerCell)
+                gridPlan[x, z] = new CellData
                 {
-                    cell.type = TileType.Flat;
-                }
-                //kural 2: bir önceki kare yukarý rampa ise ya rampayý uzatýr yada üst noktada düzlük olur.
-                else if(previousType == TileType.RampUp)
-                {
-                    //üst sýnýra ulaþtýysa rampa devam edemez mecburi düzlük olur
-                    if(currentHeight >= maxHeightLevel)
-                    {
-                        cell.type = TileType.Flat;
-                    }
-                    else
-                    {
-                        //%40 ihtimalle rampayý uzat, %60 ihtimalle düzlüðe çýk
-                        cell.type = (Random.value <0.4f) ? TileType.RampUp : TileType.Flat;
-                    }
-                }
-                //kural 3: bir önceki kare aþaðý rampa ise ya iniþi uzatýr yada düzlük olur
-                else if(previousType == TileType.RampDown)
-                {
-                    // alt sýnýra indiysek daha fazla inemez, mecburi düzlük olur
-                    if(currentHeight <= minHeightLevel)
-                    {
-                        cell.type = TileType.Flat;
-                    }
-                    else
-                    {
-                        //%40 ihtimalle iniþ rampasýný uzat, %60 ihtimalle düzlüðe geç
-                        cell.type = (Random.value <0.4f) ? TileType.RampDown : TileType.Flat;
-                    }
-                }
-                //kural 4: bir önceki kare düzlük ise düz devam edebilir yada rampa gelebilir
-                else if(previousType == TileType.Flat)
-                {
-                    bool canGoUp = currentHeight < maxHeightLevel;
-                    bool canGoDown = currentHeight > maxHeightLevel;
+                    type = TileType.Flat,
+                    startHeight = minHeightLevel,
+                    endHeight = minHeightLevel,
+                    rotationY = 0f
+                };
+            }
+        }
 
-                    float roll = Random.value; //0.0 ile 1.0 arasý zar at
+        // 4 Ana Yön: Ýleri (+Z: 0°), Sað (+X: 90°), Geri (-Z: 180°), Sol (-X: 270°)
+        Vector2Int[] dirs = new Vector2Int[]
+        {
+            new Vector2Int(0, 1),   // Ýleri (+Z) -> 0 derece
+            new Vector2Int(1, 0),   // Sað (+X)   -> 90 derece
+            new Vector2Int(0, -1),  // Geri (-Z)  -> 180 derece
+            new Vector2Int(-1, 0)   // Sol (-X)   -> 270 derece
+        };
+        float[] dirAngles = new float[] { 0f, 90f, 180f, 270f };
 
-                    if(roll <0.5f) //%50 ihtimalle düzlük devam etsin
+        // Üzerinden yeni rampalar dallandýrabileceðimiz aktif düzlüklerin listesi
+        List<Vector2Int> activeFlats = new List<Vector2Int>();
+
+        // Baþlangýç için rastgele 4 ana nokta seç
+        for (int i = 0; i < 4; i++)
+        {
+            Vector2Int startPos = new Vector2Int(Random.Range(2, gridSize - 2), Random.Range(2, gridSize - 2));
+            if (!visited[startPos.x, startPos.y])
+            {
+                visited[startPos.x, startPos.y] = true;
+                activeFlats.Add(startPos);
+            }
+        }
+
+        // 2. Düzlüklerden 4 yöne (Ýleri, Geri, Sað, Sol) rampalar ve yeni katlar inþa et
+        int maxBranches = gridSize * gridSize;
+        for (int step = 0; step < maxBranches && activeFlats.Count > 0; step++)
+        {
+            // %70 ihtimalle en son eklenen düzlükten yolu devam ettir, %30 ihtimalle rastgele bir düzlükten yan dal çýkar
+            int pickIndex = (Random.value < 0.7f) ? activeFlats.Count - 1 : Random.Range(0, activeFlats.Count);
+            Vector2Int curr = activeFlats[pickIndex];
+            int currHeight = gridPlan[curr.x, curr.y].startHeight;
+
+            // Yönleri rastgele karýþtýr (Sað, Sol, Ýleri, Geri eþit þansa sahip olsun)
+            int[] order = { 0, 1, 2, 3 };
+            for (int i = 0; i < 4; i++)
+            {
+                int r = Random.Range(i, 4);
+                (order[i], order[r]) = (order[r], order[i]);
+            }
+
+            bool branchCreated = false;
+
+            foreach (int d in order)
+            {
+                Vector2Int dir = dirs[d];
+                float baseAngle = dirAngles[d];
+
+                // Yukarý mý yoksa Aþaðý mý rampa yapacaðýz?
+                bool canUp = currHeight < maxHeightLevel;
+                bool canDown = currHeight > minHeightLevel;
+                if (!canUp && !canDown) continue;
+
+                bool goUp = canUp && (!canDown || Random.value < 0.55f);
+                int heightStep = goUp ? 1 : -1;
+
+                // %35 ihtimalle 2 kare uzunluðunda rampa dene, olmazsa 1 kare rampa yap
+                int rampLength = (Random.value < 0.35f) ? 2 : 1;
+                int targetHeight = currHeight + (heightStep * rampLength);
+
+                // Sýnýrlarý aþýyorsa 1 karelik rampaya düþür
+                if (targetHeight > maxHeightLevel || targetHeight < minHeightLevel)
+                {
+                    rampLength = 1;
+                    targetHeight = currHeight + heightStep;
+                }
+
+                // Rampanýn ve sonundaki mecburi Düzlüðün gideceði kareler boþ mu kontrol et
+                bool spaceFree = true;
+                for (int dist = 1; dist <= rampLength + 1; dist++)
+                {
+                    Vector2Int checkPos = curr + dir * dist;
+                    if (!IsInnerCell(checkPos) || visited[checkPos.x, checkPos.y])
                     {
-                        cell.type = TileType.Flat;
-                    }
-                    else if(roll <0.75 && canGoUp) // %25 ihtimalle yukarý rampa baþlasýn
-                    {
-                        cell.type = TileType.RampUp;
-                    }
-                    else if (canGoDown) // kalan ihtimalde inebiliyorsa aþaðý rampa baþlasýn
-                    {
-                        cell.type = TileType.RampDown;
-                    }
-                    else
-                    {
-                        cell.type = TileType.Flat;
+                        spaceFree = false;
+                        break;
                     }
                 }
-                //seçilen tipe göre kat yüksekliðini ve yönünü kaydet
-                if(cell.type == TileType.Flat)
-                {
-                    cell.startHeight = currentHeight;
-                    cell.endHeight = currentHeight;
-                    cell.rotationY = 0f;
 
-                    // burasý bir düzlük olduðu için jackpot buraya düþebilir, listeye ekle
+                if (!spaceFree) continue;
+
+                // Alan boþsa Rampalarý ve sonundaki Düzlüðü yerleþtir!
+                int h = currHeight;
+                for (int r = 1; r <= rampLength; r++)
+                {
+                    Vector2Int rampPos = curr + dir * r;
+                    int nextH = h + heightStep;
+
+                    gridPlan[rampPos.x, rampPos.y] = new CellData
+                    {
+                        type = goUp ? TileType.RampUp : TileType.RampDown,
+                        startHeight = h,
+                        endHeight = nextH,
+                        // Yukarý çýkarken yönün açýsý, aþaðý inerken tam tersi (+180 derece)
+                        rotationY = goUp ? baseAngle : (baseAngle + 180f) % 360f
+                    };
+                    visited[rampPos.x, rampPos.y] = true;
+                    h = nextH;
+                }
+
+                // Rampanýn bittiði noktaya MECBURÝ DÜZLÜK koy (Buradan 90 derece saða/sola dönebilir)
+                Vector2Int flatPos = curr + dir * (rampLength + 1);
+                gridPlan[flatPos.x, flatPos.y] = new CellData
+                {
+                    type = TileType.Flat,
+                    startHeight = h,
+                    endHeight = h,
+                    rotationY = 0f
+                };
+                visited[flatPos.x, flatPos.y] = true;
+                activeFlats.Add(flatPos);
+
+                branchCreated = true;
+                break;
+            }
+
+            // Eðer bu düzlükten hiçbir yöne rampa çýkýlamýyorsa listeden çýkar
+            if (!branchCreated)
+            {
+                activeFlats.RemoveAt(pickIndex);
+            }
+        }
+
+        // 3. Oluþan tüm Düzlüklerin arasýndan rastgele 1 tanesini JACKPOT seç
+        List<Vector2Int> validFlatSpots = new List<Vector2Int>();
+        for (int x = 1; x < gridSize - 1; x++)
+        {
+            for (int z = 1; z < gridSize - 1; z++)
+            {
+                if (gridPlan[x, z].type == TileType.Flat)
+                {
                     validFlatSpots.Add(new Vector2Int(x, z));
                 }
-                else if(cell.type == TileType.RampUp)
-                {
-                    cell.startHeight = currentHeight;
-                    currentHeight++; // bir üst kata çýktýk
-                    cell.endHeight = currentHeight;
-                    cell.rotationY = 0f; // ileri (+z) yönünde rampa
-                }
-                else if(cell.type == TileType.RampDown)
-                {
-                    cell.startHeight = currentHeight;
-                    currentHeight--; //bir alt kata indik
-                    cell.endHeight = currentHeight;
-                    cell.rotationY = 180f;// rampayý 180 derece çevirerek iniþ rampasý oluyor
-                }
-
-                gridPlan[x,z] = cell;
-                previousType = cell.type;
             }
-            // oluþan tüm düzlüklerin arasýndan rastgele birini seçip jackpot ilan et
-         
         }
-   if(validFlatSpots.Count > 0)
-            {
-                int randomIndex =  Random.Range(0,validFlatSpots.Count);
-                Vector2Int chosenSpot = validFlatSpots[randomIndex];
-                gridPlan[chosenSpot.x, chosenSpot.y].type = TileType.Jackpot;
-            }
+
+        if (validFlatSpots.Count > 0)
+        {
+            Vector2Int chosenSpot = validFlatSpots[Random.Range(0, validFlatSpots.Count)];
+            gridPlan[chosenSpot.x, chosenSpot.y].type = TileType.Jackpot;
+        }
+    }
+
+    private bool IsInnerCell(Vector2Int pos)
+    {
+        return pos.x >= 1 && pos.x < gridSize - 1 && pos.y >= 1 && pos.y < gridSize - 1;
     }
     private void BuildMapFromPlan()
     {
