@@ -1012,7 +1012,7 @@ MonoBehaviour:
   tileSize: 40
   rampHeight: 4
   minHeightLevel: 0
-  maxHeightLevel: 3
+  maxHeightLevel: 6
   flatTilePrefab: {fileID: 6426087243004220402, guid: d012efff1abde4c4c8aaaae2be763681, type: 3}
   rampTilePrefab: {fileID: 8797705406913894360, guid: 082dd3830b72e7943a6e43f51a51ff6a, type: 3}
   jackpotTilePrefab: {fileID: 5048435452753872081, guid: 316b186b609c6a545af4964c1a35dade, type: 3}
