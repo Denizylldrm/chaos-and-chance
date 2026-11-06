@@ -33,8 +33,8 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
-  - {fileID: 8450756235106536290}
   - {fileID: 4237454092518731460}
+  - {fileID: 8450756235106536290}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!143 &1993281145669531316
@@ -78,13 +78,33 @@ MonoBehaviour:
   playerSlotIndex: 0
   assignedPlayerTag: 
   isDead: 0
+  isInSafeZone: 0
+  remainingSafeZoneTime: 120
+  safeZoneTimerInitialized: 0
+  nextSafeZonePenaltyTime: 0
   maxHealth: 100
   currentHealth: 100
+  armor: 0
+  armorConstantK: 100
+  damageMitigationPercent: 0
+  lifeStealPercent: 0
+  luck: 0
+  goldGainMultiplier: 1
   moveSpeed: 10
   jumpForce: 4
   jumpDistance: 8
+  bonusAirJumps: 0
   damageMultiplier: 1
   attackSpeedMultiplier: 1
+  fireCooldownReduction: 0
+  bonusProjectileCount: 0
+  projectileSizeMultiplier: 1
+  projectileSpeedMultiplier: 1
+  ricochetUpgradeCount: 0
+  eliteDamageMultiplier: 1
+  eliteSpawnBonusMultiplier: 0
+  enemySpeedIncreaseBonus: 0
+  enemyDamageIncreaseBonus: 0
 --- !u!114 &4302818066583132143
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -413,10 +433,18 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Weapon
   autoAimAndFire: 1
+  isMeleeWeapon: 0
+  alwaysSwingMelee: 1
   baseDamage: 25
+  useCooldownInSeconds: 1
+  baseFireCooldown: 2
+  minFireCooldown: 0.22
   fireRate: 2
-  projectileSpeed: 25
+  projectileSpeed: 12
   attackRange: 25
+  baseProjectileCount: 1
+  baseProjectileSize: 1
+  burstInterval: 0.12
   maxTargetAngle: 60
   manualAimAssistAngle: 20
   firePoint: {fileID: 3574020087086851791}

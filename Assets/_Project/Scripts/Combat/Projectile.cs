@@ -6,44 +6,44 @@ using UnityEngine;
 public class Projectile : MonoBehaviour
 {
     [Header("Model Yön Düzeltmesi (Yan Giden Oklar Ýçin)")]
-    [Tooltip("Ok yan gidiyorsa X, Y veya Z deðerlerine 90, -90 veya 180 yazarak ucunu ileriye baktýrabilirsiniz.")]
     public Vector3 modelRotationOffset = Vector3.zero;
 
     [Header("Görsel Hareket Ayarý (Menzilli Silahlar)")]
-    [Tooltip("Muz, kemik, midye için AÇIK yapýn.")]
     public bool useChaoticSpin = true;
-    public float lifeTime = 3.5f;
+    public float lifeTime = 4.5f;
 
     [Header("Ok ve Mermi Ayarlarý (Uçuþ)")]
-    [Tooltip("Açýksa ok/mermi kendi ekseni etrafýnda matkap gibi dönerek gider. Kapalýysa HÝÇ dönmeden dümdüz gider.")]
     public bool flyStraightWithAxialSpin = false;
     public float axialSpinSpeed = 1000f;
 
+    [Header("Mermi Sekmesi (Ricochet) ve Hedef Takip Ayarlarý")]
+    public float bounceSearchRadius = 20f;
+    public float minFlightHeight = 0.85f;
+
     [Header("Yakýn Dövüþ / Kýlýç Savurma Modu (MegaBonk Tarzý)")]
-    [Tooltip("Þövalyenin kýlýç savurma efekti için bunu AÇIN. Diðer mermilerde KAPALI kalsýn.")]
     public bool isMeleeSlash = false;
-
-    [Tooltip("Açýksa, ekstra 3D modele ihtiyaç duymadan otomatik parlak Hilal (Crescent) kýlýç dalgasý üretir.")]
     public bool autoGenerateCrescentMesh = true;
-
-    [Tooltip("Kýlýcýn saðdan sola toplam savrulma açýsý")]
     public float slashSweepAngle = 110f;
     public Color slashColor = new Color(0.65f, 0.92f, 1f, 0.95f);
+
+    [HideInInspector] public bool isVisualOnly = false;
 
     private float damage;
     private float speed;
     private float lifeTimer;
     private float currentMaxLifeTime;
     private bool hasHit = false;
+    private int remainingBounces = 0;
 
     private Vector3 moveDirection;
     private Vector3 chaoticSpin;
     private Vector3 baseScale;
-    private float baseColliderRadius;
 
     private Quaternion slashCenterRotation;
     private readonly HashSet<Enemy> hitEnemiesInSlash = new HashSet<Enemy>();
 
+    private PlayerStats ownerStats;
+    private Enemy trackedTarget;
     private Rigidbody rb;
     private SphereCollider col;
     private bool crescentCreated = false;
@@ -56,7 +56,25 @@ public class Projectile : MonoBehaviour
 
         col = GetComponent<SphereCollider>();
         col.isTrigger = true;
-        baseColliderRadius = col.radius;
+        if (col.radius < 0.35f) col.radius = 0.45f;
+
+        Collider[] allCols = GetComponentsInChildren<Collider>(true);
+        foreach (Collider c in allCols)
+        {
+            if (c != null) c.isTrigger = true;
+        }
+
+        if (!isMeleeSlash)
+        {
+            MeshRenderer[] childRenderers = GetComponentsInChildren<MeshRenderer>(true);
+            foreach (MeshRenderer mr in childRenderers)
+            {
+                if (mr != null && mr.transform != transform && mr.transform.localPosition.magnitude > 0.25f)
+                {
+                    mr.transform.localPosition = Vector3.zero;
+                }
+            }
+        }
 
         baseScale = transform.localScale;
 
@@ -64,6 +82,14 @@ public class Projectile : MonoBehaviour
         {
             EnsureCrescentVisualExists();
         }
+    }
+
+    public void SetOwner(PlayerStats owner, int ricochetBounces = 0, Enemy initialTarget = null, bool visualOnly = false)
+    {
+        ownerStats = owner;
+        remainingBounces = Mathf.Max(0, ricochetBounces);
+        trackedTarget = initialTarget;
+        isVisualOnly = visualOnly;
     }
 
     public void Initialize(float projectileDamage, float projectileSpeed)
@@ -78,11 +104,17 @@ public class Projectile : MonoBehaviour
         hasHit = false;
         hitEnemiesInSlash.Clear();
 
-        // 1. Merminin uçacaðý ana rotayý belirle ve kaydet
+        if (!isMeleeSlash && transform.position.y < minFlightHeight)
+        {
+            transform.position = new Vector3(transform.position.x, minFlightHeight + 0.2f, transform.position.z);
+        }
+
         moveDirection = transform.forward;
+        if (moveDirection.sqrMagnitude < 0.001f) moveDirection = Vector3.forward;
+        moveDirection.Normalize();
+
         slashCenterRotation = Quaternion.LookRotation(moveDirection, Vector3.up);
 
-        // 2. YÖN DÜZELTMESÝ: Rota belirlendikten sonra, eðer model yamuksa (ok yan duruyorsa) offset ile ucunu düzelt
         if (modelRotationOffset != Vector3.zero && !isMeleeSlash)
         {
             transform.rotation *= Quaternion.Euler(modelRotationOffset);
@@ -132,6 +164,12 @@ public class Projectile : MonoBehaviour
 
     private void Update()
     {
+        if (ownerStats != null && (ownerStats.isInSafeZone || MarketSafeZone.IsPositionInAnySafeZone(ownerStats.transform.position)))
+        {
+            ReturnToPool();
+            return;
+        }
+
         if (isMeleeSlash)
         {
             transform.position += moveDirection * (speed * Time.deltaTime);
@@ -142,25 +180,72 @@ public class Projectile : MonoBehaviour
         }
         else
         {
-            // Kaydedilen uçuþ rotasýnda (dümdüz) ilerle
+            if (trackedTarget != null && !hitEnemiesInSlash.Contains(trackedTarget))
+            {
+                Vector3 targetCenter = trackedTarget.transform.position + Vector3.up * 1.0f;
+                Vector3 toTarget = targetCenter - transform.position;
+                if (toTarget.sqrMagnitude > 0.001f)
+                {
+                    moveDirection = Vector3.Slerp(moveDirection, toTarget.normalized, 18f * Time.deltaTime).normalized;
+                }
+            }
+            else if (moveDirection.y < -0.15f && transform.position.y <= minFlightHeight + 0.15f)
+            {
+                moveDirection.y = 0f;
+                if (moveDirection.sqrMagnitude > 0.001f) moveDirection.Normalize();
+            }
+
             transform.position += moveDirection * (speed * Time.deltaTime);
+
+            if (transform.position.y < minFlightHeight)
+            {
+                transform.position = new Vector3(transform.position.x, minFlightHeight, transform.position.z);
+                if (moveDirection.y < 0f)
+                {
+                    moveDirection.y = 0f;
+                    if (moveDirection.sqrMagnitude > 0.001f) moveDirection.Normalize();
+                }
+            }
 
             if (useChaoticSpin)
             {
-                // Rastgele takla at (Kemik, Muz)
-                transform.Rotate(chaoticSpin * Time.deltaTime, Space.World);
+                transform.Rotate(chaoticSpin * Time.deltaTime, Space.Self);
             }
             else if (flyStraightWithAxialSpin)
             {
-                // MATKAP GÝBÝ DÖN (Ok, Mermi): Doðrudan uçuþ rotasý etrafýnda döndür
                 transform.Rotate(moveDirection, axialSpinSpeed * Time.deltaTime, Space.World);
             }
+
+            CheckProximityHit();
         }
 
         lifeTimer -= Time.deltaTime;
         if (lifeTimer <= 0f)
         {
             ReturnToPool();
+        }
+    }
+
+    private void CheckProximityHit()
+    {
+        if (hasHit) return;
+
+        float hitRadius = 0.75f * Mathf.Max(1f, transform.localScale.x);
+
+        for (int i = 0; i < Enemy.ActiveEnemies.Count; i++)
+        {
+            Enemy enemy = Enemy.ActiveEnemies[i];
+            if (enemy == null || hitEnemiesInSlash.Contains(enemy)) continue;
+
+            Vector3 enemyCenter = enemy.transform.position + Vector3.up * 1.0f;
+            Vector3 diff = enemyCenter - transform.position;
+            diff.y *= 0.5f;
+
+            if (diff.magnitude <= hitRadius)
+            {
+                ProcessEnemyHit(enemy);
+                if (hasHit) break;
+            }
         }
     }
 
@@ -178,25 +263,96 @@ public class Projectile : MonoBehaviour
         Enemy enemy = other.GetComponentInParent<Enemy>();
         if (enemy != null)
         {
-            if (isMeleeSlash)
+            ProcessEnemyHit(enemy);
+        }
+    }
+
+    private void ProcessEnemyHit(Enemy enemy)
+    {
+        if (enemy == null) return;
+
+        if (ownerStats != null && (ownerStats.isInSafeZone || MarketSafeZone.IsPositionInAnySafeZone(ownerStats.transform.position)))
+        {
+            ReturnToPool();
+            return;
+        }
+
+        if (hitEnemiesInSlash.Contains(enemy)) return;
+        hitEnemiesInSlash.Add(enemy);
+
+        // Uzak oyuncunun görsel mermisi ise hasarý tekrar hesaplama (að üzerinden zaten EHIT paketi gelir)
+        if (!isVisualOnly)
+        {
+            float finalHitDamage = damage;
+            bool isCrit = false;
+
+            if (ownerStats != null)
             {
-                if (!hitEnemiesInSlash.Contains(enemy))
+                finalHitDamage = ownerStats.RollDamageWithCrit(finalHitDamage, out isCrit);
+                if (enemy.isElite)
                 {
-                    hitEnemiesInSlash.Add(enemy);
-                    enemy.TakeDamage(damage);
+                    finalHitDamage *= ownerStats.eliteDamageMultiplier;
                 }
+            }
+
+            enemy.TakeDamage(finalHitDamage, ownerStats, isCrit);
+            if (ownerStats != null) ownerStats.OnDealDamage(finalHitDamage);
+        }
+
+        if (!isMeleeSlash)
+        {
+            if (remainingBounces > 0 && TryRicochetToNextEnemy(enemy.transform.position))
+            {
+                remainingBounces--;
+                lifeTimer = currentMaxLifeTime;
             }
             else
             {
                 hasHit = true;
-                enemy.TakeDamage(damage);
                 ReturnToPool();
             }
         }
     }
 
+    private bool TryRicochetToNextEnemy(Vector3 hitPosition)
+    {
+        Enemy nextEnemy = null;
+        float closestDist = bounceSearchRadius;
+
+        for (int i = 0; i < Enemy.ActiveEnemies.Count; i++)
+        {
+            Enemy candidate = Enemy.ActiveEnemies[i];
+            if (candidate == null || hitEnemiesInSlash.Contains(candidate)) continue;
+
+            float dist = Vector3.Distance(hitPosition, candidate.transform.position);
+            if (dist <= closestDist)
+            {
+                closestDist = dist;
+                nextEnemy = candidate;
+            }
+        }
+
+        if (nextEnemy == null) return false;
+
+        trackedTarget = nextEnemy;
+        Vector3 targetPos = nextEnemy.transform.position + Vector3.up * 1.0f;
+        Vector3 newDir = (targetPos - transform.position).normalized;
+        if (newDir.sqrMagnitude < 0.001f) return false;
+
+        moveDirection = newDir;
+        transform.rotation = Quaternion.LookRotation(moveDirection, Vector3.up);
+        if (modelRotationOffset != Vector3.zero)
+        {
+            transform.rotation *= Quaternion.Euler(modelRotationOffset);
+        }
+
+        return true;
+    }
+
     private void ReturnToPool()
     {
+        trackedTarget = null;
+        isVisualOnly = false;
         if (ObjectPoolManager.Instance != null)
             ObjectPoolManager.Instance.Despawn(gameObject);
         else
@@ -276,21 +432,10 @@ public class Projectile : MonoBehaviour
             int v2 = v0 + 2;
             int v3 = v0 + 3;
 
-            triangles[triIdx++] = v0;
-            triangles[triIdx++] = v2;
-            triangles[triIdx++] = v1;
-
-            triangles[triIdx++] = v1;
-            triangles[triIdx++] = v2;
-            triangles[triIdx++] = v3;
-
-            triangles[triIdx++] = v0;
-            triangles[triIdx++] = v1;
-            triangles[triIdx++] = v2;
-
-            triangles[triIdx++] = v1;
-            triangles[triIdx++] = v3;
-            triangles[triIdx++] = v2;
+            triangles[triIdx++] = v0; triangles[triIdx++] = v2; triangles[triIdx++] = v1;
+            triangles[triIdx++] = v1; triangles[triIdx++] = v2; triangles[triIdx++] = v3;
+            triangles[triIdx++] = v0; triangles[triIdx++] = v1; triangles[triIdx++] = v2;
+            triangles[triIdx++] = v1; triangles[triIdx++] = v3; triangles[triIdx++] = v2;
         }
 
         mesh.vertices = vertices;

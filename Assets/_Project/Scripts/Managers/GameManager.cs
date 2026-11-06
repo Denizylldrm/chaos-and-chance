@@ -260,6 +260,8 @@ public class GameManager : MonoBehaviour
     public void AddSharedGold(int amount)
     {
         sharedGold += amount;
+        if (NetworkManager.Instance != null)
+            NetworkManager.Instance.BroadcastSharedGold(sharedGold);
     }
 
     public bool TrySpendSharedGold(int amount, string reason = "Bilinmeyen Ýþlem")
@@ -267,11 +269,78 @@ public class GameManager : MonoBehaviour
         if (sharedGold >= amount)
         {
             sharedGold -= amount;
+            if (NetworkManager.Instance != null)
+                NetworkManager.Instance.BroadcastSharedGold(sharedGold);
             Debug.Log($"[ORTAK KASA] '{reason}' iþlemi için {amount} altýn harcandý! Kalan: {sharedGold}");
             return true;
         }
         return false;
     }
+
+    private int currentSpectatedSlot = -1;
+
+    public PlayerStats CycleOrMaintainSpectatorTarget(PlayerStats localDeadPlayer, bool cycleNext)
+    {
+        if (spawnedPlayers.Count == 0) return null;
+
+        List<PlayerStats> livingTeammates = new List<PlayerStats>();
+        for (int i = 0; i < spawnedPlayers.Count; i++)
+        {
+            PlayerStats p = spawnedPlayers[i];
+            if (p != null && !p.isDead && p != localDeadPlayer)
+            {
+                livingTeammates.Add(p);
+            }
+        }
+
+        if (livingTeammates.Count == 0) return null;
+
+        if (cycleNext || currentSpectatedSlot < 0)
+        {
+            int currentIdx = livingTeammates.FindIndex(x => x.playerSlotIndex == currentSpectatedSlot);
+            int nextIdx = (currentIdx + 1) % livingTeammates.Count;
+            currentSpectatedSlot = livingTeammates[nextIdx].playerSlotIndex;
+        }
+        else
+        {
+            bool stillAlive = livingTeammates.Exists(x => x.playerSlotIndex == currentSpectatedSlot);
+            if (!stillAlive)
+                currentSpectatedSlot = livingTeammates[0].playerSlotIndex;
+        }
+
+        for (int i = 0; i < playerCameras.Count; i++)
+        {
+            if (playerCameras[i] == null) continue;
+            bool shouldEnableCam = (i == currentSpectatedSlot);
+            Camera cam = playerCameras[i].GetComponent<Camera>();
+            AudioListener listener = playerCameras[i].GetComponent<AudioListener>();
+            if (cam != null) cam.enabled = shouldEnableCam;
+            if (listener != null) listener.enabled = shouldEnableCam;
+            playerCameras[i].enabled = shouldEnableCam;
+            playerCameras[i].gameObject.tag = shouldEnableCam ? "MainCamera" : "Untagged";
+        }
+
+        return spawnedPlayers[currentSpectatedSlot];
+    }
+
+    public void RestoreLocalPlayerCamera(int localSlot)
+    {
+        currentSpectatedSlot = -1;
+        SetActiveLocalPlayer(localSlot);
+    }
+
+    public static bool AreAllPlayersPermanentlyDead()
+    {
+        if (PlayerStats.ActivePlayers.Count == 0) return false;
+        for (int i = 0; i < PlayerStats.ActivePlayers.Count; i++)
+        {
+            PlayerStats p = PlayerStats.ActivePlayers[i];
+            if (p != null && !p.isDead)
+                return false;
+        }
+        return true;
+    }
+
 
     // Scene ekranýnda Spawn Noktalarýný renkli küreler olarak gösterir
     private void OnDrawGizmos()

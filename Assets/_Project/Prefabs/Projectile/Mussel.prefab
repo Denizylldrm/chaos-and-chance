@@ -28,7 +28,7 @@ Transform:
   m_GameObject: {fileID: 529931861741233294}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -0.1452, y: 0, z: 0}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -54,8 +54,8 @@ SphereCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Radius: 0.111187175
-  m_Center: {x: -0.11999999, y: 0, z: 0.047105506}
+  m_Radius: 0.17374139
+  m_Center: {x: -0.18222974, y: 0.020764321, z: 0.047105506}
 --- !u!54 &6291608191201515554
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -95,10 +95,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 24fc8919886d61f488bdd9c2684f9006, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Projectile
+  modelRotationOffset: {x: 0, y: 0, z: 0}
   useChaoticSpin: 1
   lifeTime: 3.5
   flyStraightWithAxialSpin: 0
   axialSpinSpeed: 1000
+  bounceSearchRadius: 20
   isMeleeSlash: 0
   autoGenerateCrescentMesh: 0
   slashSweepAngle: 110

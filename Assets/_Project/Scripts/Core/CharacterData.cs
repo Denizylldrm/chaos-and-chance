@@ -44,15 +44,23 @@ public class CharacterData : ScriptableObject
 
     public string GetLocalizedName()
     {
-        string lower = characterName.ToLowerInvariant();
+        string lower = (characterName + " " + name).ToLowerInvariant();
         string keyLower = characterNameKey != null ? characterNameKey.ToLowerInvariant() : "";
 
-        if (lower.Contains("arkeolog") || lower.Contains("arcaeolog") || keyLower.Contains("arcaeolog"))
+        if (lower.Contains("arkeolog") || lower.Contains("archaeolog") || lower.Contains("arcaeolog") || keyLower.Contains("arch"))
             return LocalizationManager.Get("CHAR_ARCH_NAME");
-        if (lower.Contains("muz") || lower.Contains("hýz") || lower.Contains("hiz") || lower.Contains("fast") || lower.Contains("monkey") || lower.Contains("maymun"))
+        if (lower.Contains("archer") || lower.Contains("okcu") || lower.Contains("okçu") || lower.Contains("bow"))
+            return LocalizationManager.Get("CHAR_ARCHER_NAME");
+        if (lower.Contains("muz") || lower.Contains("hýz") || lower.Contains("hiz") || lower.Contains("fast") || lower.Contains("monkey") || lower.Contains("maymun") || lower.Contains("chimp"))
             return LocalizationManager.Get("CHAR_FAST_NAME");
-        if (lower.Contains("tank"))
+        if (lower.Contains("tank") || lower.Contains("knight") || lower.Contains("sovalye") || lower.Contains("þövalye"))
             return LocalizationManager.Get("CHAR_TANK_NAME");
+        if (lower.Contains("diver") || lower.Contains("dalgic") || lower.Contains("dalgýç"))
+            return LocalizationManager.Get("CHAR_DIVER_NAME");
+        if (lower.Contains("magic") || lower.Contains("mage") || lower.Contains("buyucu") || lower.Contains("büyücü") || lower.Contains("wizard"))
+            return LocalizationManager.Get("CHAR_MAGE_NAME");
+        if (lower.Contains("soldier") || lower.Contains("asker"))
+            return LocalizationManager.Get("CHAR_SOLDIER_NAME");
 
         if (!string.IsNullOrEmpty(characterNameKey))
             return LocalizationManager.Get(characterNameKey);
@@ -65,15 +73,21 @@ public class CharacterData : ScriptableObject
         if (!string.IsNullOrEmpty(descriptionKey))
             return LocalizationManager.Get(descriptionKey);
 
-        string lower = characterName.ToLowerInvariant();
-        string keyLower = characterNameKey != null ? characterNameKey.ToLowerInvariant() : "";
-
-        if (lower.Contains("arkeolog") || lower.Contains("arcaeolog") || keyLower.Contains("arcaeolog"))
+        string lower = (characterName + " " + name).ToLowerInvariant();
+        if (lower.Contains("arkeolog") || lower.Contains("archaeolog") || lower.Contains("arcaeolog"))
             return LocalizationManager.Get("CHAR_ARCH_DESC");
-        if (lower.Contains("muz") || lower.Contains("hýz") || lower.Contains("hiz") || lower.Contains("fast") || lower.Contains("monkey") || lower.Contains("maymun"))
+        if (lower.Contains("archer") || lower.Contains("okcu") || lower.Contains("okçu") || lower.Contains("bow"))
+            return LocalizationManager.Get("CHAR_ARCHER_DESC");
+        if (lower.Contains("muz") || lower.Contains("hýz") || lower.Contains("hiz") || lower.Contains("fast") || lower.Contains("monkey") || lower.Contains("maymun") || lower.Contains("chimp"))
             return LocalizationManager.Get("CHAR_FAST_DESC");
-        if (lower.Contains("tank"))
+        if (lower.Contains("tank") || lower.Contains("knight") || lower.Contains("sovalye") || lower.Contains("þövalye"))
             return LocalizationManager.Get("CHAR_TANK_DESC");
+        if (lower.Contains("diver") || lower.Contains("dalgic") || lower.Contains("dalgýç"))
+            return LocalizationManager.Get("CHAR_DIVER_DESC");
+        if (lower.Contains("magic") || lower.Contains("mage") || lower.Contains("buyucu") || lower.Contains("büyücü") || lower.Contains("wizard"))
+            return LocalizationManager.Get("CHAR_MAGE_DESC");
+        if (lower.Contains("soldier") || lower.Contains("asker"))
+            return LocalizationManager.Get("CHAR_SOLDIER_DESC");
 
         return description;
     }
@@ -86,7 +100,6 @@ public class CharacterDataEditor : Editor
     public override void OnInspectorGUI()
     {
         DrawDefaultInspector();
-
         CharacterData data = (CharacterData)target;
 
         EditorGUILayout.Space(15);

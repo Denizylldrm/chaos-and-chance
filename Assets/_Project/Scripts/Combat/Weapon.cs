@@ -1,8 +1,25 @@
 using System.Collections;
 using UnityEngine;
 
+public enum WeaponCharacterPreset
+{
+    Custom,
+    Archaeologist,
+    Archer,
+    Chimpanzee,
+    Diver,
+    Knight,
+    Magician,
+    Soldier
+}
+
 public class Weapon : MonoBehaviour
 {
+    [Header("Karaktere Özel Otomatik Silah Profili")]
+    [Tooltip("Karakterin adýna göre (Archaeologist, Archer, Chimpanzee, Diver, Knight, Magician, Soldier) istatistikleri otomatik atar")]
+    public bool autoDetectCharacterPreset = true;
+    public WeaponCharacterPreset characterPreset = WeaponCharacterPreset.Custom;
+
     [Header("Silah Türü ve Modu")]
     public bool autoAimAndFire = true;
     [Tooltip("Þövalye gibi yakýn dövüþ karakterleri için AÇIN. Menzilli karakterlerde KAPALI kalsýn.")]
@@ -12,17 +29,20 @@ public class Weapon : MonoBehaviour
 
     [Header("Silah Ýstatistikleri")]
     public float baseDamage = 25f;
+    [Tooltip("Açýksa atýþ hýzýný baseFireCooldown (Saniye) deðerine göre hesaplar")]
+    public bool useCooldownInSeconds = true;
+    [Tooltip("Baþlangýçta kaç saniyede bir ateþ etsin? (Soldier: 4, Diðerleri: 2)")]
+    public float baseFireCooldown = 2.0f;
+    [Tooltip("Tüm karakterler için minimum atýþ cooldown sýnýrý (0.22)")]
+    public float minFireCooldown = 0.22f;
     public float fireRate = 2f;
-    public float projectileSpeed = 25f;
+    public float projectileSpeed = 12f;
     public float attackRange = 25f;
 
     [Header("Çoklu Atýþ / Savurma ve Boyut Ayarlarý")]
-    [Tooltip("Silahýn baþlangýçtaki mermi veya kýlýç savurma sayýsý")]
     public int baseProjectileCount = 1;
-    [Tooltip("Silahýn baþlangýçtaki mermi veya kýlýç dalgasý boyutu")]
     public float baseProjectileSize = 1f;
-    [Tooltip("Birden fazla mermi/kýlýç atýlýrken aralarýndaki seri atýþ süresi (saniye)")]
-    public float burstInterval = 0.09f;
+    public float burstInterval = 0.12f;
 
     [Header("Görüþ Açýsý Sýnýrý (Cone of Vision)")]
     public float maxTargetAngle = 60f;
@@ -42,14 +62,167 @@ public class Weapon : MonoBehaviour
     {
         ownerStats = GetComponentInParent<PlayerStats>();
         if (firePoint == null) firePoint = transform;
+
+        if (autoDetectCharacterPreset)
+        {
+            DetectAndApplyPresetFromHierarchy();
+        }
+        else if (characterPreset != WeaponCharacterPreset.Custom)
+        {
+            ApplyCharacterPreset(characterPreset);
+        }
     }
+
+    private void OnDisable()
+    {
+        StopAllCoroutines();
+    }
+
+    private void OnValidate()
+    {
+        if (autoDetectCharacterPreset)
+        {
+            DetectAndApplyPresetFromHierarchy();
+        }
+        else if (characterPreset != WeaponCharacterPreset.Custom)
+        {
+            ApplyCharacterPreset(characterPreset);
+        }
+    }
+
+    [ContextMenu("Karakter Adýndan Silah Deðerlerini Otomatik Algýla ve Doldur")]
+    public void DetectAndApplyPresetFromHierarchy()
+    {
+        string checkName = transform.root.name.ToLowerInvariant();
+
+        if (checkName.Contains("soldier") || checkName.Contains("asker"))
+            characterPreset = WeaponCharacterPreset.Soldier;
+        else if (checkName.Contains("archer") || checkName.Contains("okcu") || checkName.Contains("okçu") || checkName.Contains("bow"))
+            characterPreset = WeaponCharacterPreset.Archer;
+        else if (checkName.Contains("knight") || checkName.Contains("sovalye") || checkName.Contains("þövalye") || checkName.Contains("tank") || isMeleeWeapon)
+            characterPreset = WeaponCharacterPreset.Knight;
+        else if (checkName.Contains("chimp") || checkName.Contains("sempanze") || checkName.Contains("þempanze") || checkName.Contains("monkey") || checkName.Contains("maymun") || checkName.Contains("muz"))
+            characterPreset = WeaponCharacterPreset.Chimpanzee;
+        else if (checkName.Contains("diver") || checkName.Contains("dalgic") || checkName.Contains("dalgýç"))
+            characterPreset = WeaponCharacterPreset.Diver;
+        else if (checkName.Contains("magic") || checkName.Contains("mage") || checkName.Contains("buyucu") || checkName.Contains("büyücü") || checkName.Contains("wizard"))
+            characterPreset = WeaponCharacterPreset.Magician;
+        else if (checkName.Contains("arch") || checkName.Contains("arkeolog"))
+            characterPreset = WeaponCharacterPreset.Archaeologist;
+
+        if (characterPreset != WeaponCharacterPreset.Custom)
+        {
+            ApplyCharacterPreset(characterPreset);
+        }
+    }
+
+    public void ApplyCharacterPreset(WeaponCharacterPreset preset)
+    {
+        minFireCooldown = 0.22f;
+        useCooldownInSeconds = true;
+
+        switch (preset)
+        {
+            case WeaponCharacterPreset.Archaeologist:
+                baseDamage = 25f;
+                baseFireCooldown = 2f;
+                fireRate = 2f;
+                projectileSpeed = 12f;
+                attackRange = 25f;
+                isMeleeWeapon = false;
+                break;
+
+            case WeaponCharacterPreset.Archer:
+                baseDamage = 25f;
+                baseFireCooldown = 2f;
+                fireRate = 2f;
+                projectileSpeed = 25f;
+                attackRange = 25f;
+                isMeleeWeapon = false;
+                break;
+
+            case WeaponCharacterPreset.Chimpanzee:
+                baseDamage = 25f;
+                baseFireCooldown = 2f;
+                fireRate = 2f;
+                projectileSpeed = 12f;
+                attackRange = 25f;
+                isMeleeWeapon = false;
+                break;
+
+            case WeaponCharacterPreset.Diver:
+                baseDamage = 25f;
+                baseFireCooldown = 2f;
+                fireRate = 2f;
+                projectileSpeed = 12f;
+                attackRange = 25f;
+                isMeleeWeapon = false;
+                break;
+
+            case WeaponCharacterPreset.Knight:
+                baseDamage = 25f;
+                baseFireCooldown = 2f;
+                fireRate = 1.2f;
+                projectileSpeed = 12f;
+                attackRange = 6f;
+                isMeleeWeapon = true;
+                break;
+
+            case WeaponCharacterPreset.Magician:
+                baseDamage = 25f;
+                baseFireCooldown = 2f;
+                fireRate = 2f;
+                projectileSpeed = 12f;
+                attackRange = 25f;
+                isMeleeWeapon = false;
+                break;
+
+            case WeaponCharacterPreset.Soldier:
+                baseDamage = 25f;
+                baseFireCooldown = 4f;
+                fireRate = 2f;
+                projectileSpeed = 40f;
+                attackRange = 25f;
+                isMeleeWeapon = false;
+                break;
+        }
+    }
+
+    public float GetCurrentFireCooldown()
+    {
+        float atkSpeedMult = ownerStats != null ? Mathf.Max(0.1f, ownerStats.attackSpeedMultiplier) : 1f;
+        float cdReduction = ownerStats != null ? ownerStats.fireCooldownReduction : 0f;
+
+        if (useCooldownInSeconds)
+        {
+            float reducedBase = Mathf.Max(minFireCooldown, baseFireCooldown - cdReduction);
+            return Mathf.Max(minFireCooldown, reducedBase / atkSpeedMult);
+        }
+        else
+        {
+            float currentRate = fireRate * atkSpeedMult;
+            float rawCd = 1f / Mathf.Max(0.01f, currentRate);
+            return Mathf.Max(minFireCooldown, rawCd - cdReduction);
+        }
+    }
+
+    private bool IsOwnerInSafeZone()
+    {
+        // Oyuncu yerdeyse (knockdown), ölüyse, yerden kalkýyorsa veya güvenli bölgedeyse ASLA ateþ edemez!
+        if (ownerStats != null && (ownerStats.IsIncapacitated || ownerStats.isInSafeZone))
+            return true;
+
+        Vector3 checkPos = ownerStats != null ? ownerStats.transform.position : transform.position;
+        return MarketSafeZone.IsPositionInAnySafeZone(checkPos);
+    }
+
 
     private void Update()
     {
-        if (ownerStats != null && ownerStats.isDead) return;
+        if (ownerStats != null && !ownerStats.isLocalPlayer && NetworkManager.Instance != null && NetworkManager.Instance.isNetworkActive) return;
+        if (IsOwnerInSafeZone()) return;
 
-        float currentFireRate = fireRate * (ownerStats != null ? ownerStats.attackSpeedMultiplier : 1f);
-        float fireCooldown = 1f / Mathf.Max(0.01f, currentFireRate);
+        float fireCooldown = GetCurrentFireCooldown();
 
         if (autoAimAndFire)
         {
@@ -65,7 +238,6 @@ public class Weapon : MonoBehaviour
                 }
                 else if (isMeleeWeapon && alwaysSwingMelee)
                 {
-                    // Yakýn dövüþçü (Þövalye) baktýðý yöne doðru kýlýcýný savurur
                     Vector3 forwardPoint = firePoint.position + transform.forward * 5f;
                     StartAttackSequence(forwardPoint);
                     nextFireTime = Time.time + fireCooldown;
@@ -89,6 +261,8 @@ public class Weapon : MonoBehaviour
 
     private void StartAttackSequence(Vector3 initialAimPoint)
     {
+        if (IsOwnerInSafeZone()) return;
+
         int totalCount = Mathf.Max(1, baseProjectileCount + (ownerStats != null ? ownerStats.bonusProjectileCount : 0));
 
         if (totalCount == 1)
@@ -103,19 +277,17 @@ public class Weapon : MonoBehaviour
 
     private IEnumerator BurstShootRoutine(int count)
     {
-        float currentFireRate = fireRate * (ownerStats != null ? ownerStats.attackSpeedMultiplier : 1f);
-        // Çoklu savurmalarýn toplam süresi bir sonraki ana saldýrý süresini taþmasýn
-        float maxAllowedInterval = (1f / Mathf.Max(0.1f, currentFireRate)) / (count + 0.5f);
+        float fireCooldown = GetCurrentFireCooldown();
+        float maxAllowedInterval = fireCooldown / (count + 0.5f);
         float delay = Mathf.Min(burstInterval, maxAllowedInterval);
 
         for (int i = 0; i < count; i++)
         {
-            if (ownerStats != null && ownerStats.isDead) yield break;
+            if (IsOwnerInSafeZone()) yield break;
 
             Vector3 aimPoint;
             if (isMeleeWeapon)
             {
-                // Þövalye her savurmada o an nereye bakýyorsa (veya hedef neredeyse) oraya savurur
                 if (currentTarget != null)
                     aimPoint = currentTarget.position + Vector3.up * 1.2f;
                 else
@@ -210,22 +382,32 @@ public class Weapon : MonoBehaviour
 
     private void ShootSingle(Vector3 targetPoint)
     {
-        if (projectilePrefab == null) return;
+        if (projectilePrefab == null || IsOwnerInSafeZone()) return;
 
-        Vector3 direction = (targetPoint - firePoint.position);
+        Vector3 spawnPos = firePoint != null ? firePoint.position : (transform.position + Vector3.up * 1.1f);
+        float minSpawnY = transform.position.y + 0.95f;
+        if (spawnPos.y < minSpawnY)
+        {
+            spawnPos.y = minSpawnY;
+        }
+
+        Vector3 direction = (targetPoint - spawnPos);
         if (isMeleeWeapon)
         {
-            // Kýlýç dalgasýnýn yere paralel (yatay) çýkmasýný garantile
             direction.y = 0f;
             if (direction.sqrMagnitude < 0.001f) direction = transform.forward;
+        }
+        else if (direction.sqrMagnitude < 0.001f)
+        {
+            direction = transform.forward;
         }
         direction.Normalize();
 
         Quaternion rot = Quaternion.LookRotation(direction);
 
         GameObject projObj = ObjectPoolManager.Instance != null
-            ? ObjectPoolManager.Instance.Spawn(projectilePrefab, firePoint.position, rot)
-            : Instantiate(projectilePrefab, firePoint.position, rot);
+            ? ObjectPoolManager.Instance.Spawn(projectilePrefab, spawnPos, rot)
+            : Instantiate(projectilePrefab, spawnPos, rot);
 
         Projectile proj = projObj.GetComponent<Projectile>();
         if (proj == null) proj = projObj.AddComponent<Projectile>();
@@ -233,7 +415,33 @@ public class Weapon : MonoBehaviour
         float finalDamage = baseDamage * (ownerStats != null ? ownerStats.damageMultiplier : 1f);
         float finalSize = baseProjectileSize * (ownerStats != null ? ownerStats.projectileSizeMultiplier : 1f);
         float speedMult = ownerStats != null ? ownerStats.projectileSpeedMultiplier : 1f;
+        int bounces = ownerStats != null ? ownerStats.GetTotalRicochetBounces() : 0;
 
+        Enemy targetEnemy = (!isMeleeWeapon && currentTarget != null) ? currentTarget.GetComponentInParent<Enemy>() : null;
+
+        proj.SetOwner(ownerStats, bounces, targetEnemy);
         proj.Initialize(finalDamage, projectileSpeed, finalSize, speedMult);
+
+        if (ownerStats != null && ownerStats.isLocalPlayer && NetworkManager.Instance != null)
+        {
+            NetworkManager.Instance.BroadcastWeaponFire(ownerStats.playerSlotIndex, spawnPos, direction, finalDamage, projectileSpeed, finalSize, speedMult, bounces);
+        }
     }
+
+    public void SpawnNetworkProjectileVisual(Vector3 spawnPos, Vector3 direction, float dmg, float spd, float size, float spdMult, int bounces)
+    {
+        if (projectilePrefab == null) return;
+        Quaternion rot = Quaternion.LookRotation(direction.sqrMagnitude > 0.001f ? direction : transform.forward);
+        GameObject projObj = ObjectPoolManager.Instance != null
+            ? ObjectPoolManager.Instance.Spawn(projectilePrefab, spawnPos, rot)
+            : Instantiate(projectilePrefab, spawnPos, rot);
+
+        Projectile proj = projObj.GetComponent<Projectile>();
+        if (proj == null) proj = projObj.AddComponent<Projectile>();
+
+        proj.SetOwner(ownerStats, bounces, null, true);
+        proj.Initialize(dmg, spd, size, spdMult);
+    }
+
+
 }

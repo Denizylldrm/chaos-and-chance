@@ -1,32 +1,92 @@
+using System.Collections.Generic;
 using UnityEngine;
+
+public enum JackpotRarity
+{
+    Common,
+    Rare,
+    Epic,
+    Legendary
+}
 
 public class PlayerStats : MonoBehaviour
 {
+    public static readonly List<PlayerStats> ActivePlayers = new List<PlayerStats>();
+
     [Header("Lobi ve Çok Oyunculu Kimliði (1-4 Oyuncu)")]
-    [Tooltip("Bu bilgisayardan kontrol edilen ana oyuncu mu?")]
     public bool isLocalPlayer = true;
     public int playerSlotIndex = 0;
     public string assignedPlayerTag = "";
+    public string playerDisplayName = "Player 1";
+    public string characterDisplayName = "Savaþçý";
+    public CharacterData assignedCharacterData;
+    public int killCount = 0;
     public bool isDead = false;
 
-    [Header("Can Ayarlarý")]
+    [Header("Co-op Knockdown (Yere Düþme) ve Canlandýrma (Revive) Sistemi")]
+    public bool isKnockedDown = false;
+    public float maxBleedoutTime = 30f;
+    public float bleedoutTimer = 30f;
+    public float reviveDuration = 5f;
+    public float currentReviveProgress = 0f;
+    public bool isBeingRevived = false;
+    public int reviverSlotIndex = -1;
+    public bool isStandingUp = false;
+
+    public bool IsIncapacitated => isDead || isKnockedDown || isStandingUp;
+
+    [Header("Kiþisel Maðaza Altýný (Her Oyuncunun Kendi Kasasý)")]
+    public int personalGold = 0;
+    private float fractionalPersonalGold = 0f;
+
+    [Header("Güvenli Market Alaný (Kiþisel Sayaç)")]
+    [HideInInspector] public bool isInSafeZone = false;
+    [HideInInspector] public float remainingSafeZoneTime = 120f;
+    [HideInInspector] public bool safeZoneTimerInitialized = false;
+    [HideInInspector] public float nextSafeZonePenaltyTime = 0f;
+
+    [Header("Can ve Zýrh Ayarlarý")]
     public float maxHealth = 100f;
     public float currentHealth = 100f;
+    public float armor = 0f;
+    [SerializeField] private float armorConstantK = 100f;
+    [SerializeField] private float damageMitigationPercent;
 
-    [Header("Hareket ve Zýplama Ayarlarý")]
+    [Header("Can Çalma, Þans ve Altýn Çarpaný")]
+    public float lifeStealPercent = 0f;
+    public float luck = 0f;
+    public float goldGainMultiplier = 1f;
+    public float bonusGoldMagnetRange = 0f;
+
+    [Header("Kritik Vuruþ (Crit Chance & Crit Damage) Ayarlarý")]
+    public float critChance = 0f;
+    public float critDamageMultiplier = 1.5f;
+
+    [Header("Hareket ve Havada Zýplama (Air Jump) Ayarlarý")]
     public float moveSpeed = 10f;
     public float jumpForce = 4f;
     public float jumpDistance = 8f;
+    [HideInInspector] public float baseMoveSpeedRef = 10f;
+    [HideInInspector] public float baseJumpForceRef = 4f;
+    public int bonusAirJumps = 0;
 
-    [Header("Silah ve Saldýrý Çarpanlarý (Geliþtirilebilir)")]
+    [Header("Silah, Cooldown ve Sekme (Ricochet) Çarpanlarý")]
     public float damageMultiplier = 1f;
     public float attackSpeedMultiplier = 1f;
-    [Tooltip("Ekstra mermi veya kýlýç savurma sayýsý (0 = 1 adet, +2 = 3 adet fýrlatýr/savurur)")]
+    public float fireCooldownReduction = 0f;
     public int bonusProjectileCount = 0;
-    [Tooltip("Mermilerin veya kýlýç dalgasýnýn ileriye doðru büyüklük çarpaný")]
     public float projectileSizeMultiplier = 1f;
-    [Tooltip("Mermi gidiþ hýzý veya kýlýç savurma hýzý çarpaný")]
     public float projectileSpeedMultiplier = 1f;
+    public int ricochetUpgradeCount = 0;
+
+    [Header("Elit Düþman ve Risk/Ödül Çarpanlarý")]
+    public float eliteDamageMultiplier = 1f;
+    public float eliteSpawnBonusMultiplier = 0f;
+    public float enemySpeedIncreaseBonus = 0f;
+    public float enemyDamageIncreaseBonus = 0f;
+
+    private readonly Dictionary<string, int> personalStoreUpgradeLevels = new Dictionary<string, int>();
+    private readonly Dictionary<StoreUpgradeType, int> personalUpgradeTypeLevels = new Dictionary<StoreUpgradeType, int>();
 
     private static readonly string[] lobbyTags = { "Player1", "Player2", "Player3", "Player4" };
     private bool initializedExternally = false;
@@ -39,6 +99,187 @@ public class PlayerStats : MonoBehaviour
             currentHealth = maxHealth;
             AssignPlayerTag();
         }
+        if (baseMoveSpeedRef <= 0.1f) baseMoveSpeedRef = Mathf.Max(1f, moveSpeed);
+        if (baseJumpForceRef <= 0.1f) baseJumpForceRef = Mathf.Max(1f, jumpForce);
+        if (critDamageMultiplier < 1f) critDamageMultiplier = 1.5f;
+        DetectCharacterNameIfEmpty();
+        UpdateMitigationDisplay();
+    }
+
+    private void OnEnable()
+    {
+        if (!ActivePlayers.Contains(this))
+            ActivePlayers.Add(this);
+    }
+
+    private void OnDisable()
+    {
+        ActivePlayers.Remove(this);
+    }
+
+    private void OnValidate()
+    {
+        UpdateMitigationDisplay();
+    }
+
+    private void Update()
+    {
+        if (isKnockedDown && !isDead)
+        {
+             if (!isBeingRevived)
+            {
+                bleedoutTimer -= Time.deltaTime;
+                if (bleedoutTimer <= 0f)
+                {
+                    bleedoutTimer = 0f;
+                    CompletePermanentDeath();
+                }
+            }
+        }
+    }
+
+    public void RegisterKill()
+    {
+        killCount++;
+    }
+
+    public int GetTotalUpgradePurchasesCount()
+    {
+        int total = 0;
+        foreach (var kvp in personalUpgradeTypeLevels)
+        {
+            total += kvp.Value;
+        }
+        return total;
+    }
+
+    public float RollDamageWithCrit(float rawBaseDamage, out bool isCrit)
+    {
+        isCrit = false;
+        if (critChance > 0f && Random.Range(0f, 100f) < Mathf.Min(100f, critChance))
+        {
+            isCrit = true;
+            return rawBaseDamage * Mathf.Max(1.1f, critDamageMultiplier);
+        }
+        return rawBaseDamage;
+    }
+
+    public int GetPersonalUpgradeLevel(string storeKey)
+    {
+        if (string.IsNullOrEmpty(storeKey)) return 0;
+        return personalStoreUpgradeLevels.TryGetValue(storeKey, out int lvl) ? lvl : 0;
+    }
+
+    public void SetPersonalUpgradeLevel(string storeKey, int level)
+    {
+        if (string.IsNullOrEmpty(storeKey)) return;
+        personalStoreUpgradeLevels[storeKey] = Mathf.Max(0, level);
+    }
+
+    public int GetUpgradeTypeLevel(StoreUpgradeType type)
+    {
+        return personalUpgradeTypeLevels.TryGetValue(type, out int lvl) ? lvl : 0;
+    }
+
+    public void SetUpgradeTypeLevel(StoreUpgradeType type, int level)
+    {
+        personalUpgradeTypeLevels[type] = Mathf.Max(0, level);
+    }
+
+    public string GetResolvedCharacterName()
+    {
+        if (assignedCharacterData != null)
+            return assignedCharacterData.GetLocalizedName();
+
+        return LocalizeCharacterNameFromString(gameObject.name);
+    }
+
+    public static string LocalizeCharacterNameFromString(string rawName)
+    {
+        if (string.IsNullOrEmpty(rawName)) return LocalizationManager.Get("CHAR_DEFAULT_NAME");
+        string lower = rawName.ToLowerInvariant();
+
+        if (lower.Contains("diver") || lower.Contains("dalgic") || lower.Contains("dalgýç"))
+            return LocalizationManager.Get("CHAR_DIVER_NAME");
+        if (lower.Contains("chimp") || lower.Contains("monkey") || lower.Contains("maymun") || lower.Contains("muz") || lower.Contains("fast"))
+            return LocalizationManager.Get("CHAR_FAST_NAME");
+        if (lower.Contains("archer") || lower.Contains("okcu") || lower.Contains("okçu") || lower.Contains("bow"))
+            return LocalizationManager.Get("CHAR_ARCHER_NAME");
+        if (lower.Contains("knight") || lower.Contains("sovalye") || lower.Contains("þövalye") || lower.Contains("tank"))
+            return LocalizationManager.Get("CHAR_TANK_NAME");
+        if (lower.Contains("magic") || lower.Contains("mage") || lower.Contains("buyucu") || lower.Contains("büyücü") || lower.Contains("wizard"))
+            return LocalizationManager.Get("CHAR_MAGE_NAME");
+        if (lower.Contains("soldier") || lower.Contains("asker"))
+            return LocalizationManager.Get("CHAR_SOLDIER_NAME");
+        if (lower.Contains("arch") || lower.Contains("arkeolog") || lower.Contains("arcaeolog"))
+            return LocalizationManager.Get("CHAR_ARCH_NAME");
+
+        return rawName.Replace("(Clone)", "").Trim();
+    }
+
+    private void DetectCharacterNameIfEmpty()
+    {
+        characterDisplayName = GetResolvedCharacterName();
+    }
+
+    public void UpdateMitigationDisplay()
+    {
+        if (armorConstantK <= 0f) armorConstantK = 100f;
+        float mitigation = CalculateMitigation();
+        damageMitigationPercent = Mathf.Round(mitigation * 100f);
+    }
+
+    public float CalculateMitigation()
+    {
+        if (armor >= 0f)
+            return armor / (armor + armorConstantK);
+        else
+            return -(-armor / (-armor + armorConstantK));
+    }
+
+    public int GetTotalRicochetBounces()
+    {
+        if (ricochetUpgradeCount <= 0) return 0;
+        if (ricochetUpgradeCount == 1) return 1;
+        if (ricochetUpgradeCount == 2) return 2;
+        if (ricochetUpgradeCount == 3) return 4;
+        return 4 + ((ricochetUpgradeCount - 3) * 2);
+    }
+
+    public static float GetGlobalEnemySpeedMultiplier()
+    {
+        float bonus = 0f;
+        for (int i = 0; i < ActivePlayers.Count; i++)
+        {
+            PlayerStats p = ActivePlayers[i];
+            if (p != null && !p.isDead)
+                bonus += p.enemySpeedIncreaseBonus;
+        }
+        return Mathf.Max(0.2f, 1f + bonus);
+    }
+
+    public static float GetGlobalEnemyDamageMultiplier()
+    {
+        float bonus = 0f;
+        for (int i = 0; i < ActivePlayers.Count; i++)
+        {
+            PlayerStats p = ActivePlayers[i];
+            if (p != null && !p.isDead)
+                bonus += p.enemyDamageIncreaseBonus;
+        }
+        return Mathf.Max(0.2f, 1f + bonus);
+    }
+
+    public static float GetGlobalEliteSpawnMultiplier()
+    {
+        float bonus = 0f;
+        for (int i = 0; i < ActivePlayers.Count; i++)
+        {
+            PlayerStats p = ActivePlayers[i];
+            if (p != null && !p.isDead)
+                bonus += p.eliteSpawnBonusMultiplier;
+        }
+        return Mathf.Max(1f, 1f + bonus);
     }
 
     public void InitializeForSlot(CharacterData data, int slotIndex, bool isLocal)
@@ -46,6 +287,7 @@ public class PlayerStats : MonoBehaviour
         initializedExternally = true;
         playerSlotIndex = Mathf.Clamp(slotIndex, 0, 3);
         isLocalPlayer = isLocal;
+        assignedCharacterData = data;
 
         if (data != null)
         {
@@ -54,13 +296,23 @@ public class PlayerStats : MonoBehaviour
             jumpForce = data.baseJumpForce;
             jumpDistance = data.baseJumpDistance;
             damageMultiplier = data.baseDamageMultiplier;
+            baseMoveSpeedRef = Mathf.Max(1f, data.baseMoveSpeed);
+            baseJumpForceRef = Mathf.Max(1f, data.baseJumpForce);
+            characterDisplayName = data.GetLocalizedName();
         }
 
+        playerDisplayName = GameSessionManager.Instance != null
+            ? GameSessionManager.Instance.GetPlayerName(playerSlotIndex)
+            : $"Player {playerSlotIndex + 1}";
+
         currentHealth = maxHealth;
+        personalGold = 0;
+        fractionalPersonalGold = 0f;
 
         string targetTag = lobbyTags[playerSlotIndex];
         gameObject.tag = targetTag;
         assignedPlayerTag = targetTag;
+        UpdateMitigationDisplay();
     }
 
     private void ApplySelectedCharacter()
@@ -68,65 +320,261 @@ public class PlayerStats : MonoBehaviour
         if (GameSessionManager.Instance != null && GameSessionManager.Instance.selectedCharacter != null)
         {
             CharacterData data = GameSessionManager.Instance.selectedCharacter;
+            assignedCharacterData = data;
             maxHealth = data.baseMaxHealth;
             moveSpeed = data.baseMoveSpeed;
             jumpForce = data.baseJumpForce;
             jumpDistance = data.baseJumpDistance;
             damageMultiplier = data.baseDamageMultiplier;
+            baseMoveSpeedRef = Mathf.Max(1f, data.baseMoveSpeed);
+            baseJumpForceRef = Mathf.Max(1f, data.baseJumpForce);
+            characterDisplayName = data.GetLocalizedName();
         }
     }
 
     private void AssignPlayerTag()
     {
-        foreach (string validTag in lobbyTags)
+        for (int i = 0; i < lobbyTags.Length; i++)
         {
-            if (gameObject.tag == validTag)
+            if (gameObject.tag == lobbyTags[i])
             {
-                assignedPlayerTag = validTag;
+                assignedPlayerTag = lobbyTags[i];
+                playerSlotIndex = i;
+                playerDisplayName = GameSessionManager.Instance != null
+                    ? GameSessionManager.Instance.GetPlayerName(i)
+                    : $"Player {i + 1}";
                 return;
             }
         }
 
-        foreach (string tagToCheck in lobbyTags)
+        for (int i = 0; i < lobbyTags.Length; i++)
         {
+            string tagToCheck = lobbyTags[i];
             GameObject existing = GameObject.FindGameObjectWithTag(tagToCheck);
             if (existing == null || existing == gameObject)
             {
                 gameObject.tag = tagToCheck;
                 assignedPlayerTag = tagToCheck;
+                playerSlotIndex = i;
+                playerDisplayName = GameSessionManager.Instance != null
+                    ? GameSessionManager.Instance.GetPlayerName(i)
+                    : $"Player {i + 1}";
                 return;
             }
         }
     }
 
-    public void TakeDamage(float damage)
+    public void HealMissingHealthOnly(float healAmount)
     {
-        if (isDead) return;
+        if (isDead || healAmount <= 0f || currentHealth >= maxHealth) return;
+        currentHealth = Mathf.Min(maxHealth, currentHealth + healAmount);
+    }
 
-        currentHealth -= damage;
+    public void AddMaxHealthAndHeal(float extraHealthAmount)
+    {
+        if (isDead || extraHealthAmount <= 0f) return;
+        maxHealth += extraHealthAmount;
+        currentHealth = Mathf.Min(maxHealth, currentHealth + extraHealthAmount);
+    }
+
+    public void TakeDamage(float rawDamage)
+    {
+        if (IsIncapacitated || isInSafeZone) return;
+
+        float mitigation = CalculateMitigation();
+        float finalDamage = rawDamage * (1f - mitigation);
+
+        currentHealth -= finalDamage;
         if (currentHealth <= 0f)
         {
             currentHealth = 0f;
-            Die();
+            EnterKnockdownOrDie();
         }
+    }
+
+    public void TakeSafeZonePenaltyDamage(float penaltyDamage)
+    {
+        if (IsIncapacitated) return;
+
+        currentHealth -= penaltyDamage;
+        if (currentHealth <= 0f)
+        {
+            currentHealth = 0f;
+            EnterKnockdownOrDie();
+        }
+    }
+
+    private void EnterKnockdownOrDie()
+    {
+        // Tek oyunculuda veya odada ayakta kalan son oyuncuysa doðrudan ölür (Game Over tetiklenir)
+        bool hasOtherStandingTeammate = false;
+        for (int i = 0; i < ActivePlayers.Count; i++)
+        {
+            PlayerStats other = ActivePlayers[i];
+            if (other != null && other != this && !other.isDead && !other.isKnockedDown)
+            {
+                hasOtherStandingTeammate = true;
+                break;
+            }
+        }
+
+        if (!hasOtherStandingTeammate)
+        {
+            // Eðer diðer arkadaþlar da yerde knockdown bekliyorsa hepsi tamamen ölür ve Game Over açýlýr
+            for (int i = 0; i < ActivePlayers.Count; i++)
+            {
+                if (ActivePlayers[i] != null && ActivePlayers[i] != this && ActivePlayers[i].isKnockedDown)
+                {
+                    ActivePlayers[i].CompletePermanentDeath();
+                }
+            }
+            CompletePermanentDeath();
+            return;
+        }
+
+        // Co-op modda yaþayan arkadaþ varsa 30 saniyelik Knockdown (Yere Düþme) baþlar!
+        isKnockedDown = true;
+        isDead = false;
+        bleedoutTimer = maxBleedoutTime;
+        currentReviveProgress = 0f;
+        isBeingRevived = false;
+        reviverSlotIndex = -1;
+
+        PlayerMovement pm = GetComponent<PlayerMovement>();
+        if (pm != null) pm.PlayKnockdownAnimation();
+    }
+
+    public void CompletePermanentDeath()
+    {
+        if (isDead) return;
+        isKnockedDown = false;
+        isBeingRevived = false;
+        isStandingUp = false;
+        currentReviveProgress = 0f;
+        bleedoutTimer = 0f;
+        Die();
     }
 
     private void Die()
     {
         isDead = true;
         gameObject.tag = "Untagged";
-        Debug.Log($"{assignedPlayerTag} öldü!");
+
+        PlayerMovement pm = GetComponent<PlayerMovement>();
+        if (pm != null) pm.PlayKnockdownAnimation();
+
+        Debug.Log($"{assignedPlayerTag} tamamen öldü!");
+    }
+
+    public void RevivePlayer(float healthRatio = 0.50f)
+    {
+        isDead = false;
+        isKnockedDown = false;
+        isBeingRevived = false;
+        reviverSlotIndex = -1;
+        currentReviveProgress = 0f;
+        bleedoutTimer = maxBleedoutTime;
+
+        currentHealth = Mathf.Clamp(maxHealth * healthRatio, 1f, maxHealth);
+
+        if (playerSlotIndex >= 0 && playerSlotIndex < lobbyTags.Length)
+        {
+            gameObject.tag = lobbyTags[playerSlotIndex];
+            assignedPlayerTag = lobbyTags[playerSlotIndex];
+        }
+
+        PlayerMovement pm = GetComponent<PlayerMovement>();
+        if (pm != null) pm.PlayStandUpAnimation();
+    }
+
+    public static int ReviveAllFallenPlayersFromJackpot(float healthRatio = 0.50f)
+    {
+        int revivedCount = 0;
+        for (int i = 0; i < ActivePlayers.Count; i++)
+        {
+            PlayerStats p = ActivePlayers[i];
+            if (p != null && (p.isDead || p.isKnockedDown))
+            {
+                p.RevivePlayer(healthRatio);
+                if (NetworkManager.Instance != null)
+                {
+                    NetworkManager.Instance.BroadcastReviveComplete(p.playerSlotIndex);
+                }
+                revivedCount++;
+            }
+        }
+        return revivedCount;
+    }
+
+    public void OnDealDamage(float damageDealt)
+    {
+        if (isDead || lifeStealPercent <= 0f || damageDealt <= 0f) return;
+
+        float effectivePercent = lifeStealPercent <= 1f ? lifeStealPercent : (lifeStealPercent * 0.01f);
+        float healAmount = damageDealt * effectivePercent;
+
+        if (healAmount > 0f && currentHealth < maxHealth)
+        {
+            currentHealth = Mathf.Min(maxHealth, currentHealth + healAmount);
+        }
+    }
+
+    public JackpotRarity RollJackpotRarity()
+    {
+        float safeLuck = Mathf.Max(0f, luck);
+        float legendaryWeight = 3f + (safeLuck * 0.6f);
+        float epicWeight = 12f + (safeLuck * 1.4f);
+        float rareWeight = 30f + (safeLuck * 2.0f);
+        float commonWeight = Mathf.Max(15f, 55f - (safeLuck * 1.5f));
+
+        float total = commonWeight + rareWeight + epicWeight + legendaryWeight;
+        float roll = Random.Range(0f, total);
+
+        if (roll < legendaryWeight) return JackpotRarity.Legendary;
+        roll -= legendaryWeight;
+        if (roll < epicWeight) return JackpotRarity.Epic;
+        roll -= epicWeight;
+        if (roll < rareWeight) return JackpotRarity.Rare;
+        return JackpotRarity.Common;
+    }
+
+    public void AddPersonalGold(int baseAmount)
+    {
+        if (baseAmount <= 0) return;
+
+        float exactGold = baseAmount * Mathf.Max(0.1f, goldGainMultiplier);
+        fractionalPersonalGold += exactGold;
+        int wholeGoldToAdd = Mathf.FloorToInt(fractionalPersonalGold + 0.0001f);
+
+        if (wholeGoldToAdd > 0)
+        {
+            personalGold += wholeGoldToAdd;
+            fractionalPersonalGold -= wholeGoldToAdd;
+        }
+    }
+
+    public bool TrySpendPersonalGold(int amount, string reason = "Maðaza Satýn Alýmý")
+    {
+        if (personalGold >= amount)
+        {
+            personalGold -= amount;
+            Debug.Log($"[KÝÞÝSEL KASA - {playerDisplayName}] '{reason}' için {amount} kiþisel altýn harcandý! Kalan: {personalGold}");
+            return true;
+        }
+        return false;
+    }
+
+    public void AddSharedJackpotGold(int baseAmount)
+    {
+        if (GameManager.Instance != null && baseAmount > 0)
+        {
+            int finalGold = Mathf.Max(1, Mathf.RoundToInt(baseAmount * Mathf.Max(0.1f, goldGainMultiplier)));
+            GameManager.Instance.AddSharedGold(finalGold);
+        }
     }
 
     public void AddGold(int amount)
     {
-        if (GameManager.Instance != null)
-        {
-            GameManager.Instance.AddSharedGold(amount);
-        }
-        else
-        {
-            Debug.LogWarning("Sahnede GameManager yok! Altýn havaya uçtu.");
-        }
+        AddPersonalGold(amount);
     }
 }

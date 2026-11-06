@@ -144,8 +144,8 @@ SphereCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Radius: 0.5
-  m_Center: {x: 0, y: 0, z: 0}
+  m_Radius: 0.45453256
+  m_Center: {x: -0.05, y: 0.29, z: 0}
 --- !u!54 &-3546357321087108894
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -185,10 +185,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 24fc8919886d61f488bdd9c2684f9006, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Projectile
+  modelRotationOffset: {x: 0, y: 0, z: 0}
   useChaoticSpin: 1
   lifeTime: 3.5
   flyStraightWithAxialSpin: 0
   axialSpinSpeed: 920
+  bounceSearchRadius: 20
   isMeleeSlash: 0
   autoGenerateCrescentMesh: 0
   slashSweepAngle: 110

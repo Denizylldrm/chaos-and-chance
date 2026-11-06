@@ -74,15 +74,37 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: cde3385dd394ed540bf9faf460dfa4d9, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PlayerStats
+  isLocalPlayer: 1
+  playerSlotIndex: 0
   assignedPlayerTag: 
   isDead: 0
+  isInSafeZone: 0
+  remainingSafeZoneTime: 120
+  safeZoneTimerInitialized: 0
+  nextSafeZonePenaltyTime: 0
   maxHealth: 100
   currentHealth: 100
+  armor: 0
+  armorConstantK: 100
+  damageMitigationPercent: 0
+  lifeStealPercent: 0
+  luck: 0
+  goldGainMultiplier: 1
   moveSpeed: 10
   jumpForce: 4
   jumpDistance: 8
+  bonusAirJumps: 0
   damageMultiplier: 1
   attackSpeedMultiplier: 1
+  fireCooldownReduction: 0
+  bonusProjectileCount: 0
+  projectileSizeMultiplier: 1
+  projectileSpeedMultiplier: 1
+  ricochetUpgradeCount: 0
+  eliteDamageMultiplier: 1
+  eliteSpawnBonusMultiplier: 0
+  enemySpeedIncreaseBonus: 0
+  enemyDamageIncreaseBonus: 0
 --- !u!114 &8657996590423570044
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -100,6 +122,9 @@ MonoBehaviour:
   gravity: -35
   rotationSpeed: 15
   airDrag: 2.5
+  fixAirborneFeet: 1
+  footFixStrength: 0.85
+  airFootPitchOffset: 8
 --- !u!54 &5245883510152707381
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -488,10 +513,18 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Weapon
   autoAimAndFire: 1
+  isMeleeWeapon: 0
+  alwaysSwingMelee: 1
   baseDamage: 25
+  useCooldownInSeconds: 1
+  baseFireCooldown: 2
+  minFireCooldown: 0.22
   fireRate: 2
-  projectileSpeed: 25
+  projectileSpeed: 12
   attackRange: 25
+  baseProjectileCount: 1
+  baseProjectileSize: 1
+  burstInterval: 0.12
   maxTargetAngle: 60
   manualAimAssistAngle: 20
   firePoint: {fileID: 1986314880473124547}
