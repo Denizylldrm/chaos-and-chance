@@ -6735,7 +6735,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fbe6f7fe121e76841aaee847515a2990, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::MainMenuController
-  gameSceneName: Scene_Deniz
+  gameSceneName: Scene_Alper
   mainPanel: {fileID: 522618094}
   lobbyPanel: {fileID: 1177319312}
   settingsPanel: {fileID: 713720922}
