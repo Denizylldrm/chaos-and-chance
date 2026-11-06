@@ -10,15 +10,15 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: -8679921383154817045, guid: e42a70d5308c67e4fb6d7d6f03062e93, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 3.8404055
+      value: 9
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: e42a70d5308c67e4fb6d7d6f03062e93, type: 3}
       propertyPath: m_LocalPosition.y
-      value: 0.883
+      value: 9
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: e42a70d5308c67e4fb6d7d6f03062e93, type: 3}
       propertyPath: m_LocalPosition.z
-      value: 11.384652
+      value: 9
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: e42a70d5308c67e4fb6d7d6f03062e93, type: 3}
       propertyPath: m_LocalRotation.w
@@ -94,8 +94,8 @@ SphereCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Radius: 0.4487266
-  m_Center: {x: -0.03853035, y: -0.012743056, z: 0}
+  m_Radius: 0.11486769
+  m_Center: {x: 0.099999994, y: 0, z: 0.06846285}
 --- !u!54 &6273001343485076851
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -135,10 +135,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 24fc8919886d61f488bdd9c2684f9006, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Projectile
+  modelRotationOffset: {x: 0, y: 0, z: 0}
   useChaoticSpin: 1
   lifeTime: 3.5
   flyStraightWithAxialSpin: 0
   axialSpinSpeed: 1000
+  bounceSearchRadius: 20
   isMeleeSlash: 0
   autoGenerateCrescentMesh: 0
   slashSweepAngle: 110

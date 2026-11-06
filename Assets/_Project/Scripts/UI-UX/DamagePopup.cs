@@ -22,35 +22,31 @@ public class DamagePopUp : MonoBehaviour
         initialScale = transform.localScale;
     }
 
-    public void Setup(int damageAmount)
+    public void Setup(int damageAmount, bool isCrit = false)
     {
         if (textMesh == null) textMesh = GetComponentInChildren<TMP_Text>();
 
-        textMesh.SetText(damageAmount.ToString());
-        textColor = initialColor;
+        textMesh.SetText(isCrit ? $"{damageAmount}!" : damageAmount.ToString());
+        textColor = isCrit ? new Color(1f, 0.78f, 0.15f, 1f) : initialColor;
         textColor.a = 1f;
         textMesh.color = textColor;
 
-        transform.localScale = initialScale;
+        transform.localScale = isCrit ? (initialScale * 1.35f) : initialScale;
         disappearTimer = DISAPPEAR_TIME_MAX;
 
-        // MegaBonk tarzý yukarý ve rastgele saða/sola fýrlama ivmesi
-        moveVelocity = new Vector3(Random.Range(-1.8f, 1.8f), 4.5f, Random.Range(-1.8f, 1.8f));
+        moveVelocity = new Vector3(Random.Range(-1.8f, 1.8f), isCrit ? 5.4f : 4.5f, Random.Range(-1.8f, 1.8f));
     }
 
     private void LateUpdate()
     {
-        // 1. Yazýyý her zaman aktif kameraya doðru döndür (Billboard)
         if (Camera.main != null)
         {
             transform.rotation = Camera.main.transform.rotation;
         }
 
-        // 2. Yukarý zýplama ve yerçekimi ile süzülme
         transform.position += moveVelocity * Time.deltaTime;
         moveVelocity += Vector3.down * (9.5f * Time.deltaTime);
 
-        // 3. Ýlk yarýda hafif büyüme, ikinci yarýda küçülme (Pop efekti)
         if (disappearTimer > DISAPPEAR_TIME_MAX * 0.5f)
         {
             transform.localScale += Vector3.one * (1.2f * Time.deltaTime);
@@ -60,7 +56,6 @@ public class DamagePopUp : MonoBehaviour
             transform.localScale -= Vector3.one * (0.8f * Time.deltaTime);
         }
 
-        // 4. Süre bitince þeffaflaþýp havuza dönme
         disappearTimer -= Time.deltaTime;
         if (disappearTimer <= 0f)
         {

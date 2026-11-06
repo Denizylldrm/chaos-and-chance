@@ -9,12 +9,20 @@ public class ShooterCameraSync : MonoBehaviour
     [Tooltip("Dönüþ yumuþaklýðý. Yüksek deðer daha hýzlý tepki verir.")]
     public float rotationSpeed = 25f;
 
+    private PlayerStats stats;
+
+    private void Awake()
+    {
+        stats = GetComponentInParent<PlayerStats>();
+    }
+
     private void LateUpdate()
     {
-        // Sadece ayar açýksa ve sahnede ana kamera varsa çalýþýr
+        // Sadece yerel oyuncu VE ayaktayken (yerde knockdown deðilken) kameraya döner!
+        if (stats != null && (!stats.isLocalPlayer || stats.IsIncapacitated)) return;
+
         if (syncWithCamera && Camera.main != null)
         {
-            // Kameranýn sadece yatay (X ve Z) eksenindeki yönünü al, Y (yukarý/aþaðý) eksenini sýfýrla
             Vector3 camForward = Camera.main.transform.forward;
             camForward.y = 0f;
 
@@ -22,8 +30,6 @@ public class ShooterCameraSync : MonoBehaviour
             {
                 camForward.Normalize();
                 Quaternion targetRotation = Quaternion.LookRotation(camForward);
-
-                // Karakteri kameranýn baktýðý yöne döndür
                 transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, rotationSpeed * Time.deltaTime);
             }
         }

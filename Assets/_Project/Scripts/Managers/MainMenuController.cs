@@ -1,3 +1,7 @@
+#if UNITY_EDITOR
+using UnityEditor;
+using UnityEditor.SceneManagement;
+#endif
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -10,11 +14,42 @@ public class MainMenuController : MonoBehaviour
     [Header("Sahne Ayarý")]
     public string gameSceneName = "Scene_Deniz";
 
-    [Header("Paneller (Ekranlar)")]
+    [Header("Ana Paneller (Sahnedeki Gerçek Objeler)")]
     public GameObject mainPanel;
     public GameObject lobbyPanel;
     public GameObject settingsPanel;
     public GameObject multiplayerTopBar;
+
+    [Header("Çok Oyunculu Alt Panelleri (Sahnedeki Gerçek Objeler)")]
+    public GameObject multiplayerChoicePanel;
+    public Button createRoomMenuButton;
+    public Button findRoomMenuButton;
+    public Button closeChoicePanelButton;
+
+    [Header("Oda Kurulum & Lobi Ýçi Oda Ayarlarý Paneli")]
+    public GameObject roomSetupModalPanel;
+    public Button capacity2Button;
+    public Button capacity3Button;
+    public Button capacity4Button;
+    public Button privacyToggleButton;
+    public TextMeshProUGUI privacyToggleBtnText;
+    public Button confirmRoomSetupButton;
+    public Button closeRoomSetupButton;
+
+    [Header("Oda Bul (Kod Ýle Katýlma) Paneli")]
+    public GameObject findRoomModalPanel;
+    public TMP_InputField joinRoomCodeInput;
+    public Button joinByCodeButton;
+    public Button closeFindRoomButton;
+
+    [Header("Lobi Ýçi Oda Kodu & Ayarlar Çubuðu")]
+    public GameObject lobbyRoomCodeBar;
+    public TextMeshProUGUI roomCodeValueText;
+    public Button showHideCodeButton;
+    public TextMeshProUGUI showHideCodeButtonText;
+    public Button copyCodeButton;
+    public TextMeshProUGUI copyCodeButtonText;
+    public Button openRoomSettingsInLobbyButton;
 
     [Header("Ayarlar - Dil Seçici (< DÝL >)")]
     public TextMeshProUGUI currentLanguageNameText;
@@ -31,11 +66,16 @@ public class MainMenuController : MonoBehaviour
     public TextMeshProUGUI selectedCharacterText;
     public Button confirmCharacterButton;
 
-    [Header("3. Oyuncu Ýsimlerinin Altýndaki Seçilen Karakter Çerçeveleri")]
+    [Header("3. Oyuncu Karakter Çerçeveleri, Ýsimleri ve Yeþil Hazýr Çerçeveleri (1-4 Kiþi)")]
+    public GameObject[] playerSlotContainers;
     public Image[] playerSlotPortraitImages;
+    public TextMeshProUGUI[] playerSlotNameTexts;
+    [Tooltip("Oyuncu hazýr verdiðinde çerçevenin etrafýnda beliren yeþil dýþ çerçeve")]
+    public GameObject[] playerSlotReadyBorders;
+    [Tooltip("Oyuncu hazýr verdiðinde çerçevenin altýnda beliren yeþil HAZIR yazýsý")]
+    public TextMeshProUGUI[] playerSlotReadyTexts;
 
     [Header("--- KADRAJ AYARLARI (CANLI TEST) ---")]
-    [Tooltip("Ayarlarýný deðiþtirmek istediðin karakterin sýrasý (0 = Ýlk Karakter, 1 = Ýkinci)")]
     public int editingCharacterIndex = 0;
 
     [Header("Büyük Panel (3D Vitrin) Ayarlarý")]
@@ -57,6 +97,11 @@ public class MainMenuController : MonoBehaviour
     public Button readyButton;
     public TextMeshProUGUI readyButtonText;
 
+    [Header("Kapasite Butonu Seçim Vurgusu (Ýsteðe Baðlý)")]
+    public bool tintSelectedCapacityButtons = true;
+    public Color selectedCapacityColor = new Color(0.55f, 0.95f, 0.65f, 1f);
+    public Color normalCapacityColor = Color.white;
+
     [Header("Steam Test Modu")]
     public bool testSimulateFriendJoin = true;
 
@@ -64,8 +109,10 @@ public class MainMenuController : MonoBehaviour
     private int confirmedCharacterIndex = -1;
     private int currentPlayersInLobby = 1;
     private bool isLocalPlayerReady = false;
+    private bool isRoomCodeVisible = false;
+    private float copyFeedbackTimer = 0f;
+    private bool isEditingRoomFromInsideLobby = false;
 
-    // 3D Önizleme Stüdyosu Deðiþkenleri
     private GameObject studioRoot;
     private Camera studioCamera;
     private Transform previewSpawnPoint;
@@ -73,10 +120,12 @@ public class MainMenuController : MonoBehaviour
     private RenderTexture livePreviewRT;
     private Sprite[] generatedPortraits;
 
+    private Sprite[] defaultEmptySlotSprites;
+    private Color[] defaultEmptySlotColors;
+
     private float currentModelMinY = 0f;
     private float currentModelHeight = 2f;
 
-    // Canlý kaydýrýcý deðiþimi takibi
     private int lastEditingIndex = -1;
     private float lastLiveH, lastLiveD, lastLiveP;
     private float lastPortH, lastPortD, lastPortP;
@@ -93,6 +142,12 @@ public class MainMenuController : MonoBehaviour
         }
 
         Setup3DPreviewStudio();
+
+        EnsureFourPlayerSlotFramesExist(false);
+        EnsureMultiplayerSubPanelsExist(false);
+
+        CacheDefaultSlotVisuals();
+        BindAllUIButtonListeners();
         AutoBindSceneButtons();
     }
 
@@ -121,7 +176,7 @@ public class MainMenuController : MonoBehaviour
 
     private void Start()
     {
-        lastEditingIndex = -1; // Update metodunda ilk karede tetiklenmesini saðlar
+        lastEditingIndex = -1;
 
         GenerateStatic3DPortraitsAndSetupGrid();
         ClearPlayerSlotPortraits();
@@ -129,19 +184,33 @@ public class MainMenuController : MonoBehaviour
         if (characterInspectPanel != null)
             characterInspectPanel.SetActive(false);
 
+        if (lobbyStatusText != null)
+        {
+            lobbyStatusText.text = "";
+            lobbyStatusText.gameObject.SetActive(false);
+        }
+
         ShowMainMenu();
-        UpdateLanguageSelectorUI();
+        AutoBindSceneButtons();
+        RefreshAllDynamicTexts();
     }
 
     private void Update()
     {
+        if (copyFeedbackTimer > 0f)
+        {
+            copyFeedbackTimer -= Time.unscaledDeltaTime;
+            if (copyFeedbackTimer <= 0f)
+            {
+                UpdateRoomCodeUI();
+            }
+        }
+
         if (availableCharacters == null || availableCharacters.Length == 0) return;
 
-        // editingCharacterIndex deðerini dizinin sýnýrlarý içinde güvenli tut
         editingCharacterIndex = Mathf.Clamp(editingCharacterIndex, 0, availableCharacters.Length - 1);
         CharacterData activeData = availableCharacters[editingCharacterIndex];
 
-        // Inspector'dan baþka karaktere geçildiyse, slider'larý o karakterin mevcut ayarýna eþitle
         if (lastEditingIndex != editingCharacterIndex)
         {
             liveHeightRatio = activeData.customLiveHeightRatio;
@@ -158,8 +227,6 @@ public class MainMenuController : MonoBehaviour
             lastEditingIndex = editingCharacterIndex;
         }
 
-        // --- 1. KAYDIRICI (SLIDER) KONTROLLERÝ ---
-        // Artýk bu blok panelin açýk olup olmamasýndan BAÐIMSIZ olarak her zaman çalýþýr!
         bool liveChanged = false;
         if (Mathf.Abs(lastLiveH - liveHeightRatio) > 0.001f ||
             Mathf.Abs(lastLiveD - liveDistanceMultiplier) > 0.001f ||
@@ -186,17 +253,12 @@ public class MainMenuController : MonoBehaviour
             portChanged = true;
         }
 
-        // 2D Portre ayarý deðiþtiyse UI fotoðraflarýný yeniden çek
         if (portChanged)
         {
             GenerateStatic3DPortraitsAndSetupGrid();
-            if (confirmedCharacterIndex >= 0)
-            {
-                UpdateLocalPlayerSlotPortrait(confirmedCharacterIndex);
-            }
+            RefreshPlayerSlotFramesAndPortraits();
         }
 
-        // --- 2. SADECE 3D PANEL AÇIKSA YAPILACAKLAR ---
         if (characterInspectPanel != null && characterInspectPanel.activeSelf && current3DPreviewInstance != null)
         {
             if (liveChanged && previewingCharacterIndex == editingCharacterIndex)
@@ -210,6 +272,535 @@ public class MainMenuController : MonoBehaviour
                 current3DPreviewInstance.transform.Rotate(Vector3.up, -rotX, Space.World);
             }
         }
+    }
+
+    private void CacheDefaultSlotVisuals()
+    {
+        if (playerSlotPortraitImages == null) return;
+        int len = playerSlotPortraitImages.Length;
+        defaultEmptySlotSprites = new Sprite[len];
+        defaultEmptySlotColors = new Color[len];
+
+        for (int i = 0; i < len; i++)
+        {
+            if (playerSlotPortraitImages[i] != null)
+            {
+                defaultEmptySlotSprites[i] = playerSlotPortraitImages[i].sprite;
+                defaultEmptySlotColors[i] = playerSlotPortraitImages[i].color;
+            }
+        }
+    }
+
+    private void BindAllUIButtonListeners()
+    {
+        BindButton(createRoomMenuButton, OnClickOpenCreateRoomModal);
+        BindButton(findRoomMenuButton, OnClickOpenFindRoomModal);
+        BindButton(closeChoicePanelButton, OnClickCloseMultiplayerChoicePanel);
+
+        BindButton(capacity2Button, () => SetRoomCapacity(2));
+        BindButton(capacity3Button, () => SetRoomCapacity(3));
+        BindButton(capacity4Button, () => SetRoomCapacity(4));
+        BindButton(privacyToggleButton, ToggleRoomPrivacy);
+        BindButton(confirmRoomSetupButton, OnClickConfirmRoomSetup);
+        BindButton(closeRoomSetupButton, OnClickCloseRoomSetupModal);
+
+        BindButton(joinByCodeButton, OnClickJoinRoomByCode);
+        BindButton(closeFindRoomButton, OnClickCloseFindRoomModal);
+
+        BindButton(showHideCodeButton, OnClickToggleRoomCodeVisibility);
+        BindButton(copyCodeButton, OnClickCopyRoomCode);
+        BindButton(openRoomSettingsInLobbyButton, OnClickOpenRoomSettingsFromLobby);
+    }
+
+    private void BindButton(Button btn, UnityEngine.Events.UnityAction action)
+    {
+        if (btn == null || action == null) return;
+        btn.onClick.RemoveListener(action);
+        btn.onClick.AddListener(action);
+    }
+
+    [ContextMenu("SAHNEYE GERÇEK UI PANELLERÝNÝ VE ÇERÇEVELERÝ KALICI OLUÞTUR / BAÐLA")]
+    public void BuildOrLinkPersistentSceneUI()
+    {
+        EnsureFourPlayerSlotFramesExist(true);
+        HideLegacyClutteredLobbyButtons();
+        EnsureMultiplayerSubPanelsExist(true);
+        AutoBindSceneButtons();
+        RefreshAllDynamicTexts();
+
+#if UNITY_EDITOR
+        if (!Application.isPlaying)
+        {
+            EditorUtility.SetDirty(this);
+            EditorSceneManager.MarkSceneDirty(gameObject.scene);
+            Debug.Log("[MainMenuController] Tüm gerçek UI Panelleri, Yeþil Hazýr Çerçeveleri ve 13 Dilli Baðlantýlar Hiyerarþiye kalýcý olarak eklendi!");
+        }
+#endif
+    }
+
+    private void EnsureFourPlayerSlotFramesExist(bool isEditorSetup)
+    {
+        if (playerSlotPortraitImages == null || playerSlotPortraitImages.Length == 0 || playerSlotPortraitImages[0] == null)
+            return;
+
+        bool allFourExist = playerSlotPortraitImages.Length == 4 &&
+                            playerSlotPortraitImages[0] != null &&
+                            playerSlotPortraitImages[1] != null &&
+                            playerSlotPortraitImages[2] != null &&
+                            playerSlotPortraitImages[3] != null;
+
+        if (!allFourExist)
+        {
+            Image templateImg = playerSlotPortraitImages[0];
+            RectTransform templateRT = templateImg.GetComponent<RectTransform>();
+            Transform parentTransform = templateImg.transform.parent;
+
+            Image[] newPortraitArray = new Image[4];
+            for (int i = 0; i < 4; i++)
+            {
+                if (i < playerSlotPortraitImages.Length && playerSlotPortraitImages[i] != null)
+                {
+                    newPortraitArray[i] = playerSlotPortraitImages[i];
+                }
+                else
+                {
+                    Transform existingInScene = parentTransform.Find($"PlayerSlotFrame_{i + 1}");
+                    if (existingInScene != null && existingInScene.GetComponent<Image>() != null)
+                    {
+                        newPortraitArray[i] = existingInScene.GetComponent<Image>();
+                    }
+                    else
+                    {
+                        GameObject clonedSlot = Instantiate(templateImg.gameObject, parentTransform);
+                        clonedSlot.name = $"PlayerSlotFrame_{i + 1}";
+                        RectTransform rt = clonedSlot.GetComponent<RectTransform>();
+                        float spacing = (templateRT.sizeDelta.x > 10f ? templateRT.sizeDelta.x : 88f) + 18f;
+                        rt.anchoredPosition = templateRT.anchoredPosition + new Vector2(i * spacing, 0f);
+                        newPortraitArray[i] = clonedSlot.GetComponent<Image>();
+                    }
+                }
+            }
+            newPortraitArray[0].gameObject.name = "PlayerSlotFrame_1";
+            playerSlotPortraitImages = newPortraitArray;
+        }
+
+        if (playerSlotContainers == null || playerSlotContainers.Length != 4)
+            playerSlotContainers = new GameObject[4];
+        if (playerSlotNameTexts == null || playerSlotNameTexts.Length != 4)
+            playerSlotNameTexts = new TextMeshProUGUI[4];
+        if (playerSlotReadyBorders == null || playerSlotReadyBorders.Length != 4)
+            playerSlotReadyBorders = new GameObject[4];
+        if (playerSlotReadyTexts == null || playerSlotReadyTexts.Length != 4)
+            playerSlotReadyTexts = new TextMeshProUGUI[4];
+
+        for (int i = 0; i < 4; i++)
+        {
+            Image slotImg = playerSlotPortraitImages[i];
+            if (slotImg == null) continue;
+
+            if (playerSlotContainers[i] == null)
+                playerSlotContainers[i] = slotImg.gameObject;
+
+            if (playerSlotNameTexts[i] == null)
+            {
+                Transform existingLabel = slotImg.transform.Find("SlotPlayerNameText");
+                if (existingLabel != null)
+                {
+                    playerSlotNameTexts[i] = existingLabel.GetComponent<TextMeshProUGUI>();
+                }
+                else
+                {
+                    GameObject lblObj = new GameObject("SlotPlayerNameText");
+                    lblObj.transform.SetParent(slotImg.transform, false);
+                    RectTransform lblRT = lblObj.AddComponent<RectTransform>();
+                    lblRT.anchorMin = new Vector2(0.5f, 1f);
+                    lblRT.anchorMax = new Vector2(0.5f, 1f);
+                    lblRT.pivot = new Vector2(0.5f, 0f);
+                    lblRT.anchoredPosition = new Vector2(0f, 6f);
+                    lblRT.sizeDelta = new Vector2(140f, 26f);
+
+                    TextMeshProUGUI nameTxt = lblObj.AddComponent<TextMeshProUGUI>();
+                    nameTxt.fontSize = 15f;
+                    nameTxt.alignment = TextAlignmentOptions.Center;
+                    nameTxt.color = new Color(0.15f, 0.15f, 0.15f, 1f);
+                    nameTxt.fontStyle = FontStyles.Bold;
+                    nameTxt.text = $"Player {i + 1}";
+                    playerSlotNameTexts[i] = nameTxt;
+                }
+            }
+
+            if (playerSlotReadyBorders[i] == null)
+            {
+                Transform existingBorder = slotImg.transform.Find("SlotReadyGreenBorder");
+                if (existingBorder != null)
+                {
+                    playerSlotReadyBorders[i] = existingBorder.gameObject;
+                }
+                else
+                {
+                    GameObject borderObj = new GameObject("SlotReadyGreenBorder");
+                    borderObj.transform.SetParent(slotImg.transform, false);
+                    RectTransform bRT = borderObj.AddComponent<RectTransform>();
+                    bRT.anchorMin = Vector2.zero;
+                    bRT.anchorMax = Vector2.one;
+                    bRT.offsetMin = new Vector2(-5f, -5f);
+                    bRT.offsetMax = new Vector2(5f, 5f);
+
+                    CreateBorderEdge(borderObj.transform, "Top", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -4f), Vector2.zero);
+                    CreateBorderEdge(borderObj.transform, "Bottom", new Vector2(0f, 0f), new Vector2(1f, 0f), Vector2.zero, new Vector2(0f, 4f));
+                    CreateBorderEdge(borderObj.transform, "Left", new Vector2(0f, 0f), new Vector2(0f, 1f), Vector2.zero, new Vector2(4f, 0f));
+                    CreateBorderEdge(borderObj.transform, "Right", new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(-4f, 0f), Vector2.zero);
+
+                    borderObj.SetActive(false);
+                    playerSlotReadyBorders[i] = borderObj;
+                }
+            }
+
+            if (playerSlotReadyTexts[i] == null)
+            {
+                Transform existingReadyTxt = slotImg.transform.Find("SlotReadyStatusText");
+                if (existingReadyTxt != null)
+                {
+                    playerSlotReadyTexts[i] = existingReadyTxt.GetComponent<TextMeshProUGUI>();
+                }
+                else
+                {
+                    GameObject rdyObj = new GameObject("SlotReadyStatusText");
+                    rdyObj.transform.SetParent(slotImg.transform, false);
+                    RectTransform rdyRT = rdyObj.AddComponent<RectTransform>();
+                    rdyRT.anchorMin = new Vector2(0.5f, 0f);
+                    rdyRT.anchorMax = new Vector2(0.5f, 0f);
+                    rdyRT.pivot = new Vector2(0.5f, 1f);
+                    rdyRT.anchoredPosition = new Vector2(0f, -7f);
+                    rdyRT.sizeDelta = new Vector2(140f, 24f);
+
+                    TextMeshProUGUI rdyTxt = rdyObj.AddComponent<TextMeshProUGUI>();
+                    rdyTxt.fontSize = 14.5f;
+                    rdyTxt.alignment = TextAlignmentOptions.Center;
+                    rdyTxt.color = new Color(0.12f, 0.72f, 0.25f, 1f);
+                    rdyTxt.fontStyle = FontStyles.Bold;
+                    rdyTxt.text = LocalizationManager.Get("LBL_SLOT_READY");
+                    rdyObj.SetActive(false);
+                    playerSlotReadyTexts[i] = rdyTxt;
+                }
+            }
+        }
+    }
+
+    private void CreateBorderEdge(Transform parent, string edgeName, Vector2 anchorMin, Vector2 anchorMax, Vector2 offsetMin, Vector2 offsetMax)
+    {
+        GameObject edge = new GameObject(edgeName);
+        edge.transform.SetParent(parent, false);
+        RectTransform rt = edge.AddComponent<RectTransform>();
+        rt.anchorMin = anchorMin;
+        rt.anchorMax = anchorMax;
+        rt.offsetMin = offsetMin;
+        rt.offsetMax = offsetMax;
+        Image img = edge.AddComponent<Image>();
+        img.color = new Color(0.18f, 0.92f, 0.35f, 1f);
+        img.raycastTarget = false;
+    }
+
+    private void HideLegacyClutteredLobbyButtons()
+    {
+        if (lobbyPanel == null) return;
+
+        Button[] lobbyButtons = lobbyPanel.GetComponentsInChildren<Button>(true);
+        foreach (Button btn in lobbyButtons)
+        {
+            if (btn == null) continue;
+            if (roomSetupModalPanel != null && btn.transform.IsChildOf(roomSetupModalPanel.transform)) continue;
+            if (lobbyRoomCodeBar != null && btn.transform.IsChildOf(lobbyRoomCodeBar.transform)) continue;
+
+            TMP_Text txt = btn.GetComponentInChildren<TMP_Text>(true);
+            if (txt == null) continue;
+
+            string clean = txt.text.Trim().ToUpperInvariant();
+            if (clean == "2" || clean == "3" || clean == "4" ||
+                clean == "2 KÝÞÝ" || clean == "3 KÝÞÝ" || clean == "4 KÝÞÝ" ||
+                clean == "GÝZLÝLÝK" || clean == "PRIVACY" || clean == "GÝZLÝLÝK DEÐÝÞTÝR")
+            {
+                btn.gameObject.SetActive(false);
+            }
+        }
+    }
+
+    private void AttachLocalizedKey(Component comp, string key)
+    {
+        if (comp == null || string.IsNullOrEmpty(key)) return;
+        TMP_Text tmp = comp is TMP_Text t ? t : comp.GetComponentInChildren<TMP_Text>(true);
+        if (tmp == null) return;
+        LocalizedText loc = tmp.GetComponent<LocalizedText>();
+        if (loc == null) loc = tmp.gameObject.AddComponent<LocalizedText>();
+        loc.SetKey(key);
+    }
+
+    private void EnsureMultiplayerSubPanelsExist(bool isEditorSetup)
+    {
+        Canvas canvas = GetComponentInParent<Canvas>();
+        if (canvas == null) canvas = FindFirstObjectByType<Canvas>();
+        if (canvas == null) return;
+
+        // 1. ÇOK OYUNCULU SEÇÝM PANELÝ
+        if (multiplayerChoicePanel == null)
+        {
+            Transform existing = canvas.transform.Find("MultiplayerChoice_Panel");
+            if (existing != null) multiplayerChoicePanel = existing.gameObject;
+        }
+        if (multiplayerChoicePanel == null)
+        {
+            multiplayerChoicePanel = CreateModalWindow(canvas.transform, "MultiplayerChoice_Panel", new Vector2(420f, 310f), "ÇOK OYUNCULU");
+            createRoomMenuButton = CreateStyledButton(multiplayerChoicePanel.transform, "Btn_CreateRoom", "ODA KUR", new Vector2(0f, 30f), new Vector2(240f, 44f));
+            findRoomMenuButton = CreateStyledButton(multiplayerChoicePanel.transform, "Btn_FindRoom", "ODA BUL", new Vector2(0f, -28f), new Vector2(240f, 44f));
+            closeChoicePanelButton = CreateStyledButton(multiplayerChoicePanel.transform, "Btn_CloseChoice", "KAPAT", new Vector2(0f, -95f), new Vector2(180f, 38f));
+            multiplayerChoicePanel.SetActive(false);
+        }
+        else
+        {
+            if (createRoomMenuButton == null) createRoomMenuButton = FindButtonInChild(multiplayerChoicePanel.transform, "Btn_CreateRoom");
+            if (findRoomMenuButton == null) findRoomMenuButton = FindButtonInChild(multiplayerChoicePanel.transform, "Btn_FindRoom");
+            if (closeChoicePanelButton == null) closeChoicePanelButton = FindButtonInChild(multiplayerChoicePanel.transform, "Btn_CloseChoice");
+        }
+
+        Transform choiceTitle = multiplayerChoicePanel.transform.Find("ModalTitle_Text");
+        if (choiceTitle != null) AttachLocalizedKey(choiceTitle, "BTN_MULTIPLAYER");
+        AttachLocalizedKey(createRoomMenuButton, "MP_CREATE_ROOM");
+        AttachLocalizedKey(findRoomMenuButton, "MP_FIND_ROOM");
+        AttachLocalizedKey(closeChoicePanelButton, "BTN_CLOSE_PREVIEW");
+
+        // 2. ODA KURULUM & LOBÝ ÝÇÝ ODA AYARLARI PANELÝ
+        if (roomSetupModalPanel == null)
+        {
+            Transform existing = canvas.transform.Find("RoomSetup_ModalPanel");
+            if (existing != null) roomSetupModalPanel = existing.gameObject;
+        }
+        if (roomSetupModalPanel == null)
+        {
+            roomSetupModalPanel = CreateModalWindow(canvas.transform, "RoomSetup_ModalPanel", new Vector2(480f, 360f), "ODA AYARLARI");
+
+            CreateLabel(roomSetupModalPanel.transform, "Lbl_CapacityTitle", "Kiþi Sayýsý:", new Vector2(0f, 72f), 17f);
+            capacity2Button = CreateStyledButton(roomSetupModalPanel.transform, "Btn_Cap2", "2 Kiþi", new Vector2(-115f, 32f), new Vector2(100f, 40f));
+            capacity3Button = CreateStyledButton(roomSetupModalPanel.transform, "Btn_Cap3", "3 Kiþi", new Vector2(0f, 32f), new Vector2(100f, 40f));
+            capacity4Button = CreateStyledButton(roomSetupModalPanel.transform, "Btn_Cap4", "4 Kiþi", new Vector2(115f, 32f), new Vector2(100f, 40f));
+
+            CreateLabel(roomSetupModalPanel.transform, "Lbl_PrivacyTitle", "Gizlilik:", new Vector2(0f, -22f), 17f);
+            privacyToggleButton = CreateStyledButton(roomSetupModalPanel.transform, "Btn_TogglePrivacy", "HERKESE AÇIK", new Vector2(0f, -62f), new Vector2(260f, 42f));
+            privacyToggleBtnText = privacyToggleButton.GetComponentInChildren<TextMeshProUGUI>(true);
+
+            confirmRoomSetupButton = CreateStyledButton(roomSetupModalPanel.transform, "Btn_ConfirmRoomSetup", "ONAYLA", new Vector2(-85f, -132f), new Vector2(190f, 42f));
+            closeRoomSetupButton = CreateStyledButton(roomSetupModalPanel.transform, "Btn_CloseRoomSetup", "KAPAT", new Vector2(110f, -132f), new Vector2(140f, 42f));
+
+            roomSetupModalPanel.SetActive(false);
+        }
+        else
+        {
+            if (capacity2Button == null) capacity2Button = FindButtonInChild(roomSetupModalPanel.transform, "Btn_Cap2");
+            if (capacity3Button == null) capacity3Button = FindButtonInChild(roomSetupModalPanel.transform, "Btn_Cap3");
+            if (capacity4Button == null) capacity4Button = FindButtonInChild(roomSetupModalPanel.transform, "Btn_Cap4");
+            if (privacyToggleButton == null) privacyToggleButton = FindButtonInChild(roomSetupModalPanel.transform, "Btn_TogglePrivacy");
+            if (privacyToggleBtnText == null && privacyToggleButton != null)
+                privacyToggleBtnText = privacyToggleButton.GetComponentInChildren<TextMeshProUGUI>(true);
+            if (confirmRoomSetupButton == null) confirmRoomSetupButton = FindButtonInChild(roomSetupModalPanel.transform, "Btn_ConfirmRoomSetup");
+            if (closeRoomSetupButton == null) closeRoomSetupButton = FindButtonInChild(roomSetupModalPanel.transform, "Btn_CloseRoomSetup");
+        }
+
+        Transform setupTitle = roomSetupModalPanel.transform.Find("ModalTitle_Text");
+        if (setupTitle != null) AttachLocalizedKey(setupTitle, "MP_ROOM_SETTINGS");
+        Transform capLbl = roomSetupModalPanel.transform.Find("Lbl_CapacityTitle");
+        if (capLbl != null) AttachLocalizedKey(capLbl, "MP_CAPACITY_LABEL");
+        Transform privLbl = roomSetupModalPanel.transform.Find("Lbl_PrivacyTitle");
+        if (privLbl != null) AttachLocalizedKey(privLbl, "MP_PRIVACY_LABEL");
+        AttachLocalizedKey(capacity2Button, "BTN_2PLAYERS");
+        AttachLocalizedKey(capacity3Button, "BTN_3PLAYERS");
+        AttachLocalizedKey(capacity4Button, "BTN_4PLAYERS");
+        AttachLocalizedKey(confirmRoomSetupButton, "MP_CONFIRM_CONTINUE");
+        AttachLocalizedKey(closeRoomSetupButton, "BTN_CLOSE_PREVIEW");
+
+        // 3. ODA BUL PANELÝ
+        if (findRoomModalPanel == null)
+        {
+            Transform existing = canvas.transform.Find("FindRoom_ModalPanel");
+            if (existing != null) findRoomModalPanel = existing.gameObject;
+        }
+        if (findRoomModalPanel == null)
+        {
+            findRoomModalPanel = CreateModalWindow(canvas.transform, "FindRoom_ModalPanel", new Vector2(450f, 300f), "ODA BUL");
+            CreateLabel(findRoomModalPanel.transform, "Lbl_EnterCodeTitle", "6 Haneli Oda Kodu:", new Vector2(0f, 45f), 16f);
+
+            GameObject inputObj = new GameObject("RoomCode_InputField");
+            inputObj.transform.SetParent(findRoomModalPanel.transform, false);
+            RectTransform inRT = inputObj.AddComponent<RectTransform>();
+            inRT.anchoredPosition = new Vector2(0f, -2f);
+            inRT.sizeDelta = new Vector2(240f, 42f);
+            Image inBg = inputObj.AddComponent<Image>();
+            inBg.color = new Color(0.95f, 0.95f, 0.95f, 1f);
+
+            GameObject textArea = new GameObject("Text");
+            textArea.transform.SetParent(inputObj.transform, false);
+            RectTransform taRT = textArea.AddComponent<RectTransform>();
+            taRT.anchorMin = Vector2.zero; taRT.anchorMax = Vector2.one;
+            taRT.offsetMin = new Vector2(10f, 4f); taRT.offsetMax = new Vector2(-10f, -4f);
+            TextMeshProUGUI inTxt = textArea.AddComponent<TextMeshProUGUI>();
+            inTxt.fontSize = 20f;
+            inTxt.color = Color.black;
+            inTxt.alignment = TextAlignmentOptions.Center;
+
+            joinRoomCodeInput = inputObj.AddComponent<TMP_InputField>();
+            joinRoomCodeInput.textViewport = taRT;
+            joinRoomCodeInput.textComponent = inTxt;
+            joinRoomCodeInput.characterLimit = 6;
+
+            joinByCodeButton = CreateStyledButton(findRoomModalPanel.transform, "Btn_JoinByCode", "ODAYA KATIL", new Vector2(-80f, -80f), new Vector2(165f, 42f));
+            closeFindRoomButton = CreateStyledButton(findRoomModalPanel.transform, "Btn_CloseFindRoom", "GERÝ DÖN", new Vector2(95f, -80f), new Vector2(145f, 42f));
+            findRoomModalPanel.SetActive(false);
+        }
+        else
+        {
+            if (joinRoomCodeInput == null) joinRoomCodeInput = findRoomModalPanel.GetComponentInChildren<TMP_InputField>(true);
+            if (joinByCodeButton == null) joinByCodeButton = FindButtonInChild(findRoomModalPanel.transform, "Btn_JoinByCode");
+            if (closeFindRoomButton == null) closeFindRoomButton = FindButtonInChild(findRoomModalPanel.transform, "Btn_CloseFindRoom");
+        }
+
+        Transform findTitle = findRoomModalPanel.transform.Find("ModalTitle_Text");
+        if (findTitle != null) AttachLocalizedKey(findTitle, "MP_FIND_ROOM");
+        Transform enterCodeLbl = findRoomModalPanel.transform.Find("Lbl_EnterCodeTitle");
+        if (enterCodeLbl != null) AttachLocalizedKey(enterCodeLbl, "MP_ENTER_CODE_LABEL");
+        AttachLocalizedKey(joinByCodeButton, "MP_JOIN_ROOM");
+        AttachLocalizedKey(closeFindRoomButton, "BTN_BACK");
+
+        // 4. LOBÝ ÝÇÝNDEKÝ ODA KODU & ODA AYARLARI ÇUBUÐU
+        if (lobbyPanel != null)
+        {
+            if (lobbyRoomCodeBar == null)
+            {
+                Transform existing = lobbyPanel.transform.Find("Lobby_RoomCodeAndSettingsBar");
+                if (existing != null) lobbyRoomCodeBar = existing.gameObject;
+            }
+            if (lobbyRoomCodeBar == null)
+            {
+                lobbyRoomCodeBar = new GameObject("Lobby_RoomCodeAndSettingsBar");
+                lobbyRoomCodeBar.transform.SetParent(lobbyPanel.transform, false);
+                RectTransform barRT = lobbyRoomCodeBar.AddComponent<RectTransform>();
+                barRT.anchorMin = new Vector2(0f, 1f);
+                barRT.anchorMax = new Vector2(0f, 1f);
+                barRT.pivot = new Vector2(0f, 1f);
+                barRT.anchoredPosition = new Vector2(45f, -35f);
+                barRT.sizeDelta = new Vector2(540f, 110f);
+
+                GameObject codeLblObj = new GameObject("RoomCodeText");
+                codeLblObj.transform.SetParent(lobbyRoomCodeBar.transform, false);
+                RectTransform codeRT = codeLblObj.AddComponent<RectTransform>();
+                codeRT.anchoredPosition = new Vector2(-155f, 22f);
+                codeRT.sizeDelta = new Vector2(210f, 36f);
+                roomCodeValueText = codeLblObj.AddComponent<TextMeshProUGUI>();
+                roomCodeValueText.fontSize = 18f;
+                roomCodeValueText.color = new Color(0.15f, 0.15f, 0.15f, 1f);
+                roomCodeValueText.fontStyle = FontStyles.Bold;
+                roomCodeValueText.alignment = TextAlignmentOptions.Left;
+
+                showHideCodeButton = CreateStyledButton(lobbyRoomCodeBar.transform, "Btn_ShowRoomCode", "Kodu Göster", new Vector2(15f, 22f), new Vector2(125f, 32f));
+                showHideCodeButtonText = showHideCodeButton.GetComponentInChildren<TextMeshProUGUI>(true);
+
+                copyCodeButton = CreateStyledButton(lobbyRoomCodeBar.transform, "Btn_CopyRoomCode", "Kopyala", new Vector2(145f, 22f), new Vector2(110f, 32f));
+                copyCodeButtonText = copyCodeButton.GetComponentInChildren<TextMeshProUGUI>(true);
+
+                openRoomSettingsInLobbyButton = CreateStyledButton(lobbyRoomCodeBar.transform, "Btn_OpenLobbySettings", "ODA AYARLARI", new Vector2(-45f, -24f), new Vector2(260f, 34f));
+            }
+            else
+            {
+                if (roomCodeValueText == null)
+                {
+                    Transform t = lobbyRoomCodeBar.transform.Find("RoomCodeText");
+                    if (t != null) roomCodeValueText = t.GetComponent<TextMeshProUGUI>();
+                }
+                if (showHideCodeButton == null) showHideCodeButton = FindButtonInChild(lobbyRoomCodeBar.transform, "Btn_ShowRoomCode");
+                if (showHideCodeButtonText == null && showHideCodeButton != null)
+                    showHideCodeButtonText = showHideCodeButton.GetComponentInChildren<TextMeshProUGUI>(true);
+
+                if (copyCodeButton == null) copyCodeButton = FindButtonInChild(lobbyRoomCodeBar.transform, "Btn_CopyRoomCode");
+                if (copyCodeButtonText == null && copyCodeButton != null)
+                    copyCodeButtonText = copyCodeButton.GetComponentInChildren<TextMeshProUGUI>(true);
+
+                if (openRoomSettingsInLobbyButton == null) openRoomSettingsInLobbyButton = FindButtonInChild(lobbyRoomCodeBar.transform, "Btn_OpenLobbySettings");
+            }
+
+            AttachLocalizedKey(openRoomSettingsInLobbyButton, "MP_LOBBY_SETTINGS_BTN");
+        }
+    }
+
+    private Button FindButtonInChild(Transform parent, string childName)
+    {
+        if (parent == null) return null;
+        Transform t = parent.Find(childName);
+        return t != null ? t.GetComponent<Button>() : null;
+    }
+
+    private GameObject CreateModalWindow(Transform parent, string objName, Vector2 size, string title)
+    {
+        GameObject modal = new GameObject(objName);
+        modal.transform.SetParent(parent, false);
+        RectTransform rt = modal.AddComponent<RectTransform>();
+        rt.anchorMin = new Vector2(0.5f, 0.5f);
+        rt.anchorMax = new Vector2(0.5f, 0.5f);
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.anchoredPosition = Vector2.zero;
+        rt.sizeDelta = size;
+
+        Image bg = modal.AddComponent<Image>();
+        bg.color = new Color(0.16f, 0.19f, 0.24f, 0.97f);
+
+        TextMeshProUGUI titleTxt = CreateLabel(modal.transform, "ModalTitle_Text", title, new Vector2(0f, (size.y * 0.5f) - 34f), 22f);
+        titleTxt.color = new Color(1f, 0.88f, 0.35f, 1f);
+        titleTxt.fontStyle = FontStyles.Bold;
+        return modal;
+    }
+
+    private TextMeshProUGUI CreateLabel(Transform parent, string objName, string text, Vector2 anchoredPos, float fontSize)
+    {
+        GameObject lblObj = new GameObject(objName);
+        lblObj.transform.SetParent(parent, false);
+        RectTransform rt = lblObj.AddComponent<RectTransform>();
+        rt.anchoredPosition = anchoredPos;
+        rt.sizeDelta = new Vector2(400f, 32f);
+
+        TextMeshProUGUI tmp = lblObj.AddComponent<TextMeshProUGUI>();
+        tmp.text = text;
+        tmp.fontSize = fontSize;
+        tmp.color = Color.white;
+        tmp.alignment = TextAlignmentOptions.Center;
+        return tmp;
+    }
+
+    private Button CreateStyledButton(Transform parent, string name, string label, Vector2 pos, Vector2 size)
+    {
+        GameObject btnObj = new GameObject(name);
+        btnObj.transform.SetParent(parent, false);
+        RectTransform rt = btnObj.AddComponent<RectTransform>();
+        rt.anchoredPosition = pos;
+        rt.sizeDelta = size;
+
+        Image img = btnObj.AddComponent<Image>();
+        img.color = Color.white;
+
+        Button btn = btnObj.AddComponent<Button>();
+        btn.targetGraphic = img;
+
+        GameObject txtObj = new GameObject("Text (TMP)");
+        txtObj.transform.SetParent(btnObj.transform, false);
+        RectTransform txtRT = txtObj.AddComponent<RectTransform>();
+        txtRT.anchorMin = Vector2.zero;
+        txtRT.anchorMax = Vector2.one;
+        txtRT.offsetMin = Vector2.zero;
+        txtRT.offsetMax = Vector2.zero;
+
+        TextMeshProUGUI tmp = txtObj.AddComponent<TextMeshProUGUI>();
+        tmp.text = label;
+        tmp.fontSize = 15.5f;
+        tmp.color = new Color(0.12f, 0.12f, 0.12f, 1f);
+        tmp.fontStyle = FontStyles.Bold;
+        tmp.alignment = TextAlignmentOptions.Center;
+
+        return btn;
     }
 
     private void Setup3DPreviewStudio()
@@ -320,8 +911,6 @@ public class MainMenuController : MonoBehaviour
         if (wasLiveActive)
         {
             current3DPreviewInstance.SetActive(true);
-
-            // Paneli geri açarken sadece previewingCharacterIndex sýnýrlarý içindeyse uygula
             if (previewingCharacterIndex >= 0 && previewingCharacterIndex < availableCharacters.Length)
             {
                 ApplyLiveCameraTransform(availableCharacters[previewingCharacterIndex]);
@@ -393,7 +982,7 @@ public class MainMenuController : MonoBehaviour
         foreach (MonoBehaviour script in scripts)
         {
             if (script == null) continue;
-            if (script is PlayerMovement || script is PlayerStats || script is Weapon || script is OrbitSkill)
+            if (script is PlayerMovement || script is PlayerStats || script is Weapon || script is PassiveAuraSkill)
             {
                 script.enabled = false;
             }
@@ -416,7 +1005,7 @@ public class MainMenuController : MonoBehaviour
         if (availableCharacters == null || index < 0 || index >= availableCharacters.Length) return;
 
         previewingCharacterIndex = index;
-        editingCharacterIndex = index; // Bir karaktere týklandýðýnda ayar modunu otomatik ona geçirir
+        editingCharacterIndex = index;
 
         CharacterData chosen = availableCharacters[previewingCharacterIndex];
 
@@ -479,9 +1068,11 @@ public class MainMenuController : MonoBehaviour
     {
         if (selectedCharacterText == null || chosen == null) return;
 
+        LocalizationManager.EnsureFontSupportForText(selectedCharacterText);
+
         selectedCharacterText.text = LocalizationManager.Get(
             "CHAR_INFO_FORMAT",
-            chosen.GetLocalizedName().ToUpper(),
+            LocalizationManager.ToUpperLocalized(chosen.GetLocalizedName()),
             chosen.GetLocalizedDescription(),
             chosen.baseMaxHealth,
             chosen.baseMoveSpeed,
@@ -498,8 +1089,10 @@ public class MainMenuController : MonoBehaviour
         confirmedCharacterIndex = previewingCharacterIndex;
         CharacterData confirmedData = availableCharacters[confirmedCharacterIndex];
 
-        GameSessionManager.Instance.selectedCharacter = confirmedData;
-        UpdateLocalPlayerSlotPortrait(confirmedCharacterIndex);
+        int localSlot = GameSessionManager.Instance != null ? GameSessionManager.Instance.localPlayerSlotIndex : 0;
+        if (GameSessionManager.Instance != null)
+            GameSessionManager.Instance.SetPlayerCharacter(localSlot, confirmedData);
+
         OnClickCloseInspectPanel();
         UpdateLobbyUI();
     }
@@ -511,87 +1104,278 @@ public class MainMenuController : MonoBehaviour
         previewingCharacterIndex = -1;
     }
 
-    private void UpdateLocalPlayerSlotPortrait(int charIndex)
-    {
-        if (playerSlotPortraitImages == null || playerSlotPortraitImages.Length == 0) return;
-        if (playerSlotPortraitImages[0] == null) return;
-
-        if (charIndex >= 0 && generatedPortraits != null && charIndex < generatedPortraits.Length && generatedPortraits[charIndex] != null)
-        {
-            playerSlotPortraitImages[0].sprite = generatedPortraits[charIndex];
-            playerSlotPortraitImages[0].preserveAspect = true;
-            playerSlotPortraitImages[0].color = Color.white;
-            playerSlotPortraitImages[0].enabled = true;
-        }
-    }
-
-    private void ClearPlayerSlotPortraits()
+    private void RefreshPlayerSlotFramesAndPortraits()
     {
         if (playerSlotPortraitImages == null) return;
-        foreach (Image slotImg in playerSlotPortraitImages)
+
+        int activeFrameCount = GameSessionManager.Instance != null && GameSessionManager.Instance.isMultiplayer
+            ? Mathf.Clamp(GameSessionManager.Instance.maxPlayers, 2, 4)
+            : 1;
+
+        int localSlot = GameSessionManager.Instance != null ? GameSessionManager.Instance.localPlayerSlotIndex : 0;
+
+        for (int i = 0; i < playerSlotPortraitImages.Length; i++)
         {
-            if (slotImg != null)
+            bool shouldShowSlot = (i < activeFrameCount);
+            if (playerSlotContainers != null && i < playerSlotContainers.Length && playerSlotContainers[i] != null)
             {
-                slotImg.sprite = null;
-                slotImg.color = new Color(1f, 1f, 1f, 0.15f);
+                playerSlotContainers[i].SetActive(shouldShowSlot);
+            }
+            else if (playerSlotPortraitImages[i] != null)
+            {
+                playerSlotPortraitImages[i].gameObject.SetActive(shouldShowSlot);
+            }
+
+            if (!shouldShowSlot) continue;
+
+            bool isJoined = (i < currentPlayersInLobby) ||
+                            (GameSessionManager.Instance != null && GameSessionManager.Instance.lobbySlotConnected[i]);
+
+            if (playerSlotNameTexts != null && i < playerSlotNameTexts.Length && playerSlotNameTexts[i] != null)
+            {
+                string dispName = isJoined && GameSessionManager.Instance != null
+                    ? GameSessionManager.Instance.GetPlayerName(i)
+                    : $"Player {i + 1}";
+
+                playerSlotNameTexts[i].text = dispName;
+                Color baseCol = playerSlotNameTexts[i].color;
+                baseCol.a = isJoined ? 1f : 0.55f;
+                playerSlotNameTexts[i].color = baseCol;
+            }
+
+            Image slotImg = playerSlotPortraitImages[i];
+            if (slotImg == null) continue;
+
+            CharacterData slotChar = GameSessionManager.Instance != null
+                ? GameSessionManager.Instance.lobbyPlayerCharacters[i]
+                : null;
+
+            if (i == localSlot && slotChar == null && confirmedCharacterIndex >= 0 && confirmedCharacterIndex < availableCharacters.Length)
+            {
+                slotChar = availableCharacters[confirmedCharacterIndex];
+            }
+
+            Sprite portraitSprite = FindPortraitSpriteForCharacter(slotChar);
+            if (portraitSprite != null && isJoined)
+            {
+                slotImg.sprite = portraitSprite;
+                slotImg.preserveAspect = true;
+                slotImg.color = Color.white;
+            }
+            else
+            {
+                Sprite defaultSpr = (defaultEmptySlotSprites != null && i < defaultEmptySlotSprites.Length) ? defaultEmptySlotSprites[i] : null;
+                Color defaultCol = (defaultEmptySlotColors != null && i < defaultEmptySlotColors.Length) ? defaultEmptySlotColors[i] : new Color(1f, 1f, 1f, 0.25f);
+
+                slotImg.sprite = defaultSpr;
+                slotImg.color = defaultSpr != null ? defaultCol : new Color(defaultCol.r, defaultCol.g, defaultCol.b, 0.25f);
+            }
+
+            bool isSlotReady = isJoined && slotChar != null &&
+                               GameSessionManager.Instance != null &&
+                               GameSessionManager.Instance.GetPlayerReady(i);
+
+            if (playerSlotReadyBorders != null && i < playerSlotReadyBorders.Length && playerSlotReadyBorders[i] != null)
+            {
+                playerSlotReadyBorders[i].SetActive(isSlotReady);
+            }
+
+            if (playerSlotReadyTexts != null && i < playerSlotReadyTexts.Length && playerSlotReadyTexts[i] != null)
+            {
+                playerSlotReadyTexts[i].gameObject.SetActive(isSlotReady);
+                if (isSlotReady)
+                {
+                    LocalizationManager.EnsureFontSupportForText(playerSlotReadyTexts[i]);
+                    playerSlotReadyTexts[i].text = LocalizationManager.Get("LBL_SLOT_READY");
+                }
             }
         }
     }
 
+    private Sprite FindPortraitSpriteForCharacter(CharacterData data)
+    {
+        if (data == null || availableCharacters == null || generatedPortraits == null) return null;
+        for (int i = 0; i < availableCharacters.Length; i++)
+        {
+            if (availableCharacters[i] == data && i < generatedPortraits.Length)
+                return generatedPortraits[i];
+        }
+        return data.characterIcon;
+    }
+
+    private void ClearPlayerSlotPortraits()
+    {
+        if (GameSessionManager.Instance != null)
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                GameSessionManager.Instance.lobbyPlayerCharacters[i] = null;
+                GameSessionManager.Instance.lobbyPlayerReady[i] = false;
+            }
+        }
+        RefreshPlayerSlotFramesAndPortraits();
+    }
+
+    private static string NormalizeButtonTextForMatch(string raw)
+    {
+        if (string.IsNullOrEmpty(raw)) return "";
+        string singleLine = raw.Replace("\r", " ").Replace("\n", " ").Replace("\t", " ");
+        while (singleLine.Contains("  "))
+            singleLine = singleLine.Replace("  ", " ");
+        return singleLine.Trim().ToUpper(new System.Globalization.CultureInfo("tr-TR"));
+    }
+
+    // Sahnedeki tüm buton ve baþlýklarý (satýr kaymasý olsa bile) yakalayýp LocalizedText bileþenine baðlar
     private void AutoBindSceneButtons()
     {
+        // 1. Doðrudan referansý olan kritik butonlarý garantili baðla
+        AttachLocalizedKey(startGameButton, "BTN_START_GAME");
+        AttachLocalizedKey(confirmCharacterButton, "BTN_CONFIRM_CHAR");
+        AttachLocalizedKey(createRoomMenuButton, "MP_CREATE_ROOM");
+        AttachLocalizedKey(findRoomMenuButton, "MP_FIND_ROOM");
+        AttachLocalizedKey(closeChoicePanelButton, "BTN_CLOSE_PREVIEW");
+        AttachLocalizedKey(capacity2Button, "BTN_2PLAYERS");
+        AttachLocalizedKey(capacity3Button, "BTN_3PLAYERS");
+        AttachLocalizedKey(capacity4Button, "BTN_4PLAYERS");
+        AttachLocalizedKey(confirmRoomSetupButton, "MP_CONFIRM_CONTINUE");
+        AttachLocalizedKey(closeRoomSetupButton, "BTN_CLOSE_PREVIEW");
+        AttachLocalizedKey(joinByCodeButton, "MP_JOIN_ROOM");
+        AttachLocalizedKey(closeFindRoomButton, "BTN_BACK");
+        AttachLocalizedKey(openRoomSettingsInLobbyButton, "MP_LOBBY_SETTINGS_BTN");
+
+        // 2. Sahnedeki tüm metinleri içeriklerine ve obje isimlerine göre eþleþtir
         Dictionary<string, string> textToKeyMap = new Dictionary<string, string>()
         {
             { "TEK OYUNCULU", "BTN_SINGLEPLAYER" },
+            { "SINGLEPLAYER", "BTN_SINGLEPLAYER" },
+            { "EINZELSPIELER", "BTN_SINGLEPLAYER" },
             { "ÇOK OYUNCULU", "BTN_MULTIPLAYER" },
+            { "MULTIPLAYER", "BTN_MULTIPLAYER" },
+            { "MEHRSPIELER", "BTN_MULTIPLAYER" },
             { "AYARLAR", "BTN_SETTINGS" },
+            { "SETTINGS", "BTN_SETTINGS" },
+            { "EINSTELLUNGEN", "BTN_SETTINGS" },
             { "DÝL", "LBL_LANGUAGE" },
             { "DÝLÝ", "LBL_LANGUAGE" },
             { "DÝL:", "LBL_LANGUAGE" },
+            { "LANGUAGE", "LBL_LANGUAGE" },
+            { "SPRACHE", "LBL_LANGUAGE" },
             { "ÇIKIÞ", "BTN_QUIT" },
-            { "2 KÝÞÝ", "BTN_2PLAYERS" },
-            { "3 KÝÞÝ", "BTN_3PLAYERS" },
-            { "4 KÝÞÝ", "BTN_4PLAYERS" },
-            { "GÝZLÝLÝK DEÐÝÞTÝR", "BTN_PRIVACY" },
-            { "GÝZLÝLÝK", "BTN_PRIVACY" },
-            { "PRIVACY", "BTN_PRIVACY" },
+            { "QUIT", "BTN_QUIT" },
+            { "BEENDEN", "BTN_QUIT" },
             { "+ ARKADAÞ DAVET ET", "BTN_INVITE" },
             { "ARKADAÞ DAVET ET", "BTN_INVITE" },
             { "+ INVITE FRIEND", "BTN_INVITE" },
+            { "+ FREUND EINLADEN", "BTN_INVITE" },
             { "HIZLI SEÇ", "BTN_CHAR_FAST" },
             { "TANK SEÇ", "BTN_CHAR_TANK" },
             { "SEÇ", "BTN_CONFIRM_CHAR" },
+            { "SELECT", "BTN_CONFIRM_CHAR" },
+            { "WÄHLEN", "BTN_CONFIRM_CHAR" },
             { "KAPAT", "BTN_CLOSE_PREVIEW" },
+            { "CLOSE", "BTN_CLOSE_PREVIEW" },
+            { "SCHLIESSEN", "BTN_CLOSE_PREVIEW" },
             { "OYUNU BAÞLAT", "BTN_START_GAME" },
-            { "GERÝ DÖN", "BTN_BACK" }
+            { "START GAME", "BTN_START_GAME" },
+            { "SPIEL STARTEN", "BTN_START_GAME" },
+            { "GERÝ DÖN", "BTN_BACK" },
+            { "BACK", "BTN_BACK" },
+            { "ZURÜCK", "BTN_BACK" },
+            { "ODA KUR", "MP_CREATE_ROOM" },
+            { "CREATE ROOM", "MP_CREATE_ROOM" },
+            { "RAUM ERSTELLEN", "MP_CREATE_ROOM" },
+            { "ODA BUL", "MP_FIND_ROOM" },
+            { "FIND ROOM", "MP_FIND_ROOM" },
+            { "RAUM SUCHEN", "MP_FIND_ROOM" },
+            { "ODA AYARLARI", "MP_ROOM_SETTINGS" },
+            { "ROOM SETTINGS", "MP_ROOM_SETTINGS" },
+            { "ODA AYARLARI (KÝÞÝ / GÝZLÝLÝK)", "MP_LOBBY_SETTINGS_BTN" },
+            { "KÝÞÝ SAYISI (ODA KAPASÝTESÝ):", "MP_CAPACITY_LABEL" },
+            { "KÝÞÝ SAYISI:", "MP_CAPACITY_LABEL" },
+            { "PLAYER COUNT:", "MP_CAPACITY_LABEL" },
+            { "ODA GÝZLÝLÝÐÝ (TIKLA DEÐÝÞTÝR):", "MP_PRIVACY_LABEL" },
+            { "GÝZLÝLÝK:", "MP_PRIVACY_LABEL" },
+            { "PRIVACY:", "MP_PRIVACY_LABEL" },
+            { "ONAYLA / DEVAM ET", "MP_CONFIRM_CONTINUE" },
+            { "ONAYLA", "MP_CONFIRM_CONTINUE" },
+            { "CONFIRM", "MP_CONFIRM_CONTINUE" },
+            { "ARKADAÞININ 6 HANELÝ ODA KODUNU GÝR:", "MP_ENTER_CODE_LABEL" },
+            { "6 HANELÝ ODA KODU:", "MP_ENTER_CODE_LABEL" },
+            { "6-DIGIT ROOM CODE:", "MP_ENTER_CODE_LABEL" },
+            { "ODAYA KATIL", "MP_JOIN_ROOM" },
+            { "JOIN ROOM", "MP_JOIN_ROOM" },
+            { "2 KÝÞÝ", "BTN_2PLAYERS" },
+            { "3 KÝÞÝ", "BTN_3PLAYERS" },
+            { "4 KÝÞÝ", "BTN_4PLAYERS" }
         };
 
         TMP_Text[] allTexts = FindObjectsByType<TMP_Text>(FindObjectsInactive.Include, FindObjectsSortMode.None);
         foreach (TMP_Text tmp in allTexts)
         {
+            if (tmp == null) continue;
             if (tmp == selectedCharacterText || tmp == lobbyStatusText ||
-                tmp == readyButtonText || tmp == currentLanguageNameText)
+                tmp == readyButtonText || tmp == currentLanguageNameText ||
+                tmp == privacyToggleBtnText || tmp == roomCodeValueText ||
+                tmp == showHideCodeButtonText || tmp == copyCodeButtonText)
+                continue;
+
+            // Oyuncu slot isimlerini ve hazýr yazýlarýný atla
+            if (tmp.gameObject.name == "SlotPlayerNameText" || tmp.gameObject.name == "SlotReadyStatusText")
                 continue;
 
             LocalizedText loc = tmp.GetComponent<LocalizedText>();
             if (loc != null && !string.IsNullOrEmpty(loc.translationKey))
+            {
+                loc.UpdateText();
                 continue;
+            }
 
-            string cleanText = tmp.text.Trim().ToUpperInvariant();
-            if (textToKeyMap.TryGetValue(cleanText, out string matchedKey))
+            string normalized = NormalizeButtonTextForMatch(tmp.text);
+            if (textToKeyMap.TryGetValue(normalized, out string matchedKey))
             {
                 if (loc == null) loc = tmp.gameObject.AddComponent<LocalizedText>();
                 loc.SetKey(matchedKey);
+                continue;
             }
+
+            // Obje veya üst buton adýna göre yedek eþleþtirme
+            string parentName = tmp.transform.parent != null ? tmp.transform.parent.name.ToLowerInvariant() : "";
+            string selfName = tmp.gameObject.name.ToLowerInvariant();
+            string combinedName = selfName + " " + parentName;
+
+            if (combinedName.Contains("singleplayer") || combinedName.Contains("tekoyuncu"))
+                AttachLocalizedKey(tmp, "BTN_SINGLEPLAYER");
+            else if (combinedName.Contains("multiplayer") || combinedName.Contains("cokoyuncu"))
+                AttachLocalizedKey(tmp, "BTN_MULTIPLAYER");
+            else if (combinedName.Contains("settings") || combinedName.Contains("ayarlar"))
+                AttachLocalizedKey(tmp, "BTN_SETTINGS");
+            else if (combinedName.Contains("quit") || combinedName.Contains("exit") || combinedName.Contains("cikis"))
+                AttachLocalizedKey(tmp, "BTN_QUIT");
+            else if (combinedName.Contains("back") || combinedName.Contains("geridon"))
+                AttachLocalizedKey(tmp, "BTN_BACK");
+            else if (combinedName.Contains("close") || combinedName.Contains("kapat"))
+                AttachLocalizedKey(tmp, "BTN_CLOSE_PREVIEW");
+            else if (combinedName.Contains("confirmchar") || combinedName.Contains("selectchar"))
+                AttachLocalizedKey(tmp, "BTN_CONFIRM_CHAR");
+            else if (combinedName.Contains("startgame") || combinedName.Contains("oyunubaslat"))
+                AttachLocalizedKey(tmp, "BTN_START_GAME");
+            else if (combinedName.Contains("invite") || combinedName.Contains("davet"))
+                AttachLocalizedKey(tmp, "BTN_INVITE");
         }
     }
 
     private void RefreshAllDynamicTexts()
     {
-        if (previewingCharacterIndex >= 0 && previewingCharacterIndex < availableCharacters.Length)
+        EnsureMultiplayerSubPanelsExist(false);
+        AutoBindSceneButtons();
+
+        if (availableCharacters != null && previewingCharacterIndex >= 0 && previewingCharacterIndex < availableCharacters.Length)
         {
             UpdateInspectPanelTexts(availableCharacters[previewingCharacterIndex]);
         }
+
+        UpdatePrivacyButtonLabel();
+        UpdateRoomCodeUI();
         UpdateLobbyUI();
         UpdateLanguageSelectorUI();
     }
@@ -600,6 +1384,7 @@ public class MainMenuController : MonoBehaviour
     {
         if (currentLanguageNameText != null)
         {
+            LocalizationManager.EnsureFontSupportForText(currentLanguageNameText);
             currentLanguageNameText.text = LocalizationManager.Get("LANG_NAME");
         }
     }
@@ -607,9 +1392,11 @@ public class MainMenuController : MonoBehaviour
     public void OnClickOpenSettings()
     {
         OnClickCloseInspectPanel();
-        mainPanel.SetActive(false);
-        lobbyPanel.SetActive(false);
+        CloseAllMultiplayerModals();
+        if (mainPanel != null) mainPanel.SetActive(false);
+        if (lobbyPanel != null) lobbyPanel.SetActive(false);
         if (settingsPanel != null) settingsPanel.SetActive(true);
+        AutoBindSceneButtons();
         UpdateLanguageSelectorUI();
     }
 
@@ -621,40 +1408,179 @@ public class MainMenuController : MonoBehaviour
     public void ShowMainMenu()
     {
         OnClickCloseInspectPanel();
-        mainPanel.SetActive(true);
-        lobbyPanel.SetActive(false);
+        CloseAllMultiplayerModals();
+        if (mainPanel != null) mainPanel.SetActive(true);
+        if (lobbyPanel != null) lobbyPanel.SetActive(false);
         if (settingsPanel != null) settingsPanel.SetActive(false);
+    }
+
+    private void CloseAllMultiplayerModals()
+    {
+        if (multiplayerChoicePanel != null) multiplayerChoicePanel.SetActive(false);
+        if (roomSetupModalPanel != null) roomSetupModalPanel.SetActive(false);
+        if (findRoomModalPanel != null) findRoomModalPanel.SetActive(false);
     }
 
     public void OnClickSingleplayer()
     {
-        GameSessionManager.Instance.ConfigureSingleplayer();
+        CloseAllMultiplayerModals();
+        if (GameSessionManager.Instance != null) GameSessionManager.Instance.ConfigureSingleplayer();
+        if (NetworkManager.Instance != null) NetworkManager.Instance.isRoomHost = true;
+
         currentPlayersInLobby = 1;
         isLocalPlayerReady = false;
 
         ResetLobbySelectionState();
 
-        mainPanel.SetActive(false);
+        if (mainPanel != null) mainPanel.SetActive(false);
         if (settingsPanel != null) settingsPanel.SetActive(false);
-        lobbyPanel.SetActive(true);
+        if (lobbyPanel != null) lobbyPanel.SetActive(true);
         if (multiplayerTopBar != null) multiplayerTopBar.SetActive(false);
+        if (lobbyRoomCodeBar != null) lobbyRoomCodeBar.SetActive(false);
 
         UpdateLobbyUI();
     }
 
     public void OnClickMultiplayer()
     {
-        GameSessionManager.Instance.ConfigureMultiplayer(2, LobbyPrivacy.FriendsOnly);
-        currentPlayersInLobby = 1;
-        isLocalPlayerReady = false;
+        OnClickCloseInspectPanel();
+        if (roomSetupModalPanel != null) roomSetupModalPanel.SetActive(false);
+        if (findRoomModalPanel != null) findRoomModalPanel.SetActive(false);
 
+        if (multiplayerChoicePanel != null)
+        {
+            multiplayerChoicePanel.SetActive(true);
+        }
+        RefreshAllDynamicTexts();
+    }
+
+    public void OnClickCloseMultiplayerChoicePanel()
+    {
+        if (multiplayerChoicePanel != null)
+            multiplayerChoicePanel.SetActive(false);
+    }
+
+    public void OnClickOpenCreateRoomModal()
+    {
+        isEditingRoomFromInsideLobby = false;
+        if (multiplayerChoicePanel != null) multiplayerChoicePanel.SetActive(false);
+
+        if (GameSessionManager.Instance != null) GameSessionManager.Instance.ConfigureMultiplayer(2, LobbyPrivacy.Public, true);
+        isRoomCodeVisible = false;
+
+        UpdateRoomSetupModalVisuals();
+        if (roomSetupModalPanel != null) roomSetupModalPanel.SetActive(true);
+        RefreshAllDynamicTexts();
+    }
+
+    public void OnClickOpenRoomSettingsFromLobby()
+    {
+        isEditingRoomFromInsideLobby = true;
+        UpdateRoomSetupModalVisuals();
+        if (roomSetupModalPanel != null) roomSetupModalPanel.SetActive(true);
+        RefreshAllDynamicTexts();
+    }
+
+    public void OnClickConfirmRoomSetup()
+    {
+        if (roomSetupModalPanel != null) roomSetupModalPanel.SetActive(false);
+        CloseAllMultiplayerModals();
+
+        if (!isEditingRoomFromInsideLobby)
+        {
+            currentPlayersInLobby = 1;
+            isLocalPlayerReady = false;
+            ResetLobbySelectionState();
+
+            if (mainPanel != null) mainPanel.SetActive(false);
+            if (settingsPanel != null) settingsPanel.SetActive(false);
+            if (lobbyPanel != null) lobbyPanel.SetActive(true);
+        }
+
+        if (multiplayerTopBar != null) multiplayerTopBar.SetActive(true);
+        if (lobbyRoomCodeBar != null) lobbyRoomCodeBar.SetActive(true);
+
+        if (GameSessionManager.Instance != null && NetworkManager.Instance != null)
+        {
+            if (!isEditingRoomFromInsideLobby || string.IsNullOrEmpty(NetworkManager.Instance.currentRoomCode))
+            {
+                NetworkManager.Instance.StartHostRoom(
+                    GameSessionManager.Instance.roomCode,
+                    GameSessionManager.Instance.maxPlayers,
+                    GameSessionManager.Instance.privacy,
+                    (success) => {
+                        if (success) Debug.Log("[LOBÝ] Photon Bulut Odasý baþarýyla açýldý!");
+                    }
+                );
+            }
+            else
+            {
+                NetworkManager.Instance.UpdateRoomSettingsInLobby(
+                    GameSessionManager.Instance.maxPlayers,
+                    GameSessionManager.Instance.privacy
+                );
+            }
+        }
+
+        UpdateRoomCodeUI();
+        UpdateLobbyUI();
+    }
+
+    public void OnClickCloseRoomSetupModal()
+    {
+        if (roomSetupModalPanel != null) roomSetupModalPanel.SetActive(false);
+        if (!isEditingRoomFromInsideLobby && multiplayerChoicePanel != null)
+        {
+            multiplayerChoicePanel.SetActive(true);
+        }
+    }
+
+    public void OnClickOpenFindRoomModal()
+    {
+        if (multiplayerChoicePanel != null) multiplayerChoicePanel.SetActive(false);
+        if (joinRoomCodeInput != null) joinRoomCodeInput.text = "";
+        if (findRoomModalPanel != null) findRoomModalPanel.SetActive(true);
+        RefreshAllDynamicTexts();
+    }
+
+    public void OnClickCloseFindRoomModal()
+    {
+        if (findRoomModalPanel != null) findRoomModalPanel.SetActive(false);
+        if (multiplayerChoicePanel != null) multiplayerChoicePanel.SetActive(true);
+    }
+
+    public void OnClickJoinRoomByCode()
+    {
+        string enteredCode = joinRoomCodeInput != null ? joinRoomCodeInput.text.Trim().ToUpperInvariant() : "";
+        if (string.IsNullOrEmpty(enteredCode) && GameSessionManager.Instance != null)
+            enteredCode = GameSessionManager.Instance.GenerateNewRoomCode();
+
+        if (GameSessionManager.Instance != null)
+        {
+            GameSessionManager.Instance.ConfigureMultiplayer(4, LobbyPrivacy.Public, false);
+            GameSessionManager.Instance.roomCode = enteredCode;
+        }
+
+        CloseAllMultiplayerModals();
+        currentPlayersInLobby = 2;
+        isLocalPlayerReady = false;
+        isRoomCodeVisible = false;
         ResetLobbySelectionState();
 
-        mainPanel.SetActive(false);
-        if (settingsPanel != null) settingsPanel.SetActive(false);
-        lobbyPanel.SetActive(true);
+        if (mainPanel != null) mainPanel.SetActive(false);
+        if (lobbyPanel != null) lobbyPanel.SetActive(true);
         if (multiplayerTopBar != null) multiplayerTopBar.SetActive(true);
+        if (lobbyRoomCodeBar != null) lobbyRoomCodeBar.SetActive(true);
 
+        if (NetworkManager.Instance != null)
+        {
+            NetworkManager.Instance.JoinRoomByCodeOrRandom(enteredCode, (ok) =>
+            {
+                UpdateLobbyUI();
+            });
+        }
+
+        UpdateRoomCodeUI();
         UpdateLobbyUI();
     }
 
@@ -662,7 +1588,8 @@ public class MainMenuController : MonoBehaviour
     {
         OnClickCloseInspectPanel();
         confirmedCharacterIndex = -1;
-        GameSessionManager.Instance.selectedCharacter = null;
+        isLocalPlayerReady = false;
+        if (GameSessionManager.Instance != null) GameSessionManager.Instance.selectedCharacter = null;
         ClearPlayerSlotPortraits();
     }
 
@@ -670,66 +1597,252 @@ public class MainMenuController : MonoBehaviour
 
     public void SetRoomCapacity(int capacity)
     {
-        GameSessionManager.Instance.ConfigureMultiplayer(capacity, GameSessionManager.Instance.privacy);
-        if (currentPlayersInLobby > capacity) currentPlayersInLobby = capacity;
-        isLocalPlayerReady = false;
+        if (GameSessionManager.Instance == null) return;
+        GameSessionManager.Instance.ConfigureMultiplayer(capacity, GameSessionManager.Instance.privacy, false);
+
+        if (currentPlayersInLobby > capacity)
+        {
+            for (int i = capacity; i < 4; i++)
+            {
+                GameSessionManager.Instance.lobbySlotConnected[i] = false;
+                GameSessionManager.Instance.lobbyPlayerCharacters[i] = null;
+                GameSessionManager.Instance.lobbyPlayerReady[i] = false;
+            }
+            currentPlayersInLobby = capacity;
+        }
+
+        UpdateRoomSetupModalVisuals();
         UpdateLobbyUI();
     }
 
+    public void SetRoomCapacity2() => SetRoomCapacity(2);
+    public void SetRoomCapacity3() => SetRoomCapacity(3);
+    public void SetRoomCapacity4() => SetRoomCapacity(4);
+
     public void ToggleRoomPrivacy()
     {
-        LobbyPrivacy newPrivacy = (GameSessionManager.Instance.privacy == LobbyPrivacy.FriendsOnly)
-            ? LobbyPrivacy.Public
-            : LobbyPrivacy.FriendsOnly;
+        if (GameSessionManager.Instance == null) return;
+        LobbyPrivacy newPrivacy = (GameSessionManager.Instance.privacy == LobbyPrivacy.Public)
+            ? LobbyPrivacy.FriendsOnly
+            : LobbyPrivacy.Public;
 
-        GameSessionManager.Instance.ConfigureMultiplayer(GameSessionManager.Instance.maxPlayers, newPrivacy);
+        GameSessionManager.Instance.ConfigureMultiplayer(GameSessionManager.Instance.maxPlayers, newPrivacy, false);
+        UpdateRoomSetupModalVisuals();
         UpdateLobbyUI();
+    }
+
+    private void UpdateRoomSetupModalVisuals()
+    {
+        UpdatePrivacyButtonLabel();
+
+        if (!tintSelectedCapacityButtons) return;
+
+        int currentCap = GameSessionManager.Instance != null ? GameSessionManager.Instance.maxPlayers : 2;
+        Button[] capBtns = { capacity2Button, capacity3Button, capacity4Button };
+
+        for (int i = 0; i < capBtns.Length; i++)
+        {
+            if (capBtns[i] == null) continue;
+            int btnCap = i + 2;
+            Image img = capBtns[i].GetComponent<Image>();
+            if (img != null)
+            {
+                img.color = (btnCap == currentCap) ? selectedCapacityColor : normalCapacityColor;
+            }
+        }
+    }
+
+    private void UpdatePrivacyButtonLabel()
+    {
+        if (privacyToggleBtnText == null) return;
+        LocalizationManager.EnsureFontSupportForText(privacyToggleBtnText);
+
+        bool isPublic = (GameSessionManager.Instance == null || GameSessionManager.Instance.privacy == LobbyPrivacy.Public);
+        string raw = isPublic
+            ? LocalizationManager.Get("PRIVACY_PUBLIC")
+            : LocalizationManager.Get("PRIVACY_FRIENDS");
+        privacyToggleBtnText.text = LocalizationManager.ToUpperLocalized(raw);
+    }
+
+    public void OnClickToggleRoomCodeVisibility()
+    {
+        isRoomCodeVisible = !isRoomCodeVisible;
+        UpdateRoomCodeUI();
+    }
+
+    public void OnClickCopyRoomCode()
+    {
+        if (GameSessionManager.Instance == null) return;
+        if (string.IsNullOrEmpty(GameSessionManager.Instance.roomCode))
+            GameSessionManager.Instance.GenerateNewRoomCode();
+
+        GUIUtility.systemCopyBuffer = GameSessionManager.Instance.roomCode;
+        copyFeedbackTimer = 1.5f;
+
+        if (copyCodeButtonText != null)
+        {
+            LocalizationManager.EnsureFontSupportForText(copyCodeButtonText);
+            copyCodeButtonText.text = LocalizationManager.Get("MP_COPIED");
+        }
+    }
+
+    private void UpdateRoomCodeUI()
+    {
+        string realCode = "******";
+        if (GameSessionManager.Instance != null)
+        {
+            realCode = GameSessionManager.Instance.roomCode;
+            if (string.IsNullOrEmpty(realCode))
+                realCode = GameSessionManager.Instance.GenerateNewRoomCode();
+        }
+
+        if (roomCodeValueText != null)
+        {
+            LocalizationManager.EnsureFontSupportForText(roomCodeValueText);
+            string displayed = isRoomCodeVisible ? realCode : "******";
+            roomCodeValueText.text = LocalizationManager.Get("MP_ROOM_CODE_PREFIX", displayed);
+        }
+
+        if (showHideCodeButtonText != null)
+        {
+            LocalizationManager.EnsureFontSupportForText(showHideCodeButtonText);
+            showHideCodeButtonText.text = isRoomCodeVisible
+                ? LocalizationManager.Get("MP_HIDE_CODE")
+                : LocalizationManager.Get("MP_SHOW_CODE");
+        }
+
+        if (copyCodeButtonText != null && copyFeedbackTimer <= 0f)
+        {
+            LocalizationManager.EnsureFontSupportForText(copyCodeButtonText);
+            copyCodeButtonText.text = LocalizationManager.Get("MP_COPY");
+        }
     }
 
     public void OnClickInviteFriend()
     {
+        if (GameSessionManager.Instance == null) return;
         int max = GameSessionManager.Instance.maxPlayers;
         if (currentPlayersInLobby >= max) return;
         if (testSimulateFriendJoin) OnPlayerJoinedLobby();
     }
 
-    public void OnPlayerJoinedLobby()
+    public void OnPlayerJoinedLobby(string joinedSteamName = "")
     {
+        if (GameSessionManager.Instance == null) return;
         int max = GameSessionManager.Instance.maxPlayers;
         if (currentPlayersInLobby < max)
         {
+            int newSlotIndex = currentPlayersInLobby;
             currentPlayersInLobby++;
-            isLocalPlayerReady = false;
+
+            string resolvedSteamName = !string.IsNullOrWhiteSpace(joinedSteamName)
+                ? joinedSteamName
+                : $"SteamPlayer_{newSlotIndex + 1}";
+
+            GameSessionManager.Instance.SetPlayerName(newSlotIndex, resolvedSteamName);
+
+            if (availableCharacters != null && availableCharacters.Length > 0)
+            {
+                CharacterData autoChar = availableCharacters[newSlotIndex % availableCharacters.Length];
+                GameSessionManager.Instance.SetPlayerCharacter(newSlotIndex, autoChar);
+            }
+
+            GameSessionManager.Instance.SetPlayerReady(newSlotIndex, true, false);
+
             UpdateLobbyUI();
         }
     }
 
     public void OnPlayerLeftLobby()
     {
+        if (GameSessionManager.Instance == null) return;
         if (currentPlayersInLobby > 1)
         {
             currentPlayersInLobby--;
-            isLocalPlayerReady = false;
+            GameSessionManager.Instance.SetPlayerCharacter(currentPlayersInLobby, null);
+            GameSessionManager.Instance.SetPlayerReady(currentPlayersInLobby, false, false);
+            GameSessionManager.Instance.lobbySlotConnected[currentPlayersInLobby] = false;
             UpdateLobbyUI();
         }
     }
 
+    public void SyncConnectedPlayerCountFromNetwork(int connectedCount)
+    {
+        if (GameSessionManager.Instance == null) return;
+        int connectedSlots = 0;
+        for (int i = 0; i < GameSessionManager.Instance.maxPlayers; i++)
+        {
+            if (GameSessionManager.Instance.lobbySlotConnected[i])
+                connectedSlots++;
+        }
+
+        int resolvedCount = Mathf.Max(connectedCount, connectedSlots);
+        currentPlayersInLobby = Mathf.Clamp(resolvedCount, 1, GameSessionManager.Instance.maxPlayers);
+        UpdateLobbyUI();
+    }
+
+    public void ApplyRemoteLobbyCharacterAndRefresh(int slotIndex, string characterName)
+    {
+        if (availableCharacters != null && !string.IsNullOrEmpty(characterName) && GameSessionManager.Instance != null)
+        {
+            foreach (var c in availableCharacters)
+            {
+                if (c != null && c.characterName == characterName)
+                {
+                    GameSessionManager.Instance.SetPlayerCharacter(slotIndex, c);
+                    break;
+                }
+            }
+        }
+        UpdateLobbyUI();
+    }
+
     public void OnClickToggleReady()
     {
-        if (confirmedCharacterIndex < 0 && !isLocalPlayerReady) return;
+        if (GameSessionManager.Instance == null) return;
+        int localSlot = GameSessionManager.Instance.localPlayerSlotIndex;
+        CharacterData myChar = GameSessionManager.Instance.lobbyPlayerCharacters[localSlot];
+
+        if (myChar == null && confirmedCharacterIndex < 0 && !isLocalPlayerReady) return;
+
         isLocalPlayerReady = !isLocalPlayerReady;
+        GameSessionManager.Instance.SetPlayerReady(localSlot, isLocalPlayerReady, true);
+
         if (isLocalPlayerReady) OnClickCloseInspectPanel();
         UpdateLobbyUI();
     }
 
+    private bool AreAllPlayersReadyAndRoomFull()
+    {
+        if (GameSessionManager.Instance == null) return false;
+        int max = GameSessionManager.Instance.maxPlayers;
+        if (currentPlayersInLobby < max) return false;
+
+        for (int i = 0; i < max; i++)
+        {
+            if (GameSessionManager.Instance.lobbyPlayerCharacters[i] == null) return false;
+            if (!GameSessionManager.Instance.GetPlayerReady(i)) return false;
+        }
+        return true;
+    }
+
     public void OnClickStartGame()
     {
-        if (confirmedCharacterIndex < 0 || GameSessionManager.Instance.selectedCharacter == null) return;
+        if (GameSessionManager.Instance == null) return;
+        int localSlot = GameSessionManager.Instance.localPlayerSlotIndex;
+        CharacterData myChar = GameSessionManager.Instance.lobbyPlayerCharacters[localSlot];
+
+        if (myChar == null && GameSessionManager.Instance.selectedCharacter == null) return;
 
         if (GameSessionManager.Instance.isMultiplayer)
         {
-            int max = GameSessionManager.Instance.maxPlayers;
-            if (currentPlayersInLobby < max || !isLocalPlayerReady) return;
+            bool isHost = NetworkManager.Instance == null || NetworkManager.Instance.isRoomHost;
+            if (!isHost) return;
+            if (!AreAllPlayersReadyAndRoomFull()) return;
+            if (NetworkManager.Instance != null)
+            {
+                NetworkManager.Instance.BroadcastStartGameScene(gameSceneName);
+            }
         }
 
         if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
@@ -740,9 +1853,35 @@ public class MainMenuController : MonoBehaviour
 
     private void UpdateLobbyUI()
     {
-        int max = GameSessionManager.Instance.maxPlayers;
-        bool isRoomFull = (currentPlayersInLobby >= max);
-        bool hasSelectedCharacter = (confirmedCharacterIndex >= 0 && GameSessionManager.Instance.selectedCharacter != null);
+        if (lobbyStatusText != null)
+        {
+            lobbyStatusText.text = "";
+            lobbyStatusText.gameObject.SetActive(false);
+        }
+
+        if (readyButtonText != null)
+        {
+            LocalizationManager.EnsureFontSupportForText(readyButtonText);
+            readyButtonText.text = isLocalPlayerReady
+                ? LocalizationManager.Get("BTN_READY_CANCEL")
+                : LocalizationManager.Get("BTN_READY");
+        }
+
+        // Editör modunda (Play'e basýlmamýþken) GameSessionManager yoksa burada güvenle dur
+        if (GameSessionManager.Instance == null) return;
+
+        int localSlot = GameSessionManager.Instance.localPlayerSlotIndex;
+        CharacterData localChar = GameSessionManager.Instance.lobbyPlayerCharacters[localSlot];
+        bool hasSelectedCharacter = (localChar != null || (confirmedCharacterIndex >= 0 && GameSessionManager.Instance.selectedCharacter != null));
+
+        isLocalPlayerReady = GameSessionManager.Instance.GetPlayerReady(localSlot);
+
+        if (readyButtonText != null)
+        {
+            readyButtonText.text = isLocalPlayerReady
+                ? LocalizationManager.Get("BTN_READY_CANCEL")
+                : LocalizationManager.Get("BTN_READY");
+        }
 
         if (characterFrameButtons != null)
         {
@@ -754,51 +1893,54 @@ public class MainMenuController : MonoBehaviour
 
         if (readyButton != null) readyButton.interactable = hasSelectedCharacter;
 
-        if (lobbyStatusText != null)
+        if (lobbyRoomCodeBar != null)
         {
-            string charWarning = !hasSelectedCharacter ? "\n" + LocalizationManager.Get("LOBBY_SELECT_CHAR_PROMPT") : "";
+            bool isHost = NetworkManager.Instance == null || NetworkManager.Instance.isRoomHost;
+            lobbyRoomCodeBar.SetActive(GameSessionManager.Instance.isMultiplayer);
+            if (openRoomSettingsInLobbyButton != null)
+                openRoomSettingsInLobbyButton.gameObject.SetActive(isHost);
 
-            if (!GameSessionManager.Instance.isMultiplayer)
-            {
-                lobbyStatusText.text = LocalizationManager.Get("LOBBY_SINGLEPLAYER_INFO") + charWarning;
-            }
-            else
-            {
-                string privacyStr = (GameSessionManager.Instance.privacy == LobbyPrivacy.FriendsOnly)
-                    ? LocalizationManager.Get("PRIVACY_FRIENDS")
-                    : LocalizationManager.Get("PRIVACY_PUBLIC");
-
-                string roomRequirementMsg = isRoomFull
-                    ? LocalizationManager.Get("LOBBY_ROOM_FULL")
-                    : LocalizationManager.Get("LOBBY_WAITING_PLAYERS", max - currentPlayersInLobby);
-
-                lobbyStatusText.text = LocalizationManager.Get(
-                    "LOBBY_STATUS_FORMAT",
-                    max,
-                    privacyStr,
-                    currentPlayersInLobby,
-                    roomRequirementMsg
-                ) + charWarning;
-            }
+            if (GameSessionManager.Instance.isMultiplayer)
+                UpdateRoomCodeUI();
         }
 
-        if (readyButtonText != null)
-        {
-            readyButtonText.text = isLocalPlayerReady
-                ? LocalizationManager.Get("BTN_READY_CANCEL")
-                : LocalizationManager.Get("BTN_READY");
-        }
+        RefreshPlayerSlotFramesAndPortraits();
 
         if (startGameButton != null)
         {
             if (!GameSessionManager.Instance.isMultiplayer)
             {
+                startGameButton.gameObject.SetActive(true);
                 startGameButton.interactable = hasSelectedCharacter;
             }
             else
             {
-                startGameButton.interactable = isRoomFull && isLocalPlayerReady && hasSelectedCharacter;
+                bool isHost = NetworkManager.Instance == null || NetworkManager.Instance.isRoomHost;
+                startGameButton.gameObject.SetActive(isHost);
+                if (isHost)
+                {
+                    startGameButton.interactable = AreAllPlayersReadyAndRoomFull();
+                }
             }
         }
     }
 }
+
+#if UNITY_EDITOR
+[CustomEditor(typeof(MainMenuController))]
+public class MainMenuControllerEditor : Editor
+{
+    public override void OnInspectorGUI()
+    {
+        DrawDefaultInspector();
+        MainMenuController ctrl = (MainMenuController)target;
+        EditorGUILayout.Space(15);
+        GUI.backgroundColor = new Color(0.2f, 0.85f, 0.35f);
+        if (GUILayout.Button("SAHNEYE GERÇEK UI PANELLERÝNÝ & ÇERÇEVELERÝ KALICI OLUÞTUR / BAÐLA", GUILayout.Height(40)))
+        {
+            ctrl.BuildOrLinkPersistentSceneUI();
+        }
+        GUI.backgroundColor = Color.white;
+    }
+}
+#endif

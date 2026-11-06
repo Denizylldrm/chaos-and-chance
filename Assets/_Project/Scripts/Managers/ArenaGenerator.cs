@@ -54,7 +54,12 @@ public class ArenaGenerator : MonoBehaviour
 
     private void Start()
     {
-        if (mapSeed == 0)
+        // Online oyunda tüm oyuncularda %100 ayný haritanýn oluþmasý için ortak tohumu (sharedMapSeed) kullan!
+        if (GameSessionManager.Instance != null && GameSessionManager.Instance.sharedMapSeed != 0)
+        {
+            mapSeed = GameSessionManager.Instance.sharedMapSeed;
+        }
+        else if (mapSeed == 0)
         {
             mapSeed = Random.Range(1, 999999);
         }

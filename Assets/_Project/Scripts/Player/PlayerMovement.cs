@@ -22,21 +22,35 @@ public class PlayerMovement : MonoBehaviour
     [Range(0f, 1f)] public float footFixStrength = 0.85f;
     [Range(-40f, 40f)] public float airFootPitchOffset = 8f;
 
+    [Header("Yere Düþme (Knockdown) Zemin Uyum Ayarý")]
+    [Header("Yere Düþme (Knockdown) Zemin ve Duruþ Otomatik Hizalama")]
+    [Tooltip("Yere düþtüðünde ellerin yerin altýna girmemesi için ekstra yükseklik (Otomatik hesaba eklenir)")]
+    public float knockdownHeightOffset = 0.22f;
+    [Tooltip("Yere düþtüðünde havada kalan ayaklarý yere indiren eðim açýsý")]
+    public float knockdownFootDownPitch = 12f;
+    private float currentKnockdownVerticalLift = 0f;
+
     private CharacterController controller;
     private PlayerStats stats;
     private Vector3 velocity;
     private Vector3 jumpForwardMomentum;
+    private int currentAirJumpsUsed = 0;
 
     private Animator animator;
     private Vector3 initialModelLocalPos;
     private Quaternion initialModelLocalRot;
 
-    // Ayak kemikleri ve yerdeki doðal açýlarý
     private Transform leftFootBone;
     private Transform rightFootBone;
     private Quaternion groundedLeftFootLocalRot;
     private Quaternion groundedRightFootLocalRot;
     private bool hasCapturedGroundedFootPose = false;
+
+    private bool isSoldierCharacter = false;
+    private int soldierGroundedBlendTreeHash = 0;
+    private bool hasCapturedSoldierBlendTree = false;
+    private bool wasGroundedLastFrame = true;
+    private float[] initialLayerWeights;
 
     private void Awake()
     {
@@ -46,10 +60,18 @@ public class PlayerMovement : MonoBehaviour
 
         if (animator != null)
         {
-            // Alt modelin prefabdaki orijinal duruþunu kaydet ve Root Motion kaymasýný kapat
             animator.applyRootMotion = false;
             initialModelLocalPos = animator.transform.localPosition;
             initialModelLocalRot = animator.transform.localRotation;
+
+            if (animator.layerCount > 0)
+            {
+                initialLayerWeights = new float[animator.layerCount];
+                for (int i = 0; i < animator.layerCount; i++)
+                {
+                    initialLayerWeights[i] = animator.GetLayerWeight(i);
+                }
+            }
 
             if (animator.isHuman)
             {
@@ -58,10 +80,178 @@ public class PlayerMovement : MonoBehaviour
             }
         }
 
+        DetectIfSoldierAndCaptureGroundedState();
+
         if (cameraTransform == null && Camera.main != null)
         {
             cameraTransform = Camera.main.transform;
         }
+    }
+
+    private void Start()
+    {
+        DetectIfSoldierAndCaptureGroundedState();
+    }
+
+    private void DetectIfSoldierAndCaptureGroundedState()
+    {
+        string checkName = gameObject.name.ToLowerInvariant();
+        if (animator != null && animator.runtimeAnimatorController != null)
+        {
+            checkName += " " + animator.runtimeAnimatorController.name.ToLowerInvariant();
+        }
+        if (stats != null && stats.assignedCharacterData != null)
+        {
+            checkName += " " + stats.assignedCharacterData.characterName.ToLowerInvariant();
+        }
+
+        Weapon weapon = GetComponentInChildren<Weapon>(true);
+        if (checkName.Contains("soldier") || checkName.Contains("asker") ||
+            (weapon != null && weapon.characterPreset == WeaponCharacterPreset.Soldier))
+        {
+            isSoldierCharacter = true;
+        }
+
+        if (isSoldierCharacter && animator != null && !hasCapturedSoldierBlendTree)
+        {
+            AnimatorStateInfo stateInfo = animator.GetCurrentAnimatorStateInfo(0);
+            if (stateInfo.shortNameHash != 0)
+            {
+                soldierGroundedBlendTreeHash = stateInfo.shortNameHash;
+                hasCapturedSoldierBlendTree = true;
+            }
+        }
+    }
+
+    public void PlayKnockdownAnimation()
+    {
+        if (animator == null) return;
+
+        animator.SetFloat("InputX", 0f);
+        animator.SetFloat("InputY", 0f);
+
+        // Üst gövde katmanlarýný (GripLayer, EsyaTutma, KartTutma, KilicTutma) sýfýrla
+        for (int i = 1; i < animator.layerCount; i++)
+        {
+            animator.SetLayerWeight(i, 0f);
+        }
+
+        // Animator'da kutunun adý ne olursa olsun otomatik bul ve oynat
+        string[] possibleStateNames = { "Knockdown", "Knocked Down", "Falling Down", "KnockedDown", "FallingDown", "mixamo.com" };
+        bool foundState = false;
+
+        foreach (string stName in possibleStateNames)
+        {
+            int hash = Animator.StringToHash(stName);
+            if (animator.HasState(0, hash))
+            {
+                // mixamo.com sadece Locomotion dýþýndaysa kullanýlsýn
+                if (stName == "mixamo.com" && animator.GetCurrentAnimatorStateInfo(0).IsName("mixamo.com"))
+                    continue;
+
+                animator.CrossFadeInFixedTime(hash, 0.12f, 0);
+                foundState = true;
+                break;
+            }
+        }
+
+        if (!foundState)
+        {
+            Debug.LogWarning($"[{gameObject.name}] Animator Controller ({animator.runtimeAnimatorController.name}) içinde 'Knockdown' kutusu bulunamadý! Lütfen Base Layer'a Knockdown kutusunu yapýþtýrýn.");
+        }
+    }
+
+    public void PlayStandUpAnimation()
+    {
+        if (gameObject.activeInHierarchy)
+            StartCoroutine(StandUpRoutine());
+    }
+
+    private System.Collections.IEnumerator StandUpRoutine()
+    {
+        if (stats != null) stats.isStandingUp = true;
+        currentKnockdownVerticalLift = 0f;
+
+        if (animator != null)
+        {
+            string[] standUpNames = { "StandUp", "Stand Up", "Standing Up", "Getting Up", "GettingUp" };
+            foreach (string sName in standUpNames)
+            {
+                int hash = Animator.StringToHash(sName);
+                if (animator.HasState(0, hash))
+                {
+                    animator.CrossFadeInFixedTime(hash, 0.15f, 0);
+                    yield return new WaitForSeconds(1.35f);
+                    break;
+                }
+            }
+
+            if (initialLayerWeights != null)
+            {
+                for (int i = 1; i < initialLayerWeights.Length && i < animator.layerCount; i++)
+                {
+                    animator.SetLayerWeight(i, initialLayerWeights[i]);
+                }
+            }
+
+            if (hasCapturedSoldierBlendTree && soldierGroundedBlendTreeHash != 0)
+                animator.CrossFadeInFixedTime(soldierGroundedBlendTreeHash, 0.15f, 0);
+            else if (animator.HasState(0, Animator.StringToHash("Locomotion")))
+                animator.CrossFadeInFixedTime("Locomotion", 0.15f, 0);
+            else if (animator.HasState(0, Animator.StringToHash("Blend Tree")))
+                animator.CrossFadeInFixedTime("Blend Tree", 0.15f, 0);
+        }
+
+        if (stats != null) stats.isStandingUp = false;
+    }
+
+    private void UpdateCharacterAnimatorGroundedState(bool isGroundedNow)
+    {
+        if (animator == null) return;
+
+        if (!isSoldierCharacter)
+        {
+            animator.SetBool("IsGrounded", isGroundedNow);
+            wasGroundedLastFrame = isGroundedNow;
+            return;
+        }
+
+        if (!hasCapturedSoldierBlendTree && isGroundedNow)
+        {
+            AnimatorStateInfo initInfo = animator.GetCurrentAnimatorStateInfo(0);
+            if (initInfo.shortNameHash != 0)
+            {
+                soldierGroundedBlendTreeHash = initInfo.shortNameHash;
+                hasCapturedSoldierBlendTree = true;
+            }
+        }
+
+        animator.SetBool("IsGrounded", isGroundedNow);
+
+        if (isGroundedNow && hasCapturedSoldierBlendTree)
+        {
+            AnimatorStateInfo currentState = animator.GetCurrentAnimatorStateInfo(0);
+            bool justLanded = !wasGroundedLastFrame && isGroundedNow;
+
+            if (justLanded)
+            {
+                animator.CrossFadeInFixedTime(soldierGroundedBlendTreeHash, 0.10f, 0);
+            }
+            else if (!animator.IsInTransition(0) && currentState.shortNameHash != soldierGroundedBlendTreeHash)
+            {
+                animator.CrossFadeInFixedTime(soldierGroundedBlendTreeHash, 0.08f, 0);
+            }
+
+            if (initialLayerWeights != null)
+            {
+                for (int i = 1; i < initialLayerWeights.Length && i < animator.layerCount; i++)
+                {
+                    animator.SetLayerWeight(i, initialLayerWeights[i]);
+                }
+            }
+        }
+
+        wasGroundedLastFrame = isGroundedNow;
     }
 
     private void Update()
@@ -72,16 +262,45 @@ public class PlayerMovement : MonoBehaviour
         {
             velocity.y = -2f;
             jumpForwardMomentum = Vector3.zero;
+            currentAirJumpsUsed = 0;
         }
 
-        // Eðer bu karakter baþka bir bilgisayardaki oyuncuya aitse klavye komutlarýný okuma
+        if (stats != null && stats.IsIncapacitated)
+        {
+            velocity.y += gravity * Time.deltaTime;
+            controller.Move(new Vector3(0f, velocity.y, 0f) * Time.deltaTime);
+            return;
+        }
+
         if (stats != null && !stats.isLocalPlayer)
         {
+
+            if (stats != null && stats.IsIncapacitated)
+            {
+                velocity.y += gravity * Time.deltaTime;
+                controller.Move(new Vector3(0f, velocity.y, 0f) * Time.deltaTime);
+                return;
+            }
+
+            if (NetworkManager.RemoteStates.TryGetValue(stats.playerSlotIndex, out var remoteState) && remoteState.hasReceivedData)
+            {
+                transform.position = Vector3.Lerp(transform.position, remoteState.targetPos, 15f * Time.deltaTime);
+                transform.rotation = Quaternion.Slerp(transform.rotation, remoteState.targetRot, 15f * Time.deltaTime);
+
+                if (animator != null)
+                {
+                    animator.SetFloat("InputX", remoteState.inputX);
+                    animator.SetFloat("InputY", remoteState.inputY);
+                    UpdateCharacterAnimatorGroundedState(remoteState.isGrounded);
+                }
+                return;
+            }
+
             if (animator != null)
             {
                 animator.SetFloat("InputX", 0f);
                 animator.SetFloat("InputY", 0f);
-                animator.SetBool("IsGrounded", isGrounded);
+                UpdateCharacterAnimatorGroundedState(isGrounded);
             }
 
             velocity.y += gravity * Time.deltaTime;
@@ -106,10 +325,8 @@ public class PlayerMovement : MonoBehaviour
         {
             animator.SetFloat("InputX", horizontal);
             animator.SetFloat("InputY", vertical);
-            animator.SetBool("IsGrounded", isGrounded);
         }
 
-        // 1. Hareket Yönünü Hesaplama
         if (inputDir.magnitude >= 0.1f)
         {
             float camYaw = cameraTransform != null ? cameraTransform.eulerAngles.y : transform.eulerAngles.y;
@@ -123,7 +340,6 @@ public class PlayerMovement : MonoBehaviour
             }
         }
 
-        // 2. Kiting (Vur-Kaç) Yön Modu
         if (faceCameraDirection && cameraTransform != null)
         {
             float cameraYaw = cameraTransform.eulerAngles.y;
@@ -131,16 +347,22 @@ public class PlayerMovement : MonoBehaviour
             transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, rotationSpeed * Time.deltaTime);
         }
 
-        // Zýplama
-        if (Input.GetButtonDown("Jump") && isGrounded)
+        if (Input.GetButtonDown("Jump"))
         {
-            velocity.y = Mathf.Sqrt(stats.jumpForce * -2f * gravity);
-
-            if (moveDir.magnitude >= 0.1f)
+            if (isGrounded)
             {
-                jumpForwardMomentum = moveDir.normalized * stats.jumpDistance;
+                PerformJump(moveDir);
+                isGrounded = false;
+            }
+            else if (stats != null && currentAirJumpsUsed < stats.bonusAirJumps)
+            {
+                currentAirJumpsUsed++;
+                PerformJump(moveDir);
+                isGrounded = false;
             }
         }
+
+        UpdateCharacterAnimatorGroundedState(isGrounded);
 
         if (!isGrounded)
         {
@@ -153,11 +375,56 @@ public class PlayerMovement : MonoBehaviour
         controller.Move(finalMovement * Time.deltaTime);
     }
 
+    private void PerformJump(Vector3 moveDir)
+    {
+        velocity.y = Mathf.Sqrt(stats.jumpForce * -2f * gravity);
+
+        if (moveDir.magnitude >= 0.1f)
+        {
+            jumpForwardMomentum = moveDir.normalized * stats.jumpDistance;
+        }
+    }
+
     private void LateUpdate()
     {
         if (animator == null) return;
 
-        // Alt modelin kendi kendine saða/sola dönmesini engelle, prefabdaki orijinal konumunda sabit tut
+        bool isDown = stats != null && (stats.isKnockedDown || stats.isDead);
+
+        if (isDown)
+        {
+            // Karakter yerdeyken Hips (Kalça) ve Ellerin yerin altýna girmesini engelleyen canlý kemik hizalama:
+            Transform hips = animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.Hips) : null;
+            if (hips != null)
+            {
+                // 1. Kalçayý ve elleri yerin üstüne çýkar
+                Transform leftHand = animator.GetBoneTransform(HumanBodyBones.LeftHand);
+                Transform rightHand = animator.GetBoneTransform(HumanBodyBones.RightHand);
+
+                float groundY = transform.position.y;
+                float lowestBoneY = hips.position.y;
+                if (leftHand != null) lowestBoneY = Mathf.Min(lowestBoneY, leftHand.position.y);
+                if (rightHand != null) lowestBoneY = Mathf.Min(lowestBoneY, rightHand.position.y);
+
+                float neededLift = (groundY + 0.08f) - lowestBoneY;
+                float targetLift = Mathf.Max(knockdownHeightOffset, neededLift);
+                currentKnockdownVerticalLift = Mathf.Lerp(currentKnockdownVerticalLift, Mathf.Clamp(targetLift, 0.05f, 0.65f), 12f * Time.deltaTime);
+
+                hips.position += Vector3.up * currentKnockdownVerticalLift;
+
+                // 2. Havada kalan bacaklarý/ayaklarý zemine doðru doðal açýyla indir
+                Transform leftUpperLeg = animator.GetBoneTransform(HumanBodyBones.LeftUpperLeg);
+                Transform rightUpperLeg = animator.GetBoneTransform(HumanBodyBones.RightUpperLeg);
+                if (leftUpperLeg != null)
+                    leftUpperLeg.localRotation *= Quaternion.Euler(knockdownFootDownPitch, 0f, 0f);
+                if (rightUpperLeg != null)
+                    rightUpperLeg.localRotation *= Quaternion.Euler(knockdownFootDownPitch, 0f, 0f);
+            }
+            return;
+        }
+
+        currentKnockdownVerticalLift = 0f;
+
         if (animator.transform != transform)
         {
             animator.transform.localPosition = initialModelLocalPos;
@@ -166,14 +433,12 @@ public class PlayerMovement : MonoBehaviour
 
         if (leftFootBone == null || rightFootBone == null) return;
 
-        // Karakter yerdeyken doðal ayak bileði açýsýný referans olarak kaydet
         if (controller.isGrounded)
         {
             groundedLeftFootLocalRot = leftFootBone.localRotation;
             groundedRightFootLocalRot = rightFootBone.localRotation;
             hasCapturedGroundedFootPose = true;
         }
-        // Karakter havadayken (Falling Idle) içe burkulan bilekleri yerdeki doðal açýsýna göre düzelt
         else if (fixAirborneFeet && hasCapturedGroundedFootPose)
         {
             Quaternion pitchOffset = Quaternion.Euler(airFootPitchOffset, 0f, 0f);
