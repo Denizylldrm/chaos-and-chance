@@ -13,6 +13,7 @@ GameObject:
   - component: {fileID: 3422801421752039128}
   - component: {fileID: 8657996590423570044}
   - component: {fileID: 5245883510152707381}
+  - component: {fileID: 1788461232395943713}
   m_Layer: 0
   m_Name: Chimpanzee
   m_TagString: Player1
@@ -77,7 +78,20 @@ MonoBehaviour:
   isLocalPlayer: 1
   playerSlotIndex: 0
   assignedPlayerTag: 
+  playerDisplayName: Player 1
+  characterDisplayName: "Sava\u015F\xE7\u0131"
+  assignedCharacterData: {fileID: 0}
+  killCount: 0
   isDead: 0
+  isKnockedDown: 0
+  maxBleedoutTime: 30
+  bleedoutTimer: 30
+  reviveDuration: 5
+  currentReviveProgress: 0
+  isBeingRevived: 0
+  reviverSlotIndex: -1
+  isStandingUp: 0
+  personalGold: 0
   isInSafeZone: 0
   remainingSafeZoneTime: 120
   safeZoneTimerInitialized: 0
@@ -90,9 +104,14 @@ MonoBehaviour:
   lifeStealPercent: 0
   luck: 0
   goldGainMultiplier: 1
+  bonusGoldMagnetRange: 0
+  critChance: 0
+  critDamageMultiplier: 1.5
   moveSpeed: 10
   jumpForce: 4
   jumpDistance: 8
+  baseMoveSpeedRef: 10
+  baseJumpForceRef: 4
   bonusAirJumps: 0
   damageMultiplier: 1
   attackSpeedMultiplier: 1
@@ -125,6 +144,8 @@ MonoBehaviour:
   fixAirborneFeet: 1
   footFixStrength: 0.85
   airFootPitchOffset: 8
+  knockdownHeightOffset: 0.22
+  knockdownFootDownPitch: 12
 --- !u!54 &5245883510152707381
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -152,6 +173,22 @@ Rigidbody:
   m_Interpolate: 0
   m_Constraints: 112
   m_CollisionDetection: 0
+--- !u!114 &1788461232395943713
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 193309279781306584}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cb8405f2f396adf48b4e8e5a99ec80ef, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MountainSlideHandler
+  slideSlopeAngle: 20
+  slideSpeed: 18
+  arenaPushForce: 8
+  absoluteMaxCeilingY: 55
 --- !u!1 &204903572259042125
 GameObject:
   m_ObjectHideFlags: 0
@@ -512,6 +549,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8a8e5b883e159d341b79aa5a81a50386, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Weapon
+  autoDetectCharacterPreset: 1
+  characterPreset: 3
   autoAimAndFire: 1
   isMeleeWeapon: 0
   alwaysSwingMelee: 1

@@ -91,6 +91,28 @@ public class CharacterData : ScriptableObject
 
         return description;
     }
+
+    public string GetPassiveAbilitySummary()
+    {
+        string lower = (characterName + " " + name).ToLowerInvariant();
+        if (lower.Contains("arkeolog") || lower.Contains("archaeolog") || lower.Contains("arcaeolog"))
+            return LocalizationManager.Get("PASSIVE_ARCH");
+        if (lower.Contains("archer") || lower.Contains("okcu") || lower.Contains("okçu") || lower.Contains("bow"))
+            return LocalizationManager.Get("PASSIVE_ARCHER");
+        if (lower.Contains("muz") || lower.Contains("hýz") || lower.Contains("hiz") || lower.Contains("fast") || lower.Contains("monkey") || lower.Contains("maymun") || lower.Contains("chimp"))
+            return LocalizationManager.Get("PASSIVE_FAST");
+        if (lower.Contains("tank") || lower.Contains("knight") || lower.Contains("sovalye") || lower.Contains("þövalye"))
+            return LocalizationManager.Get("PASSIVE_TANK");
+        if (lower.Contains("diver") || lower.Contains("dalgic") || lower.Contains("dalgýç"))
+            return LocalizationManager.Get("PASSIVE_DIVER");
+        if (lower.Contains("magic") || lower.Contains("mage") || lower.Contains("buyucu") || lower.Contains("büyücü") || lower.Contains("wizard"))
+            return LocalizationManager.Get("PASSIVE_MAGE");
+        if (lower.Contains("soldier") || lower.Contains("asker"))
+            return LocalizationManager.Get("PASSIVE_SOLDIER");
+
+        return "";
+    }
+
 }
 
 #if UNITY_EDITOR

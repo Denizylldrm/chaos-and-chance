@@ -21,6 +21,9 @@ public class ShooterCameraSync : MonoBehaviour
         // Sadece yerel oyuncu VE ayaktayken (yerde knockdown deðilken) kameraya döner!
         if (stats != null && (!stats.isLocalPlayer || stats.IsIncapacitated)) return;
 
+        // ESC Menüsü açýkken karakterin kendi ekseninde dönmesini kesin olarak durdur
+        if (UIManager.IsGamePausedOrModalOpen) return;
+
         if (syncWithCamera && Camera.main != null)
         {
             Vector3 camForward = Camera.main.transform.forward;

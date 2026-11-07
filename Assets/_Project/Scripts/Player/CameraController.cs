@@ -1,12 +1,29 @@
 ﻿using UnityEngine;
+using static LocalizationManager;
 
 public class CameraController : MonoBehaviour
 {
     [Header("Takip Edilecek Nokta")]
     public Transform target;
 
-    [Header("Kamera Ayarları")]
+    [Header("1. Otomatik Mod Kamera Ayarları (Klasik Ferah TPP)")]
     public float distance = 6.5f;
+    [Tooltip("Otomatik modda kamerayı karakterden biraz daha geriye çeker (+1.15m)")]
+    public float autoModeExtraDistance = 1.15f;
+    [Tooltip("Otomatik modda kamerayı biraz daha yukarı kaldırır ki ayakların gerisi çok görünmesin")]
+    public float autoModeExtraHeight = 0.50f;
+    [Tooltip("Otomatik modda kameranın yukarıdan bakış eğimi (Derece)")]
+    public float autoModeElevationAngle = 6f;
+
+    [Header("2. Manuel Nişan Modu (Boyun/Omuz Hizası Crosshair)")]
+    [Tooltip("X: Sağ omuz açıklığı, Y: Karakteri ekranda aşağı-ortaya indiren boyun üstü yüksekliği")]
+    public Vector2 manualShoulderOffset = new Vector2(0.68f, 0.28f);
+    [Tooltip("Manuel modda kameranın karaktere olan mesafe çarpanı")]
+    public float manualDistanceMultiplier = 0.82f;
+    [Tooltip("Kamera sırtın biraz üstünde dursun ama Crosshair tam karşıya (boyun/omuz çizgisine) baksın")]
+    public float manualOrbitAboveShoulderAngle = 7f;
+
+    [Header("Genel Hassasiyet ve Açı Sınırları")]
     public float mouseSensitivity = 3f;
     public float minVerticalAngle = -15f;
     public float maxVerticalAngle = 60f;
@@ -23,36 +40,78 @@ public class CameraController : MonoBehaviour
     public float minYOffsetFromTarget = -0.35f;
 
     private float yaw;
-    private float pitch;
+    private float pitch = 6f;
     private Vector3 currentRotation;
     private Vector3 smoothVelocity;
     private float currentDistance;
+    private float currentRightOffset = 0f;
+    private float currentPivotY = 1.8f;
+    private float currentOrbitBoost = 0f;
+    private float cachedCharHeight = -1f;
+    private Transform lastTargetRoot;
     private bool distanceInitialized = false;
 
     private void Start()
     {
+        GameSettingsManager.Init();
+        mouseSensitivity = GameSettingsManager.CameraSensitivity;
+        distance = GameSettingsManager.CameraDistance;
+
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
-        currentDistance = distance;
+        currentDistance = distance + autoModeExtraDistance;
         distanceInitialized = true;
+
+        pitch = 6f;
+        currentRotation = new Vector3(pitch, yaw, 0f);
+    }
+
+    // Karakterin gerçek boyunu (şapkası/kafası dahil) ölçer ki pivot asla belde/çantada kalmasın!
+    private float GetCharacterStandingHeight(Transform rootTransform)
+    {
+        if (rootTransform == null) return 2.0f;
+        if (lastTargetRoot == rootTransform && cachedCharHeight > 0.5f)
+            return cachedCharHeight;
+
+        lastTargetRoot = rootTransform;
+        CharacterController cc = rootTransform.GetComponent<CharacterController>();
+        float h = (cc != null && cc.height > 0.5f) ? (cc.height * rootTransform.localScale.y) : 2.0f;
+
+        Renderer[] rends = rootTransform.GetComponentsInChildren<Renderer>();
+        if (rends != null && rends.Length > 0)
+        {
+            float maxY = rootTransform.position.y;
+            for (int i = 0; i < rends.Length; i++)
+            {
+                if (rends[i] != null && !(rends[i] is ParticleSystemRenderer))
+                    maxY = Mathf.Max(maxY, rends[i].bounds.max.y);
+            }
+            float measured = maxY - rootTransform.position.y;
+            if (measured > 1.0f && measured < 4.5f)
+                h = Mathf.Max(h, measured);
+        }
+
+        cachedCharHeight = Mathf.Clamp(h, 1.75f, 3.2f);
+        return cachedCharHeight;
     }
 
     private void LateUpdate()
     {
         if (target == null) return;
 
-        if (!distanceInitialized)
-        {
-            currentDistance = distance;
-            distanceInitialized = true;
-        }
+        // ESC Duraklatma Menüsü veya Oyun Sonu ekranı açıksa kamerayı fareyle döndürme!
+        if (UIManager.IsGamePausedOrModalOpen)
+            return;
 
-        // Karakterin kök objesini bul ve lookPivot'u her zaman göğüs/omuz hizasında (masaların üstünde) tut!
+        mouseSensitivity = GameSettingsManager.CameraSensitivity;
+        distance = GameSettingsManager.CameraDistance;
+
         PlayerStats playerStats = target.GetComponentInParent<PlayerStats>();
-        Vector3 playerRootPos = playerStats != null ? playerStats.transform.position : target.position;
-        Vector3 lookPivot = new Vector3(playerRootPos.x, Mathf.Max(target.position.y, playerRootPos.y + 1.45f), playerRootPos.z);
+        Transform rootTr = playerStats != null ? playerStats.transform : target;
+        Vector3 playerRootPos = rootTr.position;
 
-        // Oyuncu kabinin iç odasında mı kontrol et (Verandadayken false döner)
+        float charHeight = GetCharacterStandingHeight(rootTr);
+
         MarketSafeZone activeCabinZone = null;
         for (int i = 0; i < MarketSafeZone.ActiveZones.Count; i++)
         {
@@ -64,47 +123,124 @@ public class CameraController : MonoBehaviour
             }
         }
 
+        bool isManualAim = GameSettingsManager.IsManualAim;
+
         yaw += Input.GetAxis("Mouse X") * mouseSensitivity;
         pitch -= Input.GetAxis("Mouse Y") * mouseSensitivity;
 
-        // Kabin içindeyken kameranın masaların altına girmemesi için dikey açıyı हमेशा yukarıda (>= 8 derece) tut
-        float effectiveMinPitch = activeCabinZone != null ? Mathf.Max(8f, minVerticalAngle) : minVerticalAngle;
-        pitch = Mathf.Clamp(pitch, effectiveMinPitch, maxVerticalAngle);
+        // Manuel modda kameranın karakterin kalçasının altına inip aşağıdan yukarı bakmasını (3. Fotoğrafı) kesin olarak engelle!
+        float effectiveMinPitch = activeCabinZone != null
+            ? 8f
+            : (isManualAim ? -6f : -4f);
+
+        float effectiveMaxPitch = isManualAim ? 45f : maxVerticalAngle;
+        pitch = Mathf.Clamp(pitch, effectiveMinPitch, effectiveMaxPitch);
 
         currentRotation = Vector3.SmoothDamp(currentRotation, new Vector3(pitch, yaw, 0f), ref smoothVelocity, smoothTime);
-        Quaternion rot = Quaternion.Euler(currentRotation.x, currentRotation.y, 0f);
-        transform.rotation = rot;
 
-        Vector3 camDir = -(rot * Vector3.forward);
-        float targetDistance = distance;
+        // =========================================================================================
+        // PİVOT YÜKSEKLİĞİ VE OMUZ HİZALAMASI:
+        // - Manuel Modda: Pivot karakterin boyun/kafa hizasına (charHeight * 0.88 + manualShoulderOffset.y) çıkar.
+        //   Böylece karakter ekranda aşağı-ortaya iner (kafası tavana değmez) ve Crosshair tam OMUZ/BOYUN hizasında durur!
+        // - Otomatik Modda: Pivot yukarı kaldırılır (+autoModeExtraHeight) ve kamera biraz geriye çekilir (+autoModeExtraDistance).
+        // =========================================================================================
+        float targetPivotLocalY;
+        float targetRight;
+        float targetModeDist;
+        float targetOrbitBoost;
 
-        // SADECE karakter binanın iç odasına girdiğinde kamerayı bina duvarları ve tavanı içinde tut
         if (activeCabinZone != null)
         {
-            targetDistance = activeCabinZone.GetMaxCameraDistanceInsideCabin(lookPivot, camDir, distance);
-            // Bina içindeyken duvar dışına taşmaması için mesafeyi anında üst sınıra kilitle, açılırken yumuşak aç
-            if (targetDistance < currentDistance)
-                currentDistance = targetDistance;
-            else
-                currentDistance = Mathf.Lerp(currentDistance, targetDistance, 14f * Time.deltaTime);
+            targetPivotLocalY = charHeight * 0.78f;
+            targetRight = isManualAim ? (manualShoulderOffset.x * 0.45f) : 0f;
+            targetModeDist = distance;
+            targetOrbitBoost = 0f;
+        }
+        else if (isManualAim)
+        {
+            targetPivotLocalY = (charHeight * 0.86f) + manualShoulderOffset.y;
+            targetRight = manualShoulderOffset.x;
+            targetModeDist = distance * manualDistanceMultiplier;
+            targetOrbitBoost = manualOrbitAboveShoulderAngle; // Kamera sırtın biraz üstünde durur, boyundan Crosshair'a düz çizgi oluşur
         }
         else
         {
-            // Bina dışındayken kamerayı yumuşakça normal mesafesine çıkar
-            currentDistance = Mathf.Lerp(currentDistance, distance, 10f * Time.deltaTime);
+            targetPivotLocalY = (charHeight * 0.78f) + autoModeExtraHeight;
+            targetRight = 0f;
+            targetModeDist = distance + autoModeExtraDistance;
+            targetOrbitBoost = autoModeElevationAngle;
         }
 
-        // Kamera pozisyonunu DAİMA bakış ışını (camDir) üzerinde tut; asla LookAt ile açıyı bozma!
+        if (!distanceInitialized)
+        {
+            currentDistance = targetModeDist;
+            currentPivotY = targetPivotLocalY;
+            currentRightOffset = targetRight;
+            currentOrbitBoost = targetOrbitBoost;
+            distanceInitialized = true;
+        }
+
+        currentPivotY = Mathf.Lerp(currentPivotY, targetPivotLocalY, 12f * Time.deltaTime);
+        currentRightOffset = Mathf.Lerp(currentRightOffset, targetRight, 12f * Time.deltaTime);
+        currentOrbitBoost = Mathf.Lerp(currentOrbitBoost, targetOrbitBoost, 12f * Time.deltaTime);
+
+        Quaternion yawRot = Quaternion.Euler(0f, currentRotation.y, 0f);
+        Vector3 lookPivot = new Vector3(playerRootPos.x, playerRootPos.y + currentPivotY, playerRootPos.z)
+                            + (yawRot * new Vector3(currentRightOffset, 0f, 0f));
+
+        // Kamera pozisyonu sırtın/omzun hafif üstünde (orbitRot) dururken, mercek (viewRot) tam boyun/omuz hizasından Crosshair'a bakar!
+        Quaternion viewRot = Quaternion.Euler(currentRotation.x, currentRotation.y, 0f);
+        Quaternion orbitRot = Quaternion.Euler(currentRotation.x + currentOrbitBoost, currentRotation.y, 0f);
+
+        transform.rotation = viewRot;
+        Vector3 camDir = -(orbitRot * Vector3.forward);
+
+        if (activeCabinZone != null)
+        {
+            float cabinMaxDist = activeCabinZone.GetMaxCameraDistanceInsideCabin(lookPivot, camDir, targetModeDist);
+            if (cabinMaxDist < currentDistance)
+                currentDistance = cabinMaxDist;
+            else
+                currentDistance = Mathf.Lerp(currentDistance, cabinMaxDist, 14f * Time.deltaTime);
+        }
+        else
+        {
+            currentDistance = Mathf.Lerp(currentDistance, targetModeDist, 10f * Time.deltaTime);
+
+            if (enableWallCollision)
+            {
+                RaycastHit[] hits = Physics.SphereCastAll(lookPivot, collisionRadius, camDir, currentDistance, collisionLayers, QueryTriggerInteraction.Ignore);
+                float closestHit = currentDistance;
+                for (int i = 0; i < hits.Length; i++)
+                {
+                    Collider c = hits[i].collider;
+                    if (c == null) continue;
+                    if (c.GetComponentInParent<PlayerStats>() != null) continue;
+                    if (c.GetComponentInParent<Enemy>() != null) continue;
+                    if (c.GetComponentInParent<Projectile>() != null) continue;
+                    if (c.GetComponentInParent<GoldPickup>() != null) continue;
+
+                    if (hits[i].distance < closestHit)
+                        closestHit = hits[i].distance;
+                }
+
+                if (closestHit < currentDistance)
+                {
+                    currentDistance = Mathf.Clamp(closestHit - wallPullOffset, minCameraDistance, targetModeDist);
+                }
+            }
+        }
+
         Vector3 desiredPosition = lookPivot + camDir * currentDistance;
 
-        // Zemin koruması
-        float minAllowedY = activeCabinZone != null
-            ? (playerRootPos.y + 1.35f) // Kabin içinde daima masa üstü hizasının üzerinde kalır
-            : Mathf.Max(playerRootPos.y + 0.35f, lookPivot.y + minYOffsetFromTarget);
+        // Kameranın hiçbir zaman karakterin bel/kalça hizasının altına inmesine izin verme!
+        float minAllowedCamY = activeCabinZone != null
+            ? (playerRootPos.y + 1.40f)
+            : (playerRootPos.y + (charHeight * 0.65f));
 
-        if (desiredPosition.y < minAllowedY)
+        if (desiredPosition.y < minAllowedCamY)
         {
-            desiredPosition.y = minAllowedY;
+            desiredPosition.y = minAllowedCamY;
         }
 
         transform.position = desiredPosition;

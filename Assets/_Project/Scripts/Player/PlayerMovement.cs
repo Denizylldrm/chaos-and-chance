@@ -313,8 +313,23 @@ public class PlayerMovement : MonoBehaviour
             cameraTransform = Camera.main.transform;
         }
 
-        float horizontal = Input.GetAxis("Horizontal");
-        float vertical = Input.GetAxis("Vertical");
+        if (cameraTransform == null && Camera.main != null)
+        {
+            cameraTransform = Camera.main.transform;
+        }
+
+        // --- DEÐÝÞEN KISIM BAÞLANGICI ---
+        float horizontal = 0f;
+        float vertical = 0f;
+        bool jumpPressed = false;
+
+        // SADECE ESC menüsü, Ayarlar veya Game Over paneli KAPALIYSA oyuncu girdilerini (WASD, Zýplama) oku!
+        if (!UIManager.IsGamePausedOrModalOpen)
+        {
+            horizontal = Input.GetAxis("Horizontal");
+            vertical = Input.GetAxis("Vertical");
+            jumpPressed = Input.GetButtonDown("Jump");
+        }
 
         Vector3 inputDir = new Vector3(horizontal, 0f, vertical);
         if (inputDir.sqrMagnitude > 1f) inputDir.Normalize();
@@ -347,7 +362,8 @@ public class PlayerMovement : MonoBehaviour
             transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, rotationSpeed * Time.deltaTime);
         }
 
-        if (Input.GetButtonDown("Jump"))
+        // Zýplama kontrolünü Input.GetButtonDown yerine bizim kilitli jumpPressed deðiþkenine baðladýk
+        if (jumpPressed)
         {
             if (isGrounded)
             {
@@ -361,6 +377,9 @@ public class PlayerMovement : MonoBehaviour
                 isGrounded = false;
             }
         }
+        // --- DEÐÝÞEN KISIM BÝTÝÞÝ ---
+
+        UpdateCharacterAnimatorGroundedState(isGrounded);
 
         UpdateCharacterAnimatorGroundedState(isGrounded);
 

@@ -1,5 +1,6 @@
 using System.Collections;
 using UnityEngine;
+using static LocalizationManager;
 
 public enum WeaponCharacterPreset
 {
@@ -120,69 +121,81 @@ public class Weapon : MonoBehaviour
     {
         minFireCooldown = 0.22f;
         useCooldownInSeconds = true;
+        baseProjectileCount = 1;
+        baseProjectileSize = 1f;
 
         switch (preset)
         {
             case WeaponCharacterPreset.Archaeologist:
+                // Kemik Fýrlatýcý: Dengeli ve hýzlý kemik atýþlarý
                 baseDamage = 25f;
-                baseFireCooldown = 2f;
+                baseFireCooldown = 1.8f;
                 fireRate = 2f;
-                projectileSpeed = 12f;
+                projectileSpeed = 15f;
                 attackRange = 25f;
                 isMeleeWeapon = false;
                 break;
 
             case WeaponCharacterPreset.Archer:
-                baseDamage = 25f;
-                baseFireCooldown = 2f;
-                fireRate = 2f;
-                projectileSpeed = 25f;
-                attackRange = 25f;
+                // Uzun Menzilli Keskin Oklar
+                baseDamage = 28f;
+                baseFireCooldown = 1.6f;
+                fireRate = 2.2f;
+                projectileSpeed = 30f;
+                attackRange = 32f;
                 isMeleeWeapon = false;
                 break;
 
             case WeaponCharacterPreset.Chimpanzee:
-                baseDamage = 25f;
-                baseFireCooldown = 2f;
-                fireRate = 2f;
-                projectileSpeed = 12f;
-                attackRange = 25f;
+                // Seri Muz / Hindistan Cevizi Fýrlatýcý (En seri atýþ hýzý)
+                baseDamage = 22f;
+                baseFireCooldown = 1.35f;
+                fireRate = 2.5f;
+                projectileSpeed = 18f;
+                attackRange = 24f;
                 isMeleeWeapon = false;
                 break;
 
             case WeaponCharacterPreset.Diver:
-                baseDamage = 25f;
-                baseFireCooldown = 2f;
-                fireRate = 2f;
-                projectileSpeed = 12f;
+                // Aðýr Zýpkýn / Çapa: Yüksek hasar ve daha büyük mermi
+                baseDamage = 32f;
+                baseFireCooldown = 1.9f;
+                fireRate = 1.8f;
+                projectileSpeed = 16f;
                 attackRange = 25f;
+                baseProjectileSize = 1.2f;
                 isMeleeWeapon = false;
                 break;
 
             case WeaponCharacterPreset.Knight:
-                baseDamage = 25f;
-                baseFireCooldown = 2f;
-                fireRate = 1.2f;
-                projectileSpeed = 12f;
-                attackRange = 6f;
+                // Geniþ Kýlýç Savurma (Yakýn Dövüþ)
+                baseDamage = 36f;
+                baseFireCooldown = 1.4f;
+                fireRate = 1.5f;
+                projectileSpeed = 14f;
+                attackRange = 7.5f;
+                baseProjectileSize = 1.25f;
                 isMeleeWeapon = true;
                 break;
 
             case WeaponCharacterPreset.Magician:
-                baseDamage = 25f;
-                baseFireCooldown = 2f;
+                // Ýkili Arkana Küresi: Doðuþtan 2 mermi birden atar!
+                baseDamage = 22f;
+                baseFireCooldown = 1.75f;
                 fireRate = 2f;
-                projectileSpeed = 12f;
-                attackRange = 25f;
+                projectileSpeed = 15f;
+                attackRange = 26f;
+                baseProjectileCount = 2;
                 isMeleeWeapon = false;
                 break;
 
             case WeaponCharacterPreset.Soldier:
-                baseDamage = 25f;
-                baseFireCooldown = 4f;
-                fireRate = 2f;
-                projectileSpeed = 40f;
-                attackRange = 25f;
+                // Aðýr Keskin Niþancý Tüfeði: Çok yüksek hasar ve mermi hýzý (4sn yerine 3sn daha akýcý baþlangýç)
+                baseDamage = 55f;
+                baseFireCooldown = 3.0f;
+                fireRate = 1.5f;
+                projectileSpeed = 45f;
+                attackRange = 35f;
                 isMeleeWeapon = false;
                 break;
         }
@@ -222,6 +235,12 @@ public class Weapon : MonoBehaviour
         if (ownerStats != null && !ownerStats.isLocalPlayer && NetworkManager.Instance != null && NetworkManager.Instance.isNetworkActive) return;
         if (IsOwnerInSafeZone()) return;
 
+        // ESC Duraklatma menüsü açýkken sol týkla butonlara basýldýðýnda silah ateþlemesin!
+        if (UIManager.IsGamePausedOrModalOpen) return;
+
+        // Ayarlardaki Niþan Modunu (Auto Aim / Manual Aim) canlý senkronize et
+        autoAimAndFire = !GameSettingsManager.IsManualAim;
+
         float fireCooldown = GetCurrentFireCooldown();
 
         if (autoAimAndFire)
@@ -250,11 +269,14 @@ public class Weapon : MonoBehaviour
         }
         else
         {
+            // MANUEL NÝÞAN MODU: Otomatik düþman kilitlemeyi sýfýrla, sol týk basýldýðýnda tam ekran ortasýndaki Crosshair'a ateþ et!
+            currentTarget = null;
             if (Camera.main != null && Input.GetMouseButton(0) && Time.time >= nextFireTime)
             {
                 Vector3 aimPoint = GetComfortableTPPAimPoint();
                 StartAttackSequence(aimPoint);
                 nextFireTime = Time.time + fireCooldown;
+                UIManager.NotifyManualShotFired();
             }
         }
     }
@@ -283,10 +305,16 @@ public class Weapon : MonoBehaviour
 
         for (int i = 0; i < count; i++)
         {
-            if (IsOwnerInSafeZone()) yield break;
+            if (IsOwnerInSafeZone() || UIManager.IsGamePausedOrModalOpen) yield break;
 
             Vector3 aimPoint;
-            if (isMeleeWeapon)
+            if (!autoAimAndFire)
+            {
+                // Manuel niþanda her mermi o anki Crosshair noktasýna gider
+                currentTarget = null;
+                aimPoint = GetComfortableTPPAimPoint();
+            }
+            else if (isMeleeWeapon)
             {
                 if (currentTarget != null)
                     aimPoint = currentTarget.position + Vector3.up * 1.2f;
@@ -342,42 +370,82 @@ public class Weapon : MonoBehaviour
 
     private Vector3 GetComfortableTPPAimPoint()
     {
-        Vector3 flatCameraForward = Camera.main.transform.forward;
-        flatCameraForward.y = 0f;
+        if (Camera.main == null)
+            return firePoint.position + transform.forward * 30f;
 
-        if (flatCameraForward.sqrMagnitude < 0.001f)
-            flatCameraForward = transform.forward;
+        // Ekranýn tam ortasýndaki Crosshair'dan (0.5, 0.5) ileriye ýþýn gönder
+        Ray centerRay = Camera.main.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
 
-        flatCameraForward.Normalize();
-
-        Vector3 defaultAimPoint = firePoint.position + flatCameraForward * 30f;
-        float bestAngle = manualAimAssistAngle;
-        Transform assistedEnemy = null;
-
-        foreach (Enemy enemy in Enemy.ActiveEnemies)
+        if (isMeleeWeapon)
         {
-            if (enemy == null) continue;
+            Vector3 flatCamForward = centerRay.direction;
+            flatCamForward.y = 0f;
+            if (flatCamForward.sqrMagnitude < 0.001f) flatCamForward = transform.forward;
+            return firePoint.position + flatCamForward.normalized * 6f;
+        }
 
-            Vector3 dirToEnemy = enemy.transform.position - firePoint.position;
-            float distance = dirToEnemy.magnitude;
+        Vector3 spawnPos = firePoint != null ? firePoint.position : (transform.position + Vector3.up * 1.1f);
+        float camToPlayerDist = Vector3.Distance(Camera.main.transform.position, spawnPos);
 
-            if (distance <= attackRange)
+        // 1. Crosshair'ýn tam üzerindeki düþmaný bul
+        Enemy bestEnemyOnCrosshair = null;
+        float bestPerpDist = 1.15f;
+        float bestDistAlongRay = float.MaxValue;
+
+        for (int i = 0; i < Enemy.ActiveEnemies.Count; i++)
+        {
+            Enemy e = Enemy.ActiveEnemies[i];
+            if (e == null) continue;
+
+            Vector3 enemyChest = e.transform.position + Vector3.up * 1.05f;
+            Vector3 toEnemy = enemyChest - centerRay.origin;
+            float proj = Vector3.Dot(toEnemy, centerRay.direction);
+
+            if (proj <= camToPlayerDist || proj > attackRange + 20f) continue;
+
+            Vector3 closestPointOnRay = centerRay.origin + centerRay.direction * proj;
+            float perpDist = Vector3.Distance(enemyChest, closestPointOnRay);
+
+            if (perpDist <= bestPerpDist && proj < bestDistAlongRay)
             {
-                Vector3 flatDirToEnemy = new Vector3(dirToEnemy.x, 0f, dirToEnemy.z).normalized;
-                float angle = Vector3.Angle(flatCameraForward, flatDirToEnemy);
-
-                if (angle < bestAngle)
-                {
-                    bestAngle = angle;
-                    assistedEnemy = enemy.transform;
-                }
+                bestPerpDist = perpDist;
+                bestDistAlongRay = proj;
+                bestEnemyOnCrosshair = e;
             }
         }
 
-        if (assistedEnemy != null)
-            return assistedEnemy.position + Vector3.up * 1.2f;
+        if (bestEnemyOnCrosshair != null)
+        {
+            return bestEnemyOnCrosshair.transform.position + Vector3.up * 1.05f;
+        }
 
-        return defaultAimPoint;
+        // 2. Crosshair boþluða veya zemine bakýyorsa tam o noktaya niþan al
+        RaycastHit[] hits = Physics.RaycastAll(centerRay, 150f, ~0, QueryTriggerInteraction.Ignore);
+        float closestDist = float.MaxValue;
+        Vector3 targetPoint = centerRay.GetPoint(60f);
+
+        for (int i = 0; i < hits.Length; i++)
+        {
+            RaycastHit h = hits[i];
+            if (h.collider == null) continue;
+            if (h.distance < camToPlayerDist + 1.5f) continue;
+            if (h.collider.GetComponentInParent<PlayerStats>() != null) continue;
+            if (h.collider.GetComponentInParent<Projectile>() != null) continue;
+
+            if (h.distance < closestDist)
+            {
+                closestDist = h.distance;
+                targetPoint = h.point;
+            }
+        }
+
+        // Zemine çarparsa merminin hemen önünde topraða gömülmemesi için yerden 0.85m (iskelet gövde hizasý) yukarýda tut
+        if (targetPoint.y < transform.position.y + 0.85f)
+        {
+            targetPoint.y = transform.position.y + 0.85f;
+        }
+
+        return targetPoint;
     }
 
     private void ShootSingle(Vector3 targetPoint)

@@ -65,6 +65,14 @@ public class Enemy : MonoBehaviour
     private Vector3 wanderDirection = Vector3.forward;
     private float nextWanderChangeTime = 0f;
 
+    [Header("Vuruş Hissiyatı (Hit Flash & Knockback)")]
+    [SerializeField] private float hitFlashDuration = 0.08f;
+    private Renderer[] cachedRenderers;
+    private Color[] originalBaseColors;
+    private MaterialPropertyBlock hitFlashPropBlock;
+    private Coroutine hitFlashCoroutine;
+    private Vector3 currentKnockbackVelocity = Vector3.zero;
+
     private void Awake()
     {
         rb = GetComponent<Rigidbody>();
@@ -72,7 +80,24 @@ public class Enemy : MonoBehaviour
         currentHealth = maxHealth;
         hasInitialized = true;
 
-        // Prefablarda eski düşük değerler kayıtlıysa otomatik olarak "Ortak Kasa > Şahsi Altın" dengesine yükselt
+        // Hit Flash için tüm Renderer ve orijinal renkleri önbelleğe al
+        cachedRenderers = GetComponentsInChildren<Renderer>(true);
+        originalBaseColors = new Color[cachedRenderers.Length];
+        for (int i = 0; i < cachedRenderers.Length; i++)
+        {
+            if (cachedRenderers[i] != null && cachedRenderers[i].sharedMaterial != null)
+            {
+                Material mat = cachedRenderers[i].sharedMaterial;
+                if (mat.HasProperty("_BaseColor")) originalBaseColors[i] = mat.GetColor("_BaseColor");
+                else if (mat.HasProperty("_Color")) originalBaseColors[i] = mat.GetColor("_Color");
+                else originalBaseColors[i] = Color.white;
+            }
+            else
+            {
+                originalBaseColors[i] = Color.white;
+            }
+        }
+
         if (sharedJackpotDropChance < 0.75f) sharedJackpotDropChance = 0.85f;
         if (baseSharedJackpotGoldDrop < 10) baseSharedJackpotGoldDrop = 12;
         if (personalGoldDropChance < 0.45f || personalGoldDropChance > 0.65f) personalGoldDropChance = 0.55f;
@@ -112,6 +137,8 @@ public class Enemy : MonoBehaviour
         ActiveEnemies.Remove(this);
         ActiveBosses.Remove(this);
         NetworkManager.UnregisterEnemy(this);
+        ResetHitFlashVisuals();
+        currentKnockbackVelocity = Vector3.zero;
     }
 
     public void RegisterAsBoss()
@@ -182,7 +209,16 @@ public class Enemy : MonoBehaviour
     {
         if (isDead) return;
 
-        // Hedef oyuncu yere düştüyse (IsIncapacitated) anında hedefi bırak ve yeni hedef ara!
+        // Geri itilme (Knockback) hızını sönümle
+        if (currentKnockbackVelocity.sqrMagnitude > 0.01f)
+        {
+            currentKnockbackVelocity = Vector3.Lerp(currentKnockbackVelocity, Vector3.zero, 14f * Time.fixedDeltaTime);
+        }
+        else
+        {
+            currentKnockbackVelocity = Vector3.zero;
+        }
+
         if (Time.time >= nextTargetSearchTime ||
             currentTarget == null ||
             (currentTargetStats != null && (currentTargetStats.IsIncapacitated || currentTargetStats.isInSafeZone)))
@@ -226,6 +262,15 @@ public class Enemy : MonoBehaviour
         float finalDamage = rawDamage * (1f - mitigation);
         currentHealth -= finalDamage;
 
+        // 1. MODERN HIT FLASH (0.08sn: Normal Hasar = Parlak Beyaz, Kritik Hasar = Parlak Kırmızı)
+        TriggerHitFlash(isCrit);
+
+        // 2. İSTATİSTİK TABANLI GERİ İTME (Sadece oyuncunun knockbackForce değeri > 0 ise iter)
+        if (attacker != null && attacker.knockbackForce > 0.05f)
+        {
+            ApplyKnockbackFromAttacker(attacker.transform.position, attacker.knockbackForce, isCrit);
+        }
+
         accumulatedPopupDamage += finalDamage;
         if (isCrit) accumulatedCritFlag = true;
 
@@ -248,6 +293,85 @@ public class Enemy : MonoBehaviour
             }
             Die();
         }
+    }
+
+    private void ResetHitFlashVisuals()
+    {
+        if (cachedRenderers == null) return;
+        if (hitFlashPropBlock == null)
+            hitFlashPropBlock = new MaterialPropertyBlock();
+
+        for (int i = 0; i < cachedRenderers.Length; i++)
+        {
+            Renderer r = cachedRenderers[i];
+            if (r == null) continue;
+            r.GetPropertyBlock(hitFlashPropBlock);
+            Color orig = (originalBaseColors != null && i < originalBaseColors.Length) ? originalBaseColors[i] : Color.white;
+            hitFlashPropBlock.SetColor("_BaseColor", orig);
+            hitFlashPropBlock.SetColor("_Color", orig);
+            hitFlashPropBlock.SetColor("_EmissionColor", Color.black);
+            r.SetPropertyBlock(hitFlashPropBlock);
+        }
+    }
+
+    private void ApplyKnockbackFromAttacker(Vector3 attackerPos, float force, bool isCrit)
+    {
+        Vector3 pushDir = transform.position - attackerPos;
+        pushDir.y = 0f;
+        if (pushDir.sqrMagnitude < 0.001f)
+            pushDir = -transform.forward;
+        pushDir.Normalize();
+
+        // Güvenli bölgeye doğru itilmesini engelle
+        pushDir = AvoidSafeZones(pushDir);
+
+        // Boss'lar %80, Elitler %45 dirençlidir; kritik vuruşlar %25 daha güçlü iter
+        float resistance = isBoss ? 0.20f : (isElite ? 0.55f : 1.0f);
+        float critBoost = isCrit ? 1.25f : 1.0f;
+        float finalPushSpeed = Mathf.Clamp(force * resistance * critBoost, 0f, 18f);
+
+        currentKnockbackVelocity = pushDir * finalPushSpeed;
+    }
+
+    private System.Collections.IEnumerator HitFlashRoutine(bool isCrit)
+    {
+        if (hitFlashPropBlock == null)
+            hitFlashPropBlock = new MaterialPropertyBlock();
+
+        // Kritik vuruşta parlak neon kırmızı, normal vuruşta parlak saf beyaz
+        Color flashColor = isCrit
+            ? new Color(1f, 0.12f, 0.12f, 1f)
+            : new Color(1f, 1f, 1f, 1f);
+
+        Color emissionFlash = isCrit
+            ? new Color(2.2f, 0.15f, 0.15f, 1f)
+            : new Color(1.6f, 1.6f, 1.6f, 1f);
+
+        for (int i = 0; i < cachedRenderers.Length; i++)
+        {
+            Renderer r = cachedRenderers[i];
+            if (r == null) continue;
+            r.GetPropertyBlock(hitFlashPropBlock);
+            hitFlashPropBlock.SetColor("_BaseColor", flashColor);
+            hitFlashPropBlock.SetColor("_Color", flashColor);
+            hitFlashPropBlock.SetColor("_EmissionColor", emissionFlash);
+            r.SetPropertyBlock(hitFlashPropBlock);
+        }
+
+        yield return new WaitForSeconds(hitFlashDuration);
+
+        ResetHitFlashVisuals();
+        hitFlashCoroutine = null;
+    }
+
+    private void TriggerHitFlash(bool isCrit)
+    {
+        if (!gameObject.activeInHierarchy || cachedRenderers == null || cachedRenderers.Length == 0) return;
+
+        if (hitFlashCoroutine != null)
+            StopCoroutine(hitFlashCoroutine);
+
+        hitFlashCoroutine = StartCoroutine(HitFlashRoutine(isCrit));
     }
 
     public void ApplyNetworkSync(Vector3 hostPosition, float hostHealth)
@@ -470,7 +594,7 @@ public class Enemy : MonoBehaviour
         Vector3 direction = currentTarget.position - transform.position;
         direction.y = 0f;
 
-        if (direction.magnitude <= attackRange * 0.7f)
+        if (direction.magnitude <= attackRange * 0.7f && currentKnockbackVelocity.sqrMagnitude < 0.1f)
         {
             rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
             return;
@@ -480,7 +604,7 @@ public class Enemy : MonoBehaviour
         direction = AvoidSafeZones(direction);
 
         float effectiveSpeed = moveSpeed * PlayerStats.GetGlobalEnemySpeedMultiplier();
-        Vector3 velocity = direction * effectiveSpeed;
+        Vector3 velocity = (direction * effectiveSpeed) + currentKnockbackVelocity;
         rb.linearVelocity = new Vector3(velocity.x, rb.linearVelocity.y, velocity.z);
 
         if (direction != Vector3.zero)

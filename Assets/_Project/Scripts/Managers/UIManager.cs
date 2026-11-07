@@ -7,6 +7,7 @@ using System.Text;
 using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
+using static LocalizationManager;
 
 public class UIManager : MonoBehaviour
 {
@@ -74,12 +75,43 @@ public class UIManager : MonoBehaviour
     private bool wasSendingRevivePacket = false;
     private bool isGameOverShown = false;
 
+    [Header("ESC Oyun Ýçi Duraklatma (Pause), Onay Kutusu, Ayarlar ve Crosshair")]
+    public GameObject pauseMenuModalPanel;
+    public Button pauseResumeButton;
+    public Button pauseSettingsButton;
+    public Button pauseMainMenuButton;
+
+    public GameObject confirmLeaveModalPanel;
+    public Button confirmLeaveYesButton;
+    public Button confirmLeaveNoButton;
+
+    public GameObject inGameSettingsModalPanel;
+
+    [Header("Manuel Niþan Ekran Ortasý Crosshair (Gerçek UI Objesi)")]
+    public RectTransform crosshairRoot;
+    public RectTransform[] crosshairTicks = new RectTransform[4];
+
+    public static bool IsGamePausedOrModalOpen { get; private set; } = false;
+    private bool isPauseMenuOpen = false;
+    private static float crosshairRecoilBloom = 0f;
+
+    public static void NotifyManualShotFired()
+    {
+        crosshairRecoilBloom = 1f;
+    }
+
     private void Awake()
     {
+        IsGamePausedOrModalOpen = false;
+        Time.timeScale = 1f;
+        GameSettingsManager.Init();
+
         EnsureTopRightGoldFitsScreen();
         EnsureBossHealthBarExists();
         EnsureTabPanelExists();
         EnsureReviveAndGameOverUIExists();
+        EnsurePauseSettingsAndCrosshairUIExists();
+
         if (tabCloseButton != null)
         {
             tabCloseButton.onClick.RemoveListener(CloseTabPanel);
@@ -94,12 +126,27 @@ public class UIManager : MonoBehaviour
         FindLocalPlayer();
         EnsureBossHealthBarExists();
         EnsureTabPanelExists();
+        EnsurePauseSettingsAndCrosshairUIExists();
+        GameSettingsManager.ApplyAllSettings();
 
         if (bossHealthBarContainer != null)
             bossHealthBarContainer.SetActive(false);
 
         if (tabStatsPanel != null)
             tabStatsPanel.SetActive(false);
+
+        if (pauseMenuModalPanel != null)
+            pauseMenuModalPanel.SetActive(false);
+        if (confirmLeaveModalPanel != null)
+            confirmLeaveModalPanel.SetActive(false);
+        if (inGameSettingsModalPanel != null)
+            inGameSettingsModalPanel.SetActive(false);
+    }
+
+    private void OnDestroy()
+    {
+        Time.timeScale = 1f;
+        IsGamePausedOrModalOpen = false;
     }
 
     private void OnEnable()
@@ -215,6 +262,8 @@ public class UIManager : MonoBehaviour
             FindLocalPlayer();
         }
 
+        HandleEscapePauseMenuAndCrosshair();
+
         RefreshCurrencyHUD();
         RefreshBossHealthBarHUD();
 
@@ -236,9 +285,144 @@ public class UIManager : MonoBehaviour
             timerText.text = string.Format("{0:00}:{1:00}", minutes, seconds);
         }
 
-        HandleTabPanelInputAndRefresh();
-        HandleCoopReviveAndSpectatorLogic();
+        if (!isPauseMenuOpen)
+        {
+            HandleTabPanelInputAndRefresh();
+            HandleCoopReviveAndSpectatorLogic();
+        }
         CheckAndHandleGameOverState();
+    }
+
+    private void HandleEscapePauseMenuAndCrosshair()
+    {
+        if (!isGameOverShown && Input.GetKeyDown(KeyCode.Escape))
+        {
+            if (inGameSettingsModalPanel != null && inGameSettingsModalPanel.activeSelf)
+            {
+                CloseInGameSettingsToPauseMenu();
+            }
+            else if (confirmLeaveModalPanel != null && confirmLeaveModalPanel.activeSelf)
+            {
+                OnClickCancelLeaveToMainMenu();
+            }
+            else
+            {
+                SetPauseMenuOpen(!isPauseMenuOpen);
+            }
+        }
+
+        IsGamePausedOrModalOpen = isPauseMenuOpen || isGameOverShown;
+
+        // Ekran Ortasý Crosshair Kontrolü (Sadece Manuel Niþan açýkken görünür, Otomatik Modda tamamen kapalýdýr)
+        if (crosshairRoot != null)
+        {
+            bool shouldShowCrosshair = GameSettingsManager.IsManualAim &&
+                                       !IsGamePausedOrModalOpen &&
+                                       !isTabPanelOpen &&
+                                       localPlayer != null &&
+                                       !localPlayer.IsIncapacitated &&
+                                       !localPlayer.isInSafeZone;
+
+            if (crosshairRoot.gameObject.activeSelf != shouldShowCrosshair)
+                crosshairRoot.gameObject.SetActive(shouldShowCrosshair);
+
+            if (shouldShowCrosshair)
+            {
+                // Crosshair'ý her karede ekranýn tam merkezine (0.5, 0.5) kilitle
+                crosshairRoot.anchorMin = new Vector2(0.5f, 0.5f);
+                crosshairRoot.anchorMax = new Vector2(0.5f, 0.5f);
+                crosshairRoot.pivot = new Vector2(0.5f, 0.5f);
+                crosshairRoot.anchoredPosition = Vector2.zero;
+                crosshairRoot.localScale = Vector3.one;
+
+                crosshairRecoilBloom = Mathf.MoveTowards(crosshairRecoilBloom, 0f, Time.unscaledDeltaTime * 5.5f);
+                float spread = 9f + (crosshairRecoilBloom * 7f);
+
+                if (crosshairTicks != null && crosshairTicks.Length == 4)
+                {
+                    if (crosshairTicks[0] != null) crosshairTicks[0].anchoredPosition = new Vector2(0f, spread);
+                    if (crosshairTicks[1] != null) crosshairTicks[1].anchoredPosition = new Vector2(0f, -spread);
+                    if (crosshairTicks[2] != null) crosshairTicks[2].anchoredPosition = new Vector2(-spread, 0f);
+                    if (crosshairTicks[3] != null) crosshairTicks[3].anchoredPosition = new Vector2(spread, 0f);
+                }
+            }
+        }
+    }
+
+    public void SetPauseMenuOpen(bool open)
+    {
+        EnsurePauseSettingsAndCrosshairUIExists();
+        isPauseMenuOpen = open;
+        IsGamePausedOrModalOpen = isPauseMenuOpen || isGameOverShown;
+
+        if (isPauseMenuOpen)
+        {
+            CloseTabPanel();
+            if (pauseMenuModalPanel != null) pauseMenuModalPanel.SetActive(true);
+            if (confirmLeaveModalPanel != null) confirmLeaveModalPanel.SetActive(false);
+            if (inGameSettingsModalPanel != null) inGameSettingsModalPanel.SetActive(false);
+
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+
+            // Tek oyunculuda zamaný durdur, Online Co-op'ta arka planda devam ettir
+            bool isMultiplayer = GameSessionManager.Instance != null && GameSessionManager.Instance.isMultiplayer;
+            Time.timeScale = isMultiplayer ? 1f : 0f;
+        }
+        else
+        {
+            if (pauseMenuModalPanel != null) pauseMenuModalPanel.SetActive(false);
+            if (confirmLeaveModalPanel != null) confirmLeaveModalPanel.SetActive(false);
+            if (inGameSettingsModalPanel != null) inGameSettingsModalPanel.SetActive(false);
+
+            Time.timeScale = 1f;
+            if (!isGameOverShown)
+            {
+                Cursor.lockState = CursorLockMode.Locked;
+                Cursor.visible = false;
+            }
+        }
+    }
+
+    public void OnClickResumeGame() => SetPauseMenuOpen(false);
+
+    public void OnClickOpenInGameSettings()
+    {
+        EnsurePauseSettingsAndCrosshairUIExists();
+        if (pauseMenuModalPanel != null) pauseMenuModalPanel.SetActive(false);
+        if (confirmLeaveModalPanel != null) confirmLeaveModalPanel.SetActive(false);
+        if (inGameSettingsModalPanel != null)
+        {
+            inGameSettingsModalPanel.SetActive(true);
+            // Oyun içi ayarlarda DÝL SEÇENEÐÝ YOK (includeLanguageRow = false)
+            GameSettingsManager.BuildOrUpdateSettingsPanelUI(inGameSettingsModalPanel, false, CloseInGameSettingsToPauseMenu);
+        }
+    }
+
+    public void CloseInGameSettingsToPauseMenu()
+    {
+        if (inGameSettingsModalPanel != null) inGameSettingsModalPanel.SetActive(false);
+        if (pauseMenuModalPanel != null) pauseMenuModalPanel.SetActive(true);
+    }
+
+    public void OnClickAskLeaveToMainMenu()
+    {
+        EnsurePauseSettingsAndCrosshairUIExists();
+        if (confirmLeaveModalPanel != null)
+            confirmLeaveModalPanel.SetActive(true);
+    }
+
+    public void OnClickCancelLeaveToMainMenu()
+    {
+        if (confirmLeaveModalPanel != null)
+            confirmLeaveModalPanel.SetActive(false);
+    }
+
+    public void OnClickConfirmLeaveToMainMenu()
+    {
+        Time.timeScale = 1f;
+        IsGamePausedOrModalOpen = false;
+        OnClickReturnToLobby();
     }
 
     private void RefreshBossHealthBarHUD()
@@ -622,15 +806,225 @@ public class UIManager : MonoBehaviour
         EnsureBossHealthBarExists();
         EnsureTabPanelExists();
         EnsureReviveAndGameOverUIExists();
+        EnsurePauseSettingsAndCrosshairUIExists();
 #if UNITY_EDITOR
         if (!Application.isPlaying)
         {
-            if (tabStatsPanel != null) tabStatsPanel.SetActive(true);
+            if (tabStatsPanel != null) tabStatsPanel.SetActive(false);
+            if (pauseMenuModalPanel != null) pauseMenuModalPanel.SetActive(false);
+            if (confirmLeaveModalPanel != null) confirmLeaveModalPanel.SetActive(false);
+            if (inGameSettingsModalPanel != null) inGameSettingsModalPanel.SetActive(false);
             EditorUtility.SetDirty(this);
             EditorSceneManager.MarkSceneDirty(gameObject.scene);
-            Debug.Log("[UIManager] Gerçek 'TabStats_ModalPanel', 'BossHealthBar_Container' ve Sað Üst Altýn Hizalamasý kalýcý olarak kaydedildi!");
+            Debug.Log("[UIManager] Tüm Oyun Ýçi Paneller (ESC Pause, Emin Misin Onay Kutusu, Ayarlar, Crosshair, TAB ve Boss Barý) hiyerarþiye gerçek obje olarak eklendi!");
         }
 #endif
+    }
+
+    private void EnsurePauseSettingsAndCrosshairUIExists()
+    {
+        Canvas canvas = GetComponentInParent<Canvas>();
+        if (canvas == null) canvas = FindFirstObjectByType<Canvas>();
+        if (canvas == null) return;
+
+        // 1. EKRAN ORTASI MODERN CROSSHAIR (GERÇEK UI OBJESÝ)
+        if (crosshairRoot == null)
+        {
+            Transform existingCross = canvas.transform.Find("Crosshair_HUD");
+            if (existingCross != null) crosshairRoot = existingCross.GetComponent<RectTransform>();
+        }
+        if (crosshairRoot == null)
+        {
+            GameObject crossObj = new GameObject("Crosshair_HUD");
+            crossObj.transform.SetParent(canvas.transform, false);
+            crosshairRoot = crossObj.AddComponent<RectTransform>();
+            crosshairRoot.anchorMin = new Vector2(0.5f, 0.5f);
+            crosshairRoot.anchorMax = new Vector2(0.5f, 0.5f);
+            crosshairRoot.pivot = new Vector2(0.5f, 0.5f);
+            crosshairRoot.anchoredPosition = Vector2.zero;
+            crosshairRoot.sizeDelta = new Vector2(64f, 64f);
+
+            // Merkez Nokta
+            GameObject centerDot = new GameObject("CenterDot");
+            centerDot.transform.SetParent(crosshairRoot, false);
+            RectTransform dotRT = centerDot.AddComponent<RectTransform>();
+            dotRT.anchoredPosition = Vector2.zero;
+            dotRT.sizeDelta = new Vector2(4f, 4f);
+            Image dotImg = centerDot.AddComponent<Image>();
+            dotImg.color = new Color(0.35f, 1f, 0.95f, 0.95f);
+            dotImg.raycastTarget = false;
+
+            // 4 Yön Çizgisi (Üst, Alt, Sol, Sað)
+            string[] tickNames = { "Tick_Top", "Tick_Bottom", "Tick_Left", "Tick_Right" };
+            Vector2[] tickSizes = { new Vector2(2.5f, 9f), new Vector2(2.5f, 9f), new Vector2(9f, 2.5f), new Vector2(9f, 2.5f) };
+            Vector2[] tickPos = { new Vector2(0f, 10f), new Vector2(0f, -10f), new Vector2(-10f, 0f), new Vector2(10f, 0f) };
+
+            crosshairTicks = new RectTransform[4];
+            for (int i = 0; i < 4; i++)
+            {
+                GameObject tObj = new GameObject(tickNames[i]);
+                tObj.transform.SetParent(crosshairRoot, false);
+                RectTransform tRT = tObj.AddComponent<RectTransform>();
+                tRT.anchoredPosition = tickPos[i];
+                tRT.sizeDelta = tickSizes[i];
+                Image tImg = tObj.AddComponent<Image>();
+                tImg.color = new Color(1f, 1f, 1f, 0.92f);
+                tImg.raycastTarget = false;
+                crosshairTicks[i] = tRT;
+            }
+            crosshairRoot.gameObject.SetActive(false);
+        }
+        else if (crosshairTicks == null || crosshairTicks.Length != 4 || crosshairTicks[0] == null)
+        {
+            crosshairTicks = new RectTransform[4];
+            string[] tickNames = { "Tick_Top", "Tick_Bottom", "Tick_Left", "Tick_Right" };
+            for (int i = 0; i < 4; i++)
+            {
+                Transform t = crosshairRoot.Find(tickNames[i]);
+                if (t != null) crosshairTicks[i] = t.GetComponent<RectTransform>();
+            }
+        }
+
+        // 2. ESC DURAKLATMA (PAUSE) MENÜSÜ PANELÝ
+        if (pauseMenuModalPanel == null)
+        {
+            Transform existingPause = canvas.transform.Find("PauseMenu_ModalPanel");
+            if (existingPause != null) pauseMenuModalPanel = existingPause.gameObject;
+        }
+        if (pauseMenuModalPanel == null)
+        {
+            pauseMenuModalPanel = new GameObject("PauseMenu_ModalPanel");
+            pauseMenuModalPanel.transform.SetParent(canvas.transform, false);
+            RectTransform pRT = pauseMenuModalPanel.AddComponent<RectTransform>();
+            pRT.anchorMin = new Vector2(0.5f, 0.5f);
+            pRT.anchorMax = new Vector2(0.5f, 0.5f);
+            pRT.pivot = new Vector2(0.5f, 0.5f);
+            pRT.anchoredPosition = Vector2.zero;
+            pRT.sizeDelta = new Vector2(440f, 340f);
+
+            Image pBg = pauseMenuModalPanel.AddComponent<Image>();
+            pBg.color = new Color(0.07f, 0.10f, 0.15f, 0.96f);
+
+            GameObject titleObj = new GameObject("PauseTitleText");
+            titleObj.transform.SetParent(pauseMenuModalPanel.transform, false);
+            RectTransform tRT = titleObj.AddComponent<RectTransform>();
+            tRT.anchoredPosition = new Vector2(0f, 115f);
+            tRT.sizeDelta = new Vector2(380f, 40f);
+            TextMeshProUGUI titleTmp = titleObj.AddComponent<TextMeshProUGUI>();
+            titleTmp.fontSize = 25f;
+            titleTmp.fontStyle = FontStyles.Bold;
+            titleTmp.alignment = TextAlignmentOptions.Center;
+            titleTmp.color = new Color(0.48f, 0.91f, 1f, 1f);
+            LocalizedText titleLoc = titleObj.AddComponent<LocalizedText>();
+            titleLoc.SetKey("PAUSE_TITLE");
+
+            pauseResumeButton = CreateGameOverButton(pauseMenuModalPanel.transform, "Btn_Resume", "BTN_RESUME", new Vector2(0f, 35f));
+            pauseSettingsButton = CreateGameOverButton(pauseMenuModalPanel.transform, "Btn_PauseSettings", "BTN_SETTINGS", new Vector2(0f, -28f));
+            pauseMainMenuButton = CreateGameOverButton(pauseMenuModalPanel.transform, "Btn_PauseMainMenu", "BTN_MAIN_MENU", new Vector2(0f, -91f));
+
+            pauseMenuModalPanel.SetActive(false);
+        }
+        else
+        {
+            if (pauseResumeButton == null) pauseResumeButton = pauseMenuModalPanel.transform.Find("Btn_Resume")?.GetComponent<Button>();
+            if (pauseSettingsButton == null) pauseSettingsButton = pauseMenuModalPanel.transform.Find("Btn_PauseSettings")?.GetComponent<Button>();
+            if (pauseMainMenuButton == null) pauseMainMenuButton = pauseMenuModalPanel.transform.Find("Btn_PauseMainMenu")?.GetComponent<Button>();
+        }
+
+        if (pauseResumeButton != null)
+        {
+            pauseResumeButton.onClick.RemoveListener(OnClickResumeGame);
+            pauseResumeButton.onClick.AddListener(OnClickResumeGame);
+        }
+        if (pauseSettingsButton != null)
+        {
+            pauseSettingsButton.onClick.RemoveListener(OnClickOpenInGameSettings);
+            pauseSettingsButton.onClick.AddListener(OnClickOpenInGameSettings);
+        }
+        if (pauseMainMenuButton != null)
+        {
+            pauseMainMenuButton.onClick.RemoveListener(OnClickAskLeaveToMainMenu);
+            pauseMainMenuButton.onClick.AddListener(OnClickAskLeaveToMainMenu);
+        }
+
+        // 3. "ANA MENÜYE DÖNMEK ÝSTEDÝÐÝNE EMÝN MÝSÝN?" ONAY POPUP'I (EVET / HAYIR)
+        if (confirmLeaveModalPanel == null)
+        {
+            Transform existingConfirm = canvas.transform.Find("ConfirmLeave_ModalPanel");
+            if (existingConfirm != null) confirmLeaveModalPanel = existingConfirm.gameObject;
+        }
+        if (confirmLeaveModalPanel == null)
+        {
+            confirmLeaveModalPanel = new GameObject("ConfirmLeave_ModalPanel");
+            confirmLeaveModalPanel.transform.SetParent(canvas.transform, false);
+            RectTransform cRT = confirmLeaveModalPanel.AddComponent<RectTransform>();
+            cRT.anchorMin = new Vector2(0.5f, 0.5f);
+            cRT.anchorMax = new Vector2(0.5f, 0.5f);
+            cRT.pivot = new Vector2(0.5f, 0.5f);
+            cRT.anchoredPosition = Vector2.zero;
+            cRT.sizeDelta = new Vector2(480f, 250f);
+
+            Image cBg = confirmLeaveModalPanel.AddComponent<Image>();
+            cBg.color = new Color(0.09f, 0.11f, 0.17f, 0.98f);
+
+            GameObject cTitleObj = new GameObject("ConfirmTitleText");
+            cTitleObj.transform.SetParent(confirmLeaveModalPanel.transform, false);
+            RectTransform ctRT = cTitleObj.AddComponent<RectTransform>();
+            ctRT.anchoredPosition = new Vector2(0f, 72f);
+            ctRT.sizeDelta = new Vector2(440f, 36f);
+            TextMeshProUGUI ctTmp = cTitleObj.AddComponent<TextMeshProUGUI>();
+            ctTmp.fontSize = 21f;
+            ctTmp.fontStyle = FontStyles.Bold;
+            ctTmp.alignment = TextAlignmentOptions.Center;
+            ctTmp.color = new Color(1f, 0.85f, 0.32f, 1f);
+            cTitleObj.AddComponent<LocalizedText>().SetKey("CONFIRM_LEAVE_TITLE");
+
+            GameObject cDescObj = new GameObject("ConfirmDescText");
+            cDescObj.transform.SetParent(confirmLeaveModalPanel.transform, false);
+            RectTransform cdRT = cDescObj.AddComponent<RectTransform>();
+            cdRT.anchoredPosition = new Vector2(0f, 15f);
+            cdRT.sizeDelta = new Vector2(420f, 54f);
+            TextMeshProUGUI cdTmp = cDescObj.AddComponent<TextMeshProUGUI>();
+            cdTmp.fontSize = 16.5f;
+            cdTmp.alignment = TextAlignmentOptions.Center;
+            cdTmp.color = Color.white;
+            cDescObj.AddComponent<LocalizedText>().SetKey("CONFIRM_LEAVE_DESC");
+
+            confirmLeaveYesButton = CreateGameOverButton(confirmLeaveModalPanel.transform, "Btn_ConfirmYes", "BTN_YES", new Vector2(-105f, -68f));
+            confirmLeaveNoButton = CreateGameOverButton(confirmLeaveModalPanel.transform, "Btn_ConfirmNo", "BTN_NO", new Vector2(105f, -68f));
+
+            confirmLeaveModalPanel.SetActive(false);
+        }
+        else
+        {
+            if (confirmLeaveYesButton == null) confirmLeaveYesButton = confirmLeaveModalPanel.transform.Find("Btn_ConfirmYes")?.GetComponent<Button>();
+            if (confirmLeaveNoButton == null) confirmLeaveNoButton = confirmLeaveModalPanel.transform.Find("Btn_ConfirmNo")?.GetComponent<Button>();
+        }
+
+        if (confirmLeaveYesButton != null)
+        {
+            confirmLeaveYesButton.onClick.RemoveListener(OnClickConfirmLeaveToMainMenu);
+            confirmLeaveYesButton.onClick.AddListener(OnClickConfirmLeaveToMainMenu);
+        }
+        if (confirmLeaveNoButton != null)
+        {
+            confirmLeaveNoButton.onClick.RemoveListener(OnClickCancelLeaveToMainMenu);
+            confirmLeaveNoButton.onClick.AddListener(OnClickCancelLeaveToMainMenu);
+        }
+
+        // 4. OYUN ÝÇÝ AYARLAR PANELÝ (DÝL SEÇÝMÝ HARÝÇ TÜM AYARLAR)
+        if (inGameSettingsModalPanel == null)
+        {
+            Transform existingSet = canvas.transform.Find("InGameSettings_ModalPanel");
+            if (existingSet != null) inGameSettingsModalPanel = existingSet.gameObject;
+        }
+        if (inGameSettingsModalPanel == null)
+        {
+            inGameSettingsModalPanel = new GameObject("InGameSettings_ModalPanel");
+            inGameSettingsModalPanel.transform.SetParent(canvas.transform, false);
+            GameSettingsManager.BuildOrUpdateSettingsPanelUI(inGameSettingsModalPanel, false, CloseInGameSettingsToPauseMenu);
+            inGameSettingsModalPanel.SetActive(false);
+        }
     }
 
     private void EnsureBossHealthBarExists()

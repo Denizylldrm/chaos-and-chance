@@ -325,6 +325,30 @@ public static class LocalizationManager
 
     private static void FillLanguageData(string l)
     {
+
+        Reg(l, "PASSIVE_ARCH",
+            "Pasif: +%25 Altın Kazancı, +4m Mıknatıs ve +15 Şans", "Passive: +25% Gold Gain, +4m Magnet & +15 Luck", "Passiva: +25% Oro, +4m Magnete e +15 Fortuna", "Passif : +25% Or, +4m Aimant et +15 Chance", "Passiv: +25% Gold, +4m Magnet & +15 Glück", "Παθητικό: +25% Χρυσός, +4m Μαγνήτης & +15 Τύχη",
+            "Пассив: +25% Золота, +4м Магнит и +15 Удачи", "被动：+25% 金币获取，+4米磁铁 & +15 幸运", "被動：+25% 金幣獲取，+4米磁鐵 & +15 幸運", "Pasiva: +25% Oro, +4m Imán y +15 Suerte", "Passiva: +25% Ouro, +4m Ímã e +15 Sorte", "パッシブ: ゴールド+25%、磁力+4m、運+15", "패시브: 골드 획득 +25%, 자석 +4m & 행운 +15");
+        Reg(l, "PASSIVE_ARCHER",
+            "Pasif: +%20 Kritik Şansı ve +1 Ok Sekmesi", "Passive: +20% Crit Chance & +1 Arrow Ricochet", "Passiva: +20% Critico e +1 Rimbalzo Freccia", "Passif : +20% Critique et +1 Ricochet", "Passiv: +20% Krit-Chance & +1 Pfeil-Abpraller", "Παθητικό: +20% Κρίσιμο & +1 Αναπήδηση",
+            "Пассив: +20% Шанс крита и +1 Рикошет стрел", "被动：+20% 暴击率 & +1 箭矢弹射", "被動：+20% 暴擊率 & +1 箭矢彈射", "Pasiva: +20% Crítico y +1 Rebote de Flecha", "Passiva: +20% Crítico e +1 Ricochete", "パッシブ: 会心率+20% & 矢の跳弾+1", "패시브: 치명타 확률 +20% & 화살 도탄 +1");
+        Reg(l, "PASSIVE_FAST",
+            "Pasif: +1 Havada Zıplama (Çift Zıplama) ve +%15 Atak Hızı", "Passive: +1 Air Jump (Double Jump) & +15% Attack Speed", "Passiva: +1 Salto in Aria e +15% Vel. Attacco", "Passif : +1 Saut Aérien et +15% Vit. d'Attaque", "Passiv: +1 Luftsprung & +15% Angriffstempo", "Παθητικό: +1 Άλμα Αέρα & +15% Ταχ. Επίθεσης",
+            "Пассив: +1 Прыжок в воздухе и +15% Скор. атаки", "被动：+1 空中跳跃（二段跳）& +15% 攻速", "被動：+1 空中跳躍（二段跳）& +15% 攻速", "Pasiva: +1 Salto Aéreo y +15% Vel. Ataque", "Passiva: +1 Salto no Ar e +15% Vel. Ataque", "パッシブ: 空中ジャンプ+1 & 攻撃速度+15%", "패시브: 공중 점프 +1 (이단 점프) & 공격 속도 +15%");
+        Reg(l, "PASSIVE_TANK",
+            "Pasif: +35 Başlangıç Zırhı ve +%5 Can Çalma", "Passive: +35 Starting Armor & +5% Life Steal", "Passiva: +35 Armatura Iniziale e +5% Rubavita", "Passif : +35 Armure et +5% Vol de Vie", "Passiv: +35 Start-Rüstung & +5% Lebensraub", "Παθητικό: +35 Πανοπλία & +5% Αρπαγή Ζωής",
+            "Пассив: +35 Брони и +5% Вампиризма", "被动：+35 初始护甲 & +5% 生命偷取", "被動：+35 初始護甲 & +5% 生命偷取", "Pasiva: +35 Armadura Inicial y +5% Robo de Vida", "Passiva: +35 Armadura Inicial e +5% Roubo de Vida", "パッシブ: 初期アーマー+35 & HP吸収+5%", "패시브: 초기 방어력 +35 & 생명력 흡수 +5%");
+        Reg(l, "PASSIVE_DIVER",
+            "Pasif: +20 Zırh, +%35 Elit/Boss Hasarı ve +%25 Büyük Zıpkın", "Passive: +20 Armor, +35% Elite/Boss Dmg & +25% Projectile Size", "Passiva: +20 Armatura, +35% Danno Elite e +25% Dim. Colpo", "Passif : +20 Armure, +35% Dégâts Élite et +25% Taille", "Passiv: +20 Rüstung, +35% Elite-Schaden & +25% Größe", "Παθητικό: +20 Πανοπλία, +35% Ζημιά Ελίτ & +25% Μέγεθος",
+            "Пассив: +20 Брони, +35% Урон элите и +25% Размер снаряда", "被动：+20 护甲，+35% 精英伤害 & +25% 弹体大小", "被動：+20 護甲，+35% 精英傷害 & +25% 彈體大小", "Pasiva: +20 Armadura, +35% Daño Élite y +25% Tamaño", "Passiva: +20 Armadura, +35% Dano Elite e +25% Tamanho", "パッシブ: アーマー+20、エリート威力+35%、弾サイズ+25%", "패시브: 방어력 +20, 엘리트 피해 +35% & 발사체 크기 +25%");
+        Reg(l, "PASSIVE_MAGE",
+            "Pasif: Doğuştan 2'li Büyü Atışı ve +1 Mermi Sekmesi", "Passive: Innate Dual Spell Shot (+1 Projectile) & +1 Ricochet", "Passiva: Doppio Colpo Magico Iniziale e +1 Rimbalzo", "Passif : Double Tir Magique Inné et +1 Ricochet", "Passiv: Doppelter Zauberschuss & +1 Abpraller", "Παθητικό: Διπλή Μαγεία & +1 Αναπήδηση",
+            "Пассив: Двойной магический выстрел и +1 Рикошет", "被动：初始双重法术发射 & +1 弹射", "被動：初始雙重法術發射 & +1 彈射", "Pasiva: Disparo Mágico Doble y +1 Rebote", "Passiva: Disparo Mágico Duplo e +1 Ricochete", "パッシブ: 初期2連魔法弾 & 跳弾+1", "패시브: 기본 2연발 마법 공격 & 도탄 +1");
+        Reg(l, "PASSIVE_SOLDIER",
+            "Pasif: Ağır Keskin Nişancı (+%15 Kritik Şansı ve x2.0 Kritik Hasar)", "Passive: Heavy Sniper (+15% Crit Chance & x2.0 Crit Damage)", "Passiva: Cecchino Pesante (+15% Critico e Danno Critico x2.0)", "Passif : Sniper Lourd (+15% Critique et Dégâts Crit. x2.0)", "Passiv: Scharfschütze (+15% Krit-Chance & x2.0 Krit-Schaden)", "Παθητικό: Ελεύθερος Σκοπευτής (+15% Κρίσιμο & x2.0 Ζημιά)",
+            "Пассив: Тяжелый снайпер (+15% Шанс крита и x2.0 Крит. урон)", "被动：重型狙击（+15% 暴击率 & x2.0 暴击伤害）", "被動：重型狙擊（+15% 暴擊率 & x2.0 暴擊傷害）", "Pasiva: Francotirador (+15% Crítico y Daño Crítico x2.0)", "Passiva: Sniper Pesado (+15% Crítico e Dano Crítico x2.0)", "パッシブ: 重狙撃兵 (会心率+15% & 会心威力x2.0)", "패시브: 중장비 저격수 (치명타 확률 +15% & 치명타 피해 x2.0)");
+
+
         Reg(l, "LANG_NAME",
             "TÜRKÇE", "ENGLISH", "ITALIANO", "FRANÇAIS", "DEUTSCH", "ΕΛΛΗΝΙΚΑ",
             "РУССКИЙ", "简体中文", "繁體中文", "ESPAÑOL", "PORTUGUÊS", "日本語", "한국어");
@@ -708,6 +732,76 @@ public static class LocalizationManager
         Reg(l, "BTN_RETURN_LOBBY",
             "LOBİYE DÖN", "RETURN TO LOBBY", "TORNA ALLA LOBBY", "RETOUR AU SALON", "ZURÜCK ZUR LOBBY", "ΕΠΙΣΤΡΟΦΗ ΣΤΟ ΛΟΜΠΙ",
             "В ЛОББИ", "返回大厅", "返回大廳", "VOLVER AL SALÓN", "VOLTAR AO LOBBY", "ロビーへ戻る", "로비로 돌아가기");
+
+        // ESC Duraklatma Menüsü, Onay Kutusu ve Profesyonel Ayarlar (13 Dil)
+        Reg(l, "PAUSE_TITLE",
+            "OYUN DURAKLATILDI", "GAME PAUSED", "GIOCO IN PAUSA", "JEU EN PAUSE", "SPIEL PAUSIERT", "ΠΑΥΣΗ ΠΑΙΧΝΙΔΙΟΥ",
+            "ПАУЗА", "游戏暂停", "遊戲暫停", "JUEGO EN PAUSA", "JOGO PAUSADO", "ポーズ", "일시정지");
+        Reg(l, "BTN_RESUME",
+            "DEVAM ET", "RESUME", "RIPRENDI", "REPRENDRE", "WEITER", "ΣΥΝΕΧΕΙΑ",
+            "ПРОДОЛЖИТЬ", "继续游戏", "繼續遊戲", "CONTINUAR", "CONTINUAR", "再開する", "계속하기");
+        Reg(l, "BTN_MAIN_MENU",
+            "ANA MENÜYE DÖN", "MAIN MENU", "MENU PRINCIPALE", "MENU PRINCIPAL", "HAUPTMENÜ", "ΚΥΡΙΩΣ ΜΕΝΟΥ",
+            "ГЛАВНОЕ МЕНЮ", "返回主菜单", "返回主選單", "MENÚ PRINCIPAL", "MENU PRINCIPAL", "メインメニュー", "메인 메뉴");
+        Reg(l, "CONFIRM_LEAVE_TITLE",
+            "ANA MENÜYE DÖNÜLSÜN MÜ?", "RETURN TO MAIN MENU?", "TORNARE AL MENU?", "QUITTER LA PARTIE ?", "ZUM HAUPTMENÜ?", "ΕΠΙΣΤΡΟΦΗ ΣΤΟ ΜΕΝΟΥ;",
+            "ВЫЙТИ В ГЛАВНОЕ МЕНЮ?", "确定返回主菜单吗？", "確定返回主選單嗎？", "¿VOLVER AL MENÚ?", "VOLTAR AO MENU?", "メインメニューに戻りますか？", "메인 메뉴로 돌아가시겠습니까?");
+        Reg(l, "CONFIRM_LEAVE_DESC",
+            "Mevcut oyun ilerlemeniz sona erecek. Emin misiniz?", "Your current match progress will end. Are you sure?", "I progressi attuali andranno persi. Sei sicuro?", "Votre progression actuelle sera perdue. Êtes-vous sûr ?", "Dein aktueller Fortschritt geht verloren. Bist du sicher?", "Η πρόοδός σας θα χαθεί. Είστε σίγουροι;",
+            "Текущий прогресс боя будет потерян. Вы уверены?", "当前对局进度将会结束，确定要退出吗？", "當前對局進度將會結束，確定要退出嗎？", "Tu progreso actual terminará. ¿Estás seguro?", "Seu progresso atual será perdido. Tem certeza?", "現在の進行状況は失われます。よろしいですか？", "현재 게임 진행 상황이 종료됩니다. 확실합니까?");
+        Reg(l, "BTN_YES",
+            "EVET", "YES", "SÌ", "OUI", "JA", "ΝΑΙ",
+            "ДА", "是", "是", "SÍ", "SIM", "はい", "예");
+        Reg(l, "BTN_NO",
+            "HAYIR", "NO", "NO", "NON", "NEIN", "ΟΧΙ",
+            "НЕТ", "否", "否", "NO", "NÃO", "いいえ", "아니요");
+
+        // Ayarlar Satır Başlıkları
+        Reg(l, "SET_RESOLUTION",
+            "Ekran Çözünürlüğü", "Resolution", "Risoluzione", "Résolution", "Auflösung", "Ανάλυση",
+            "Разрешение", "屏幕分辨率", "螢幕解析度", "Resolución", "Resolução", "解像度", "해상도");
+        Reg(l, "SET_HERTZ",
+            "Yenileme Hızı (Hz)", "Refresh Rate (Hz)", "Frequenza (Hz)", "Fréquence (Hz)", "Bildwiederholrate (Hz)", "Ρυθμός Ανανέωσης (Hz)",
+            "Частота (Гц)", "刷新率 (Hz)", "刷新率 (Hz)", "Tasa de Refresco (Hz)", "Taxa de Atualização (Hz)", "リフレッシュレート", "주사율 (Hz)");
+        Reg(l, "SET_MONITOR",
+            "Monitör Seçimi", "Target Monitor", "Monitor", "Écran / Moniteur", "Monitor", "Οθόνη",
+            "Монитор", "显示器选择", "顯示器選擇", "Monitor", "Monitor", "モニター選択", "모니터 선택");
+        Reg(l, "SET_FULLSCREEN",
+            "Ekran Modu", "Display Mode", "Modalità Schermo", "Mode d'Affichage", "Anzeigemodus", "Λειτουργία Οθόνης",
+            "Режим экрана", "显示模式", "顯示模式", "Modo de Pantalla", "Modo de Tela", "画面モード", "화면 모드");
+        Reg(l, "MODE_FULLSCREEN",
+            "Tam Ekran", "Fullscreen", "Schermo Intero", "Plein Écran", "Vollbild", "Πλήρης Οθόνη",
+            "Полный экран", "全屏", "全螢幕", "Pantalla Completa", "Tela Cheia", "フルスクリーン", "전체 화면");
+        Reg(l, "MODE_WINDOWED",
+            "Pencere Modu", "Windowed", "Finestra", "Fenêtré", "Fenstermodus", "Παράθυρο",
+            "В окне", "窗口模式", "視窗模式", "Modo Ventana", "Modo Janela", "ウィンドウ", "창 모드");
+        Reg(l, "SET_MASTER_VOL",
+            "Genel Ses", "Master Volume", "Volume Generale", "Volume Principal", "Gesamtlautstärke", "Γενική Ένταση",
+            "Общая громкость", "主音量", "主音量", "Volumen General", "Volume Geral", "マスター音量", "전체 음량");
+        Reg(l, "SET_MUSIC_VOL",
+            "Müzik Sesi", "Music Volume", "Volume Musica", "Volume Musique", "Musiklautstärke", "Ένταση Μουσικής",
+            "Громкость музыки", "音乐音量", "音樂音量", "Volumen de Música", "Volume da Música", "BGM音量", "배경음 음량");
+        Reg(l, "SET_SFX_VOL",
+            "Efekt Sesi", "SFX Volume", "Volume Effetti", "Volume Effets", "Effektlautstärke", "Ένταση Εφέ",
+            "Громкость эффектов", "音效音量", "音效音量", "Volumen de Efectos", "Volume de Efeitos", "効果音", "효과음 음량");
+        Reg(l, "SET_AIM_MODE",
+            "Nişan Modu", "Aim Mode", "Modalità Mira", "Mode de Visée", "Zielmodus", "Λειτουργία Σκόπευσης",
+            "Режим прицеливания", "瞄准模式", "瞄準模式", "Modo de Apuntado", "Modo de Mira", "エイムモード", "조준 모드");
+        Reg(l, "AIM_AUTO",
+            "OTOMATİK NİŞAN", "AUTO AIM", "MIRA AUTOMATICA", "VISÉE AUTO", "AUTO-ZIELEN", "ΑΥΤΟΜΑΤΗ ΣΚΟΠΕΥΣΗ",
+            "АВТОПРИЦЕЛ", "自动瞄准", "自動瞄準", "APUNTADO AUTO", "MIRA AUTOMÁTICA", "オートエイム", "자동 조준");
+        Reg(l, "AIM_MANUAL",
+            "MANUEL NİŞAN (CROSSHAIR)", "MANUAL AIM (CROSSHAIR)", "MIRA MANUALE", "VISÉE MANUELLE", "MANUELLES ZIELEN", "ΧΕΙΡΟΚΙΝΗΤΗ ΣΚΟΠΕΥΣΗ",
+            "РУЧНОЙ ПРИЦЕЛ", "手动瞄准 (准星)", "手動瞄準 (準星)", "APUNTADO MANUAL", "MIRA MANUAL", "マニュアル (照準)", "수동 조준 (조준점)");
+        Reg(l, "SET_CAM_SENS",
+            "Kamera Hassasiyeti", "Camera Sensitivity", "Sensibilità Fotocamera", "Sensibilité Caméra", "Kamera-Empfindlichkeit", "Ευαισθησία Κάμερας",
+            "Чувствительность камеры", "镜头灵敏度", "鏡頭靈敏度", "Sensibilidad de Cámara", "Sensibilidade da Câmera", "カメラ感度", "카메라 감도");
+        Reg(l, "SET_CAM_DIST",
+            "Kamera Uzaklığı", "Camera Distance", "Distanza Fotocamera", "Distance Caméra", "Kamera-Distanz", "Απόσταση Κάμερας",
+            "Дистанция камеры", "镜头距离", "鏡頭距離", "Distancia de Cámara", "Distância da Câmera", "カメラ距離", "카메라 거리");
+        Reg(l, "BTN_RESET_DEFAULTS",
+            "VARSAYILANLARA SIFIRLA", "RESET TO DEFAULTS", "RIPRISTINA PREDEFINITI", "RÉINITIALISER", "ZURÜCKSETZEN", "ΕΠΑΝΑΦΟΡΑ",
+            "ПО УМОЛЧАНИЮ", "恢复默认设置", "恢復預設設定", "RESTABLECER", "RESTAURAR PADRÕES", "初期設定に戻す", "기본값으로 초기화");
     }
 
     public static string Get(string key)
@@ -722,5 +816,574 @@ public static class LocalizationManager
         string pattern = Get(key);
         try { return string.Format(pattern, args); }
         catch { return pattern; }
+    }
+
+    // =======================================================================
+    // KALICI OYUN AYARLARI YÖNETİCİSİ VE MODERN AYARLAR PANELİ OLUŞTURUCUSU 
+    // =======================================================================
+    public static class GameSettingsManager
+    {
+        public static bool IsInitialized = false;
+
+        // Varsayılan (Default) Değerler
+        public const float DEFAULT_MASTER_VOL = 1.0f;
+        public const float DEFAULT_MUSIC_VOL = 0.85f;
+        public const float DEFAULT_SFX_VOL = 1.0f;
+        public const bool DEFAULT_MANUAL_AIM = false; // Varsayılan: Auto Aim (Otomatik Ateş)
+        public const float DEFAULT_CAM_SENS = 3.0f;
+        public const float DEFAULT_CAM_DIST = 6.5f;
+        public const int DEFAULT_HERTZ_INDEX = 2; // 144 Hz
+
+        // Aktif Ayarlar
+        public static int ResolutionIndex = 0;
+        public static int HertzIndex = DEFAULT_HERTZ_INDEX;
+        public static int MonitorIndex = 0;
+        public static bool IsFullscreen = true;
+        public static float MasterVolume = DEFAULT_MASTER_VOL;
+        public static float MusicVolume = DEFAULT_MUSIC_VOL;
+        public static float SfxVolume = DEFAULT_SFX_VOL;
+        public static bool IsManualAim = DEFAULT_MANUAL_AIM;
+        public static float CameraSensitivity = DEFAULT_CAM_SENS;
+        public static float CameraDistance = DEFAULT_CAM_DIST;
+
+        public static readonly int[] SupportedHertz = { 60, 120, 144, 165, 240, 360 };
+        public static List<Vector2Int> AvailableResolutions = new List<Vector2Int>();
+
+        public static Action OnSettingsChanged;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        public static void Init()
+        {
+            if (IsInitialized) return;
+            IsInitialized = true;
+
+            BuildResolutionList();
+            LoadFromPrefs();
+            ApplyAllSettings();
+        }
+
+        public static void BuildResolutionList()
+        {
+            AvailableResolutions.Clear();
+            Resolution[] unityRes = Screen.resolutions;
+            if (unityRes != null && unityRes.Length > 0)
+            {
+                for (int i = 0; i < unityRes.Length; i++)
+                {
+                    Vector2Int candidate = new Vector2Int(unityRes[i].width, unityRes[i].height);
+                    if (candidate.x < 1024 || candidate.y < 720) continue;
+                    if (!AvailableResolutions.Contains(candidate))
+                        AvailableResolutions.Add(candidate);
+                }
+            }
+
+            if (AvailableResolutions.Count == 0)
+            {
+                AvailableResolutions.Add(new Vector2Int(1280, 720));
+                AvailableResolutions.Add(new Vector2Int(1600, 900));
+                AvailableResolutions.Add(new Vector2Int(1920, 1080));
+                AvailableResolutions.Add(new Vector2Int(2560, 1440));
+                AvailableResolutions.Add(new Vector2Int(3840, 2160));
+            }
+        }
+
+        public static void LoadFromPrefs()
+        {
+            if (AvailableResolutions.Count == 0) BuildResolutionList();
+
+            int defaultResIdx = AvailableResolutions.Count - 1;
+            for (int i = 0; i < AvailableResolutions.Count; i++)
+            {
+                if (AvailableResolutions[i].x == Screen.currentResolution.width &&
+                    AvailableResolutions[i].y == Screen.currentResolution.height)
+                {
+                    defaultResIdx = i;
+                    break;
+                }
+            }
+
+            ResolutionIndex = Mathf.Clamp(PlayerPrefs.GetInt("Set_ResIdx", defaultResIdx), 0, Mathf.Max(0, AvailableResolutions.Count - 1));
+            HertzIndex = Mathf.Clamp(PlayerPrefs.GetInt("Set_HzIdx", DEFAULT_HERTZ_INDEX), 0, SupportedHertz.Length - 1);
+            MonitorIndex = Mathf.Clamp(PlayerPrefs.GetInt("Set_MonIdx", 0), 0, Mathf.Max(0, Display.displays.Length - 1));
+            IsFullscreen = PlayerPrefs.GetInt("Set_Fullscreen", 1) == 1;
+
+            MasterVolume = Mathf.Clamp01(PlayerPrefs.GetFloat("Set_MasterVol", DEFAULT_MASTER_VOL));
+            MusicVolume = Mathf.Clamp01(PlayerPrefs.GetFloat("Set_MusicVol", DEFAULT_MUSIC_VOL));
+            SfxVolume = Mathf.Clamp01(PlayerPrefs.GetFloat("Set_SfxVol", DEFAULT_SFX_VOL));
+
+            IsManualAim = PlayerPrefs.GetInt("Set_ManualAim", DEFAULT_MANUAL_AIM ? 1 : 0) == 1;
+            CameraSensitivity = Mathf.Clamp(PlayerPrefs.GetFloat("Set_CamSens", DEFAULT_CAM_SENS), 0.5f, 10.0f);
+            CameraDistance = Mathf.Clamp(PlayerPrefs.GetFloat("Set_CamDist", DEFAULT_CAM_DIST), 3.5f, 11.0f);
+        }
+
+        public static void SaveToPrefs()
+        {
+            PlayerPrefs.SetInt("Set_ResIdx", ResolutionIndex);
+            PlayerPrefs.SetInt("Set_HzIdx", HertzIndex);
+            PlayerPrefs.SetInt("Set_MonIdx", MonitorIndex);
+            PlayerPrefs.SetInt("Set_Fullscreen", IsFullscreen ? 1 : 0);
+
+            PlayerPrefs.SetFloat("Set_MasterVol", MasterVolume);
+            PlayerPrefs.SetFloat("Set_MusicVol", MusicVolume);
+            PlayerPrefs.SetFloat("Set_SfxVol", SfxVolume);
+
+            PlayerPrefs.SetInt("Set_ManualAim", IsManualAim ? 1 : 0);
+            PlayerPrefs.SetFloat("Set_CamSens", CameraSensitivity);
+            PlayerPrefs.SetFloat("Set_CamDist", CameraDistance);
+            PlayerPrefs.Save();
+        }
+
+        public static void ResetToDefaults()
+        {
+            if (AvailableResolutions.Count == 0) BuildResolutionList();
+            ResolutionIndex = Mathf.Max(0, AvailableResolutions.Count - 1);
+            HertzIndex = DEFAULT_HERTZ_INDEX;
+            MonitorIndex = 0;
+            IsFullscreen = true;
+
+            MasterVolume = DEFAULT_MASTER_VOL;
+            MusicVolume = DEFAULT_MUSIC_VOL;
+            SfxVolume = DEFAULT_SFX_VOL;
+
+            IsManualAim = DEFAULT_MANUAL_AIM;
+            CameraSensitivity = DEFAULT_CAM_SENS;
+            CameraDistance = DEFAULT_CAM_DIST;
+
+            SaveToPrefs();
+            ApplyAllSettings();
+        }
+
+        public static void ApplyAllSettings()
+        {
+            if (!Application.isPlaying) return;
+
+            // 1. Çözünürlük, Tam Ekran ve Hertz
+            if (AvailableResolutions.Count == 0) BuildResolutionList();
+            ResolutionIndex = Mathf.Clamp(ResolutionIndex, 0, AvailableResolutions.Count - 1);
+            Vector2Int res = AvailableResolutions[ResolutionIndex];
+            int targetHz = SupportedHertz[Mathf.Clamp(HertzIndex, 0, SupportedHertz.Length - 1)];
+
+            FullScreenMode fsMode = IsFullscreen ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;
+            RefreshRate rr = new RefreshRate() { numerator = (uint)targetHz, denominator = 1u };
+            Screen.SetResolution(res.x, res.y, fsMode, rr);
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = targetHz;
+
+            // 2. Çoklu Monitör Geçişi
+            try
+            {
+                List<DisplayInfo> displayLayout = new List<DisplayInfo>();
+                Screen.GetDisplayLayout(displayLayout);
+                if (displayLayout.Count > 1 && MonitorIndex >= 0 && MonitorIndex < displayLayout.Count)
+                {
+                    DisplayInfo targetDisplay = displayLayout[MonitorIndex];
+                    Screen.MoveMainWindowTo(in targetDisplay, new Vector2Int(targetDisplay.width / 2, targetDisplay.height / 2));
+                }
+            }
+            catch { }
+
+            // 3. Genel Ses, Müzik ve SFX Ses Seviyeleri
+            AudioListener.volume = MasterVolume;
+            ApplyAudioVolumesToSceneSources();
+
+            // 4. Sahnedeki Aktif Kameralar ve Silahlar
+            CameraController[] cams = UnityEngine.Object.FindObjectsByType<CameraController>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            for (int i = 0; i < cams.Length; i++)
+            {
+                if (cams[i] != null)
+                {
+                    cams[i].mouseSensitivity = CameraSensitivity;
+                    cams[i].distance = CameraDistance;
+                }
+            }
+
+            Weapon[] weapons = UnityEngine.Object.FindObjectsByType<Weapon>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            for (int i = 0; i < weapons.Length; i++)
+            {
+                if (weapons[i] != null)
+                {
+                    weapons[i].autoAimAndFire = !IsManualAim;
+                }
+            }
+
+            OnSettingsChanged?.Invoke();
+        }
+
+        public static void ApplyAudioVolumesToSceneSources()
+        {
+            if (!Application.isPlaying) return;
+            AudioSource[] sources = UnityEngine.Object.FindObjectsByType<AudioSource>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            for (int i = 0; i < sources.Length; i++)
+            {
+                AudioSource src = sources[i];
+                if (src == null) continue;
+                string n = src.gameObject.name.ToLowerInvariant();
+                bool isMusic = src.loop || n.Contains("music") || n.Contains("bgm") || n.Contains("muzik") || n.Contains("müzik") || n.Contains("ambient");
+                src.volume = isMusic ? (MusicVolume * MasterVolume) : (SfxVolume * MasterVolume);
+            }
+        }
+
+        // ================================================================
+        // GERÇEK HİYERARŞİ OBJESİ OLARAK MODERN AYARLAR PANELİ İNŞA EDİCİ 
+        // ================================================================
+        public static void BuildOrUpdateSettingsPanelUI(GameObject settingsPanelRoot, bool includeLanguageRow, UnityEngine.Events.UnityAction onCloseClicked)
+        {
+            if (settingsPanelRoot == null) return;
+            Init();
+
+            RectTransform rootRT = settingsPanelRoot.GetComponent<RectTransform>();
+            if (rootRT == null) rootRT = settingsPanelRoot.AddComponent<RectTransform>();
+            rootRT.anchorMin = new Vector2(0.5f, 0.5f);
+            rootRT.anchorMax = new Vector2(0.5f, 0.5f);
+            rootRT.pivot = new Vector2(0.5f, 0.5f);
+            rootRT.anchoredPosition = Vector2.zero;
+            rootRT.sizeDelta = new Vector2(820f, 640f);
+
+            UnityEngine.UI.Image rootBg = settingsPanelRoot.GetComponent<UnityEngine.UI.Image>();
+            if (rootBg == null) rootBg = settingsPanelRoot.AddComponent<UnityEngine.UI.Image>();
+            rootBg.color = new Color(0.08f, 0.11f, 0.16f, 0.97f);
+
+            // Eğer eski dağınık ayar objeleri varsa sadece bizim konteyner dışındakileri gizle
+            Transform contentContainer = settingsPanelRoot.transform.Find("ModernSettings_Content");
+            if (contentContainer == null)
+            {
+                for (int i = 0; i < settingsPanelRoot.transform.childCount; i++)
+                {
+                    Transform ch = settingsPanelRoot.transform.GetChild(i);
+                    if (ch != null && ch.name != "ModernSettings_Content")
+                        ch.gameObject.SetActive(false);
+                }
+
+                GameObject containerObj = new GameObject("ModernSettings_Content");
+                containerObj.transform.SetParent(settingsPanelRoot.transform, false);
+                RectTransform cRT = containerObj.AddComponent<RectTransform>();
+                cRT.anchorMin = Vector2.zero;
+                cRT.anchorMax = Vector2.one;
+                cRT.offsetMin = Vector2.zero;
+                cRT.offsetMax = Vector2.zero;
+                contentContainer = containerObj.transform;
+            }
+            else
+            {
+                // Yeniden inşa/güncelleme için mevcut çocukları temizle
+                for (int i = contentContainer.childCount - 1; i >= 0; i--)
+                {
+                    GameObject chObj = contentContainer.GetChild(i).gameObject;
+                    if (Application.isPlaying) UnityEngine.Object.Destroy(chObj);
+                    else UnityEngine.Object.DestroyImmediate(chObj);
+                }
+            }
+
+            // Üst Başlık
+            TextMeshProUGUI headerTxt = CreateText(contentContainer, "Header_Title", LocalizationManager.Get("BTN_SETTINGS"), new Vector2(0f, 282f), new Vector2(600f, 40f), 26f, new Color(0.48f, 0.91f, 1f, 1f), TextAlignmentOptions.Center);
+            AddLocalizedKey(headerTxt, "BTN_SETTINGS");
+
+            float curY = 232f;
+            float rowStep = 44f;
+
+            // 1. DİL SEÇİMİ (SADECE ANA MENÜDE AÇIK, OYUN İÇİNDE KAPALI!)
+            TextMeshProUGUI langValTxt = null;
+            if (includeLanguageRow)
+            {
+                CreateSelectorRow(contentContainer, "Row_Language", "LBL_LANGUAGE", curY,
+                    out langValTxt,
+                    () => { LocalizationManager.PreviousLanguage(); },
+                    () => { LocalizationManager.NextLanguage(); });
+                curY -= rowStep;
+            }
+
+            // 2. EKRAN ÇÖZÜNÜRLÜĞÜ
+            CreateSelectorRow(contentContainer, "Row_Resolution", "SET_RESOLUTION", curY,
+                out TextMeshProUGUI resValTxt,
+                () => {
+                    if (AvailableResolutions.Count == 0) BuildResolutionList();
+                    ResolutionIndex = (ResolutionIndex - 1 + AvailableResolutions.Count) % AvailableResolutions.Count;
+                    SaveToPrefs(); ApplyAllSettings();
+                },
+                () => {
+                    if (AvailableResolutions.Count == 0) BuildResolutionList();
+                    ResolutionIndex = (ResolutionIndex + 1) % AvailableResolutions.Count;
+                    SaveToPrefs(); ApplyAllSettings();
+                });
+            curY -= rowStep;
+
+            // 3. YENİLEME HIZI (HERTZ) & EKRAN MODU
+            CreateSelectorRow(contentContainer, "Row_Hertz", "SET_HERTZ", curY,
+                out TextMeshProUGUI hzValTxt,
+                () => {
+                    HertzIndex = (HertzIndex - 1 + SupportedHertz.Length) % SupportedHertz.Length;
+                    SaveToPrefs(); ApplyAllSettings();
+                },
+                () => {
+                    HertzIndex = (HertzIndex + 1) % SupportedHertz.Length;
+                    SaveToPrefs(); ApplyAllSettings();
+                });
+            curY -= rowStep;
+
+            CreateSelectorRow(contentContainer, "Row_Fullscreen", "SET_FULLSCREEN", curY,
+                out TextMeshProUGUI fsValTxt,
+                () => { IsFullscreen = !IsFullscreen; SaveToPrefs(); ApplyAllSettings(); },
+                () => { IsFullscreen = !IsFullscreen; SaveToPrefs(); ApplyAllSettings(); });
+            curY -= rowStep;
+
+            // 4. MONİTÖR SEÇİMİ (2+ Monitör Varsa Geçiş Yapar)
+            CreateSelectorRow(contentContainer, "Row_Monitor", "SET_MONITOR", curY,
+                out TextMeshProUGUI monValTxt,
+                () => {
+                    int maxMon = Mathf.Max(1, Display.displays.Length);
+                    MonitorIndex = (MonitorIndex - 1 + maxMon) % maxMon;
+                    SaveToPrefs(); ApplyAllSettings();
+                },
+                () => {
+                    int maxMon = Mathf.Max(1, Display.displays.Length);
+                    MonitorIndex = (MonitorIndex + 1) % maxMon;
+                    SaveToPrefs(); ApplyAllSettings();
+                });
+            curY -= rowStep;
+
+            // 5. NİŞAN MODU (AUTO AIM vs MANUEL AIM + CROSSHAIR)
+            CreateSelectorRow(contentContainer, "Row_AimMode", "SET_AIM_MODE", curY,
+                out TextMeshProUGUI aimValTxt,
+                () => { IsManualAim = !IsManualAim; SaveToPrefs(); ApplyAllSettings(); },
+                () => { IsManualAim = !IsManualAim; SaveToPrefs(); ApplyAllSettings(); });
+            curY -= rowStep;
+
+            // 6. SES SLIDER'LARI (Genel Ses, Müzik Sesi, Efekt Sesi)
+            UnityEngine.UI.Slider masterSlider = CreateSliderRow(contentContainer, "Row_MasterVol", "SET_MASTER_VOL", curY, 0f, 1f, MasterVolume,
+                out TextMeshProUGUI masterValTxt,
+                (val) => { MasterVolume = val; SaveToPrefs(); ApplyAllSettings(); });
+            curY -= rowStep;
+
+            UnityEngine.UI.Slider musicSlider = CreateSliderRow(contentContainer, "Row_MusicVol", "SET_MUSIC_VOL", curY, 0f, 1f, MusicVolume,
+                out TextMeshProUGUI musicValTxt,
+                (val) => { MusicVolume = val; SaveToPrefs(); ApplyAllSettings(); });
+            curY -= rowStep;
+
+            UnityEngine.UI.Slider sfxSlider = CreateSliderRow(contentContainer, "Row_SfxVol", "SET_SFX_VOL", curY, 0f, 1f, SfxVolume,
+                out TextMeshProUGUI sfxValTxt,
+                (val) => { SfxVolume = val; SaveToPrefs(); ApplyAllSettings(); });
+            curY -= rowStep;
+
+            // 7. KAMERA HASSASİYETİ & KAMERA UZAKLIĞI SLIDER'LARI
+            UnityEngine.UI.Slider sensSlider = CreateSliderRow(contentContainer, "Row_CamSens", "SET_CAM_SENS", curY, 0.5f, 10.0f, CameraSensitivity,
+                out TextMeshProUGUI sensValTxt,
+                (val) => { CameraSensitivity = val; SaveToPrefs(); ApplyAllSettings(); });
+            curY -= rowStep;
+
+            UnityEngine.UI.Slider distSlider = CreateSliderRow(contentContainer, "Row_CamDist", "SET_CAM_DIST", curY, 3.5f, 11.0f, CameraDistance,
+                out TextMeshProUGUI distValTxt,
+                (val) => { CameraDistance = val; SaveToPrefs(); ApplyAllSettings(); });
+
+            // ALT BUTONLAR: VARSAYILANLARA SIFIRLA & GERİ DÖN / KAPAT
+            UnityEngine.UI.Button resetBtn = CreateActionBtn(contentContainer, "Btn_ResetDefaults", "BTN_RESET_DEFAULTS", new Vector2(-135f, -276f), new Vector2(240f, 42f), new Color(0.22f, 0.28f, 0.36f, 1f), Color.white);
+            UnityEngine.UI.Button closeBtn = CreateActionBtn(contentContainer, "Btn_CloseSettings", "BTN_BACK", new Vector2(135f, -276f), new Vector2(210f, 42f), new Color(0.20f, 0.78f, 0.42f, 1f), Color.white);
+
+            void RefreshVisualLabels()
+            {
+                if (AvailableResolutions.Count == 0) BuildResolutionList();
+                if (langValTxt != null)
+                {
+                    LocalizationManager.EnsureFontSupportForText(langValTxt);
+                    langValTxt.text = LocalizationManager.Get("LANG_NAME");
+                }
+                if (resValTxt != null && AvailableResolutions.Count > 0)
+                {
+                    Vector2Int r = AvailableResolutions[Mathf.Clamp(ResolutionIndex, 0, AvailableResolutions.Count - 1)];
+                    resValTxt.text = $"{r.x} x {r.y}";
+                }
+                if (hzValTxt != null)
+                {
+                    int hz = SupportedHertz[Mathf.Clamp(HertzIndex, 0, SupportedHertz.Length - 1)];
+                    hzValTxt.text = $"{hz} Hz";
+                }
+                if (fsValTxt != null)
+                {
+                    LocalizationManager.EnsureFontSupportForText(fsValTxt);
+                    fsValTxt.text = IsFullscreen ? LocalizationManager.Get("MODE_FULLSCREEN") : LocalizationManager.Get("MODE_WINDOWED");
+                }
+                if (monValTxt != null)
+                {
+                    int totalMon = Mathf.Max(1, Display.displays.Length);
+                    monValTxt.text = $"Display {Mathf.Clamp(MonitorIndex + 1, 1, totalMon)} / {totalMon}";
+                }
+                if (aimValTxt != null)
+                {
+                    LocalizationManager.EnsureFontSupportForText(aimValTxt);
+                    aimValTxt.text = IsManualAim ? LocalizationManager.Get("AIM_MANUAL") : LocalizationManager.Get("AIM_AUTO");
+                    aimValTxt.color = IsManualAim ? new Color(1f, 0.86f, 0.28f, 1f) : new Color(0.45f, 1f, 0.58f, 1f);
+                }
+                if (masterValTxt != null) masterValTxt.text = $"%{Mathf.RoundToInt(MasterVolume * 100f)}";
+                if (musicValTxt != null) musicValTxt.text = $"%{Mathf.RoundToInt(MusicVolume * 100f)}";
+                if (sfxValTxt != null) sfxValTxt.text = $"%{Mathf.RoundToInt(SfxVolume * 100f)}";
+                if (sensValTxt != null) sensValTxt.text = $"{CameraSensitivity:0.0}";
+                if (distValTxt != null) distValTxt.text = $"{CameraDistance:0.0}m";
+
+                if (masterSlider != null) masterSlider.SetValueWithoutNotify(MasterVolume);
+                if (musicSlider != null) musicSlider.SetValueWithoutNotify(MusicVolume);
+                if (sfxSlider != null) sfxSlider.SetValueWithoutNotify(SfxVolume);
+                if (sensSlider != null) sensSlider.SetValueWithoutNotify(CameraSensitivity);
+                if (distSlider != null) distSlider.SetValueWithoutNotify(CameraDistance);
+            }
+
+            resetBtn.onClick.AddListener(() => {
+                ResetToDefaults();
+                RefreshVisualLabels();
+            });
+
+            if (onCloseClicked != null)
+                closeBtn.onClick.AddListener(onCloseClicked);
+
+            OnSettingsChanged -= RefreshVisualLabels;
+            OnSettingsChanged += RefreshVisualLabels;
+            LocalizationManager.OnLanguageChanged -= RefreshVisualLabels;
+            LocalizationManager.OnLanguageChanged += RefreshVisualLabels;
+
+            RefreshVisualLabels();
+        }
+
+        private static void CreateSelectorRow(Transform parent, string rowName, string labelKey, float posY, out TextMeshProUGUI valueText, UnityEngine.Events.UnityAction onPrev, UnityEngine.Events.UnityAction onNext)
+        {
+            GameObject rowObj = new GameObject(rowName);
+            rowObj.transform.SetParent(parent, false);
+            RectTransform rt = rowObj.AddComponent<RectTransform>();
+            rt.anchoredPosition = new Vector2(0f, posY);
+            rt.sizeDelta = new Vector2(740f, 38f);
+
+            UnityEngine.UI.Image rowBg = rowObj.AddComponent<UnityEngine.UI.Image>();
+            rowBg.color = new Color(0.12f, 0.16f, 0.23f, 0.88f);
+
+            TextMeshProUGUI lbl = CreateText(rowObj.transform, "Label", LocalizationManager.Get(labelKey), new Vector2(-180f, 0f), new Vector2(340f, 34f), 17f, Color.white, TextAlignmentOptions.Left);
+            AddLocalizedKey(lbl, labelKey);
+
+            UnityEngine.UI.Button prevBtn = CreateActionBtn(rowObj.transform, "Btn_Prev", "<", new Vector2(35f, 0f), new Vector2(40f, 32f), new Color(0.20f, 0.27f, 0.38f, 1f), Color.white);
+            valueText = CreateText(rowObj.transform, "ValueText", "-", new Vector2(185f, 0f), new Vector2(240f, 34f), 16.5f, new Color(1f, 0.90f, 0.40f, 1f), TextAlignmentOptions.Center);
+            UnityEngine.UI.Button nextBtn = CreateActionBtn(rowObj.transform, "Btn_Next", ">", new Vector2(335f, 0f), new Vector2(40f, 32f), new Color(0.20f, 0.27f, 0.38f, 1f), Color.white);
+
+            prevBtn.onClick.AddListener(onPrev);
+            nextBtn.onClick.AddListener(onNext);
+        }
+
+        private static UnityEngine.UI.Slider CreateSliderRow(Transform parent, string rowName, string labelKey, float posY, float minVal, float maxVal, float curVal, out TextMeshProUGUI valueText, UnityEngine.Events.UnityAction<float> onValueChanged)
+        {
+            GameObject rowObj = new GameObject(rowName);
+            rowObj.transform.SetParent(parent, false);
+            RectTransform rt = rowObj.AddComponent<RectTransform>();
+            rt.anchoredPosition = new Vector2(0f, posY);
+            rt.sizeDelta = new Vector2(740f, 38f);
+
+            UnityEngine.UI.Image rowBg = rowObj.AddComponent<UnityEngine.UI.Image>();
+            rowBg.color = new Color(0.12f, 0.16f, 0.23f, 0.88f);
+
+            TextMeshProUGUI lbl = CreateText(rowObj.transform, "Label", LocalizationManager.Get(labelKey), new Vector2(-180f, 0f), new Vector2(340f, 34f), 17f, Color.white, TextAlignmentOptions.Left);
+            AddLocalizedKey(lbl, labelKey);
+
+            GameObject sliderObj = new GameObject("Slider");
+            sliderObj.transform.SetParent(rowObj.transform, false);
+            RectTransform sRT = sliderObj.AddComponent<RectTransform>();
+            sRT.anchoredPosition = new Vector2(145f, 0f);
+            sRT.sizeDelta = new Vector2(240f, 18f);
+
+            UnityEngine.UI.Image sBg = sliderObj.AddComponent<UnityEngine.UI.Image>();
+            sBg.color = new Color(0.06f, 0.08f, 0.12f, 1f);
+
+            GameObject fillArea = new GameObject("Fill Area");
+            fillArea.transform.SetParent(sliderObj.transform, false);
+            RectTransform faRT = fillArea.AddComponent<RectTransform>();
+            faRT.anchorMin = Vector2.zero; faRT.anchorMax = Vector2.one;
+            faRT.offsetMin = new Vector2(2f, 2f); faRT.offsetMax = new Vector2(-2f, -2f);
+
+            GameObject fillObj = new GameObject("Fill");
+            fillObj.transform.SetParent(fillArea.transform, false);
+            RectTransform fRT = fillObj.AddComponent<RectTransform>();
+            fRT.anchorMin = Vector2.zero; fRT.anchorMax = Vector2.one;
+            fRT.offsetMin = Vector2.zero; fRT.offsetMax = Vector2.zero;
+            UnityEngine.UI.Image fillImg = fillObj.AddComponent<UnityEngine.UI.Image>();
+            fillImg.color = new Color(0.22f, 0.82f, 0.98f, 1f);
+
+            GameObject handleObj = new GameObject("Handle");
+            handleObj.transform.SetParent(sliderObj.transform, false);
+            RectTransform hRT = handleObj.AddComponent<RectTransform>();
+            hRT.sizeDelta = new Vector2(18f, 26f);
+            UnityEngine.UI.Image handleImg = handleObj.AddComponent<UnityEngine.UI.Image>();
+            handleImg.color = Color.white;
+
+            UnityEngine.UI.Slider slider = sliderObj.AddComponent<UnityEngine.UI.Slider>();
+            slider.fillRect = fRT;
+            slider.handleRect = hRT;
+            slider.targetGraphic = handleImg;
+            slider.minValue = minVal;
+            slider.maxValue = maxVal;
+            slider.value = curVal;
+
+            valueText = CreateText(rowObj.transform, "ValueText", "", new Vector2(315f, 0f), new Vector2(80f, 34f), 16f, new Color(0.48f, 0.91f, 1f, 1f), TextAlignmentOptions.Right);
+
+            slider.onValueChanged.AddListener(onValueChanged);
+            return slider;
+        }
+
+        private static TextMeshProUGUI CreateText(Transform parent, string name, string content, Vector2 pos, Vector2 size, float fontSize, Color color, TextAlignmentOptions align)
+        {
+            GameObject obj = new GameObject(name);
+            obj.transform.SetParent(parent, false);
+            RectTransform rt = obj.AddComponent<RectTransform>();
+            rt.anchoredPosition = pos;
+            rt.sizeDelta = size;
+
+            TextMeshProUGUI tmp = obj.AddComponent<TextMeshProUGUI>();
+            LocalizationManager.EnsureFontSupportForText(tmp);
+            tmp.text = content;
+            tmp.fontSize = fontSize;
+            tmp.fontStyle = FontStyles.Bold;
+            tmp.color = color;
+            tmp.alignment = align;
+            return tmp;
+        }
+
+        private static UnityEngine.UI.Button CreateActionBtn(Transform parent, string name, string labelOrKey, Vector2 pos, Vector2 size, Color bgColor, Color txtColor)
+        {
+            GameObject btnObj = new GameObject(name);
+            btnObj.transform.SetParent(parent, false);
+            RectTransform rt = btnObj.AddComponent<RectTransform>();
+            rt.anchoredPosition = pos;
+            rt.sizeDelta = size;
+
+            UnityEngine.UI.Image img = btnObj.AddComponent<UnityEngine.UI.Image>();
+            img.color = bgColor;
+
+            UnityEngine.UI.Button btn = btnObj.AddComponent<UnityEngine.UI.Button>();
+            btn.targetGraphic = img;
+
+            GameObject txtObj = new GameObject("Text (TMP)");
+            txtObj.transform.SetParent(btnObj.transform, false);
+            RectTransform txtRT = txtObj.AddComponent<RectTransform>();
+            txtRT.anchorMin = Vector2.zero; txtRT.anchorMax = Vector2.one;
+            txtRT.offsetMin = Vector2.zero; txtRT.offsetMax = Vector2.zero;
+
+            TextMeshProUGUI tmp = txtObj.AddComponent<TextMeshProUGUI>();
+            LocalizationManager.EnsureFontSupportForText(tmp);
+            tmp.fontSize = 15.5f;
+            tmp.fontStyle = FontStyles.Bold;
+            tmp.color = txtColor;
+            tmp.alignment = TextAlignmentOptions.Center;
+
+            if (labelOrKey.StartsWith("BTN_") || labelOrKey.StartsWith("SET_"))
+            {
+                tmp.text = LocalizationManager.Get(labelOrKey);
+                AddLocalizedKey(tmp, labelOrKey);
+            }
+            else
+            {
+                tmp.text = labelOrKey;
+            }
+            return btn;
+        }
+
+        private static void AddLocalizedKey(TextMeshProUGUI tmp, string key)
+        {
+            if (tmp == null || string.IsNullOrEmpty(key)) return;
+            LocalizedText loc = tmp.GetComponent<LocalizedText>();
+            if (loc == null) loc = tmp.gameObject.AddComponent<LocalizedText>();
+            loc.SetKey(key);
+        }
     }
 }

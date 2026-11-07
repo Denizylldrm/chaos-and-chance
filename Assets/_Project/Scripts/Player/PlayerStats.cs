@@ -78,6 +78,10 @@ public class PlayerStats : MonoBehaviour
     public float projectileSizeMultiplier = 1f;
     public float projectileSpeedMultiplier = 1f;
     public int ricochetUpgradeCount = 0;
+    [Tooltip("0 ise düþmanlarý geri itmez. Maðazadan geliþtirildikçe düþmanlarý geri savurur.")]
+    public float knockbackForce = 0f;
+
+
 
     [Header("Elit Düþman ve Risk/Ödül Çarpanlarý")]
     public float eliteDamageMultiplier = 1f;
@@ -96,6 +100,7 @@ public class PlayerStats : MonoBehaviour
         if (!initializedExternally)
         {
             ApplySelectedCharacter();
+            ApplyCharacterInnatePassives();
             currentHealth = maxHealth;
             AssignPlayerTag();
         }
@@ -300,6 +305,9 @@ public class PlayerStats : MonoBehaviour
             baseJumpForceRef = Mathf.Max(1f, data.baseJumpForce);
             characterDisplayName = data.GetLocalizedName();
         }
+
+        // Karakterin doðuþtan gelen özel istatistik ve pasif yeteneklerini uygula
+        ApplyCharacterInnatePassives();
 
         playerDisplayName = GameSessionManager.Instance != null
             ? GameSessionManager.Instance.GetPlayerName(playerSlotIndex)
@@ -576,5 +584,84 @@ public class PlayerStats : MonoBehaviour
     public void AddGold(int amount)
     {
         AddPersonalGold(amount);
+    }
+
+    private bool innatePassivesApplied = false;
+
+    public void ApplyCharacterInnatePassives()
+    {
+        if (innatePassivesApplied) return;
+        innatePassivesApplied = true;
+
+        string check = gameObject.name.ToLowerInvariant();
+        if (assignedCharacterData != null)
+        {
+            check += " " + assignedCharacterData.name.ToLowerInvariant() + " " + assignedCharacterData.characterName.ToLowerInvariant();
+        }
+
+        if (check.Contains("archer") || check.Contains("okcu") || check.Contains("okçu") || check.Contains("bow"))
+        {
+            maxHealth = 90f;
+            moveSpeed = 11.2f;
+            critChance += 20f;
+            critDamageMultiplier = 1.65f;
+            ricochetUpgradeCount += 1;
+            projectileSpeedMultiplier += 0.20f;
+        }
+        else if (check.Contains("chimp") || check.Contains("monkey") || check.Contains("maymun") || check.Contains("muz") || check.Contains("fast"))
+        {
+            maxHealth = 95f;
+            moveSpeed = 13.5f;
+            jumpForce = 5.2f;
+            jumpDistance = 10.5f;
+            bonusAirJumps += 1;
+            attackSpeedMultiplier += 0.15f;
+        }
+        else if (check.Contains("knight") || check.Contains("sovalye") || check.Contains("þövalye") || check.Contains("tank"))
+        {
+            maxHealth = 160f;
+            moveSpeed = 9.2f;
+            armor += 35f;
+            lifeStealPercent += 5f;
+            damageMultiplier = 1.15f;
+            knockbackForce += 2.5f; // Þövalye aðýr kýlýcýyla hafif geri itmeyle baþlar
+        }
+        else if (check.Contains("diver") || check.Contains("dalgic") || check.Contains("dalgýç"))
+        {
+            maxHealth = 130f;
+            moveSpeed = 9.5f;
+            armor += 20f;
+            eliteDamageMultiplier += 0.35f;
+            projectileSizeMultiplier += 0.25f;
+            knockbackForce += 1.5f; // Aðýr zýpkýn hafif geri itme verir
+        }
+        else if (check.Contains("magic") || check.Contains("mage") || check.Contains("buyucu") || check.Contains("büyücü") || check.Contains("wizard"))
+        {
+            maxHealth = 85f;
+            moveSpeed = 10.2f;
+            damageMultiplier = 1.15f;
+            ricochetUpgradeCount += 1;
+            projectileSizeMultiplier += 0.15f;
+        }
+        else if (check.Contains("soldier") || check.Contains("asker"))
+        {
+            maxHealth = 110f;
+            moveSpeed = 10.0f;
+            damageMultiplier = 1.20f;
+            critChance += 15f;
+            critDamageMultiplier = 2.0f;
+        }
+        else if (check.Contains("arch") || check.Contains("arkeolog") || check.Contains("arcaeolog"))
+        {
+            maxHealth = 105f;
+            moveSpeed = 10.5f;
+            goldGainMultiplier += 0.25f;
+            bonusGoldMagnetRange += 4f;
+            luck += 15f;
+        }
+
+        baseMoveSpeedRef = Mathf.Max(1f, moveSpeed);
+        baseJumpForceRef = Mathf.Max(1f, jumpForce);
+        UpdateMitigationDisplay();
     }
 }

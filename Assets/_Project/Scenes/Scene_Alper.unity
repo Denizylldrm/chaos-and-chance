@@ -189,6 +189,14 @@ MonoBehaviour:
   minVerticalAngle: -15
   maxVerticalAngle: 60
   smoothTime: 0.04
+  enableWallCollision: 1
+  collisionRadius: 0.25
+  minCameraDistance: 0.45
+  wallPullOffset: 0.2
+  collisionLayers:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  minYOffsetFromTarget: -0.35
 --- !u!114 &130872489
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1236,13 +1244,23 @@ MonoBehaviour:
   - enemyPrefab: {fileID: 4717053061818849719, guid: 57fc406b52275ec42b07f96f80723f8d, type: 3}
     spawnWeight: 80
     unlockTime: 0
+    isEliteEnemy: 0
   - enemyPrefab: {fileID: 4717053061818849719, guid: 50ba03932f66b52489c8b19e569639b6, type: 3}
     spawnWeight: 20
     unlockTime: 30
+    isEliteEnemy: 0
   spawnRadius: 25
   scaleWithPlayerCount: 1
-  timePerDifficultyLevel: 30
+  bossPrefabs: []
+  bossSpawnInterval: 600
+  baseBossHealth: 2200
+  baseBossDamage: 32
+  baseBossArmor: 22
+  baseBossSpeed: 4.3
   baseSpawnInterval: 2
+  baseMaxActiveEnemies: 8
+  extraMaxEnemiesPerLevel: 3
+  timePerDifficultyLevel: 30
   bonusHealthPerLevel: 15
   bonusDamagePerLevel: 3
   bonusArmorPerLevel: 2
@@ -1810,10 +1828,53 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 38793117bcc7d494b8ad4176dc1a3be5, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::UIManager
+  personalGoldText: {fileID: 0}
   sharedGoldText: {fileID: 862499435}
   healthBar: {fileID: 1860095084}
   healthText: {fileID: 1465418817}
   timerText: {fileID: 173136851}
+  bossHealthBarContainer: {fileID: 0}
+  bossHealthSlider: {fileID: 0}
+  bossNameText: {fileID: 0}
+  bossHealthValueText: {fileID: 0}
+  holdTabToShow: 1
+  tabStatsPanel: {fileID: 0}
+  tabCloseButton: {fileID: 0}
+  tabPlayerSlotCards:
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  tabPlayerNameTexts:
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  tabPlayerPortraitImages:
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  tabPlayerKillTexts:
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  tabStatsHeaderTitleText: {fileID: 0}
+  tabPersonalStatsText: {fileID: 0}
+  tabPlayersScoreText: {fileID: 0}
+  reviveInteractDistance: 3.2
+  reviveHudContainer: {fileID: 0}
+  revivePromptText: {fileID: 0}
+  reviveProgressBar: {fileID: 0}
+  reviveBarFillImage: {fileID: 0}
+  reviveTimerText: {fileID: 0}
+  spectatorInfoText: {fileID: 0}
+  gameOverModalPanel: {fileID: 0}
+  gameOverTitleText: {fileID: 0}
+  gameOverSummaryText: {fileID: 0}
+  playAgainButton: {fileID: 0}
+  returnToLobbyButton: {fileID: 0}
 --- !u!114 &1848919371
 MonoBehaviour:
   m_ObjectHideFlags: 0
