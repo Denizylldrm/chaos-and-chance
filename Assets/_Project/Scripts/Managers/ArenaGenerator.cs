@@ -11,7 +11,8 @@ public class ArenaGenerator : MonoBehaviour
         Flat,
         RampUp,
         RampDown,
-        Jackpot
+        Jackpot,
+        Market
     }
 
     //Haritadaki her (x,z) karesinni hafýzasý.
@@ -35,6 +36,8 @@ public class ArenaGenerator : MonoBehaviour
     [SerializeField] private GameObject flatTilePrefab; 
     [SerializeField] private GameObject rampTilePrefab;
     [SerializeField] private GameObject jackpotTilePrefab;
+    [SerializeField] private GameObject marketCabinPrefab;
+    [SerializeField] private float marketYOffset = 0.88f; //prefabin kendi yüksekliði böyle olduðu için
 
     [Header("Çevre duvarlarý")]
     [SerializeField] private GameObject edgeTilePrefab;
@@ -52,6 +55,7 @@ public class ArenaGenerator : MonoBehaviour
     // harita planýný sahneye dizmeden önce hafýzada tutacaðýmýz 2 boyutlu tablo.
     private CellData[,] gridPlan;
 
+    private GameObject spawnedMarketInstance;
     private void Start()
     {
         // Online oyunda tüm oyuncularda %100 ayný haritanýn oluþmasý için ortak tohumu (sharedMapSeed) kullan!
@@ -66,8 +70,14 @@ public class ArenaGenerator : MonoBehaviour
         GenerateMap(mapSeed);
     }
 
+ 
     public void GenerateMap(int seed)
     {
+        for (int i = transform.childCount - 1; i >= 0; i--)
+        {
+            Destroy(transform.GetChild(i).gameObject);
+        }
+        if (spawnedMarketInstance != null) Destroy(spawnedMarketInstance);
         Random.InitState(seed);
         gridPlan = new CellData[gridSize, gridSize];
 
@@ -220,23 +230,55 @@ public class ArenaGenerator : MonoBehaviour
             }
         }
 
-        // 3. Oluþan tüm Düzlüklerin arasýndan rastgele 1 tanesini JACKPOT seç
+        // 3. KÖR KUYU ÖNLEYÝCÝ: Etrafýndaki tüm komþulardan alçakta kalmýþ ve hiçbir giriþ-çýkýþý olmayan çukurlarý kapat
+        for (int pass = 0; pass < 2; pass++)
+        {
+            for (int x = 1; x < gridSize - 1; x++)
+            {
+                for (int z = 1; z < gridSize - 1; z++)
+                {
+                    if (gridPlan[x, z].type == TileType.Flat && !HasValidEntryOrExit(x, z, dirs, dirAngles))
+                    {
+                        // Çýkýþý olmayan çukur karesini, komþu olduðu en uygun düzlüðün yüksekliðine çýkar
+                        int neighborFlatHeight = GetAccessibleNeighborFlatHeight(x, z, dirs);
+                        gridPlan[x, z].startHeight = neighborFlatHeight;
+                        gridPlan[x, z].endHeight = neighborFlatHeight;
+                    }
+                }
+            }
+        }
+
+        // 4. Sadece GÝRÝÞ-ÇIKIÞ YOLU OLAN (HasValidEntryOrExit) Düzlüklerin arasýndan JACKPOT ve MARKET seç!
         List<Vector2Int> validFlatSpots = new List<Vector2Int>();
         for (int x = 1; x < gridSize - 1; x++)
         {
             for (int z = 1; z < gridSize - 1; z++)
             {
-                if (gridPlan[x, z].type == TileType.Flat)
+                if (gridPlan[x, z].type == TileType.Flat && HasValidEntryOrExit(x, z, dirs, dirAngles))
                 {
                     validFlatSpots.Add(new Vector2Int(x, z));
                 }
             }
         }
 
+        // A) Jackpot Seçimi
         if (validFlatSpots.Count > 0)
         {
-            Vector2Int chosenSpot = validFlatSpots[Random.Range(0, validFlatSpots.Count)];
-            gridPlan[chosenSpot.x, chosenSpot.y].type = TileType.Jackpot;
+            int jackpotIdx = Random.Range(0, validFlatSpots.Count);
+            Vector2Int chosenJackpot = validFlatSpots[jackpotIdx];
+            gridPlan[chosenJackpot.x, chosenJackpot.y].type = TileType.Jackpot;
+            validFlatSpots.RemoveAt(jackpotIdx);
+        }
+
+        // B) Market Seçimi
+        if (validFlatSpots.Count > 0)
+        {
+            int marketIdx = Random.Range(0, validFlatSpots.Count);
+            Vector2Int chosenMarket = validFlatSpots[marketIdx];
+            int marketHeight = gridPlan[chosenMarket.x, chosenMarket.y].startHeight;
+
+            gridPlan[chosenMarket.x, chosenMarket.y].type = TileType.Market;
+            gridPlan[chosenMarket.x, chosenMarket.y].rotationY = Random.Range(0, 4) * 90f;
         }
     }
 
@@ -244,12 +286,75 @@ public class ArenaGenerator : MonoBehaviour
     {
         return pos.x >= 1 && pos.x < gridSize - 1 && pos.y >= 1 && pos.y < gridSize - 1;
     }
+    // Bir düzlüðün en az 1 yönden yürüyerek giriþ-çýkýþ yolu (ayný katta düzlük veya kendisine baðlanan rampa) var mý kontrol eder
+    private bool HasValidEntryOrExit(int x, int z, Vector2Int[] dirs, float[] dirAngles)
+    {
+        int myHeight = gridPlan[x, z].startHeight;
+
+        for (int i = 0; i < 4; i++)
+        {
+            Vector2Int nPos = new Vector2Int(x + dirs[i].x, z + dirs[i].y);
+            if (!IsInnerCell(nPos)) continue;
+
+            CellData neighbor = gridPlan[nPos.x, nPos.y];
+
+            // 1. Komþu kare düz bir alansa ve bizimle ayný kattaysa buradan yürüyerek girilip çýkýlabilir!
+            if ((neighbor.type == TileType.Flat || neighbor.type == TileType.Jackpot || neighbor.type == TileType.Market)
+                && neighbor.startHeight == myHeight)
+            {
+                return true;
+            }
+
+            // 2. Komþu kare bir Rampaysa, rampanýn yönü bizim kareye doðru mu ve yüksekliði bizim kata baðlanýyor mu?
+            if (neighbor.type == TileType.RampUp || neighbor.type == TileType.RampDown)
+            {
+                float angleFromMeToNeighbor = dirAngles[i];
+                float angleFromNeighborToMe = (angleFromMeToNeighbor + 180f) % 360f;
+
+                // Rampa bizim kareyle ayný doðrultuda (yan duvarý deðil, aðýz kýsmý bize dönük) ve katýmýzla eþleþiyor mu?
+                bool connectsFromStart = Mathf.Abs(Mathf.DeltaAngle(neighbor.rotationY, angleFromMeToNeighbor)) < 5f && neighbor.startHeight == myHeight;
+                bool connectsFromEnd = Mathf.Abs(Mathf.DeltaAngle(neighbor.rotationY, angleFromNeighborToMe)) < 5f && neighbor.endHeight == myHeight;
+
+                if (connectsFromStart || connectsFromEnd)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    // Kapalý kalan bir çukur karesini, etrafýndaki en yakýn düzlüðün katýna eþitleyerek çýkýþ yolu açar
+    private int GetAccessibleNeighborFlatHeight(int x, int z, Vector2Int[] dirs)
+    {
+        int bestHeight = gridPlan[x, z].startHeight;
+        int minDiff = 999;
+
+        for (int i = 0; i < 4; i++)
+        {
+            Vector2Int nPos = new Vector2Int(x + dirs[i].x, z + dirs[i].y);
+            if (!IsInnerCell(nPos)) continue;
+
+            CellData neighbor = gridPlan[nPos.x, nPos.y];
+            if (neighbor.type == TileType.Flat || neighbor.type == TileType.Jackpot || neighbor.type == TileType.Market)
+            {
+                int diff = Mathf.Abs(neighbor.startHeight - gridPlan[x, z].startHeight);
+                if (diff > 0 && diff < minDiff)
+                {
+                    minDiff = diff;
+                    bestHeight = neighbor.startHeight;
+                }
+            }
+        }
+        return bestHeight;
+    }
     private void BuildMapFromPlan()
     {
         float startOffset = (gridSize - 1) * tileSize * 0.5f;
         int maxIndex = gridSize - 1;
 
-        for (int x = 0; x < gridSize; x++) 
+        for (int x = 0; x < gridSize; x++)
         {
             for (int z = 0; z < gridSize; z++)
             {
@@ -259,41 +364,69 @@ public class ArenaGenerator : MonoBehaviour
                 bool isXEdge = (x == 0 || x == maxIndex);
                 bool isZEdge = (z == 0 || z == maxIndex);
 
-                //1. dört köþe duvarý (y=0 hizasýnda sabit)
-                if(isXEdge && isZEdge)
+                // 1. DÖRT KÖÞE DAÐI
+                if (isXEdge && isZEdge)
                 {
-                    if(cornerTilePrefab != null)
+                    if (cornerTilePrefab != null)
                     {
-                        Quaternion cornerRot = GetCornerRotation(x, z, maxIndex); 
-                        Instantiate(cornerTilePrefab, new Vector3(posX, 0f, posZ), cornerRot, transform);
+                        int adjLevel = GetAdjacentInnerHeight(x, z, maxIndex);
+                        float edgeY = adjLevel * rampHeight;
+                        Vector3 edgePos = new Vector3(posX, edgeY, posZ);
+
+                        Quaternion cornerRot = GetCornerRotation(x, z, maxIndex);
+                        GameObject cornerTile = Instantiate(cornerTilePrefab, edgePos, cornerRot, transform);
+                        if (adjLevel > 0) CreateSupportToGround(edgePos, edgeY, cornerTile.transform);
+
+                        GetCornerNeighborHeights(x, z, maxIndex, out float leftY, out float rightY);
+                        MountainWallGenerator mGen = cornerTile.GetComponentInChildren<MountainWallGenerator>();
+                        if (mGen != null) mGen.SetNeighborBaseHeights(leftY, rightY);
                     }
                     continue;
                 }
-                //2. dýþ kenar duvarý y=0 sabit
+
+                // 2. DIÞ KENAR DAÐLARI
                 if (isXEdge || isZEdge)
                 {
-                    if (edgeTilePrefab != null) 
+                    if (edgeTilePrefab != null)
                     {
-                        Quaternion edgeRot = GetEdgeRotation(x,z, maxIndex);
-                        Instantiate(edgeTilePrefab,new Vector3(posX, 0f, posZ),edgeRot, transform);
+                        int adjLevel = GetAdjacentInnerHeight(x, z, maxIndex);
+                        float edgeY = adjLevel * rampHeight;
+                        Vector3 edgePos = new Vector3(posX, edgeY, posZ);
+
+                        Quaternion edgeRot = GetEdgeRotation(x, z, maxIndex);
+                        GameObject edgeTile = Instantiate(edgeTilePrefab, edgePos, edgeRot, transform);
+                        if (adjLevel > 0) CreateSupportToGround(edgePos, edgeY, edgeTile.transform);
+
+                        GetEdgeNeighborHeights(x, z, maxIndex, out float leftY, out float rightY);
+                        MountainWallGenerator mGen = edgeTile.GetComponentInChildren<MountainWallGenerator>();
+                        if (mGen != null) mGen.SetNeighborBaseHeights(leftY, rightY);
                     }
                     continue;
                 }
-                //3. iç arena karolarý planlanan yükseklik ve yöne göre
-                CellData cell = gridPlan[x,z];
 
-                //rampa aþaðý inerken 180 derece döndüðünde tabaný her zaman alt kata oturmalýdýr.
-                //bu yüzden yüksekliði her zaman baþlangýç ve bitiþ katlarýndan küçük olanýna göre alýrýz.
+                // 3. ÝÇ ARENA KAROLARI
+                CellData cell = gridPlan[x, z];
                 int baseLevel = Mathf.Min(cell.startHeight, cell.endHeight);
                 float posY = baseLevel * rampHeight;
 
-                Vector3 spawnPos = new Vector3(posX,posY,posZ);
-                Quaternion spawnRot = Quaternion.Euler(0f,cell.rotationY,0f);
+                Vector3 spawnPos = new Vector3(posX, posY, posZ);
+                Quaternion spawnRot = Quaternion.Euler(0f, cell.rotationY, 0f);
 
-                if(cell.type == TileType.Jackpot && jackpotTilePrefab != null)
+                if (cell.type == TileType.Jackpot && jackpotTilePrefab != null)
                 {
                     GameObject jackpotTile = Instantiate(jackpotTilePrefab, spawnPos, Quaternion.identity, transform);
                     if (baseLevel > 0) CreateSupportToGround(spawnPos, posY, jackpotTile.transform);
+                }
+                else if (cell.type == TileType.Market && flatTilePrefab != null && marketCabinPrefab != null)
+                {
+                    GameObject marketTile = Instantiate(flatTilePrefab, spawnPos, Quaternion.identity, transform);
+                    if (baseLevel > 0) CreateSupportToGround(spawnPos, posY, marketTile.transform);
+
+                    if (spawnedMarketInstance == null)
+                    {
+                        spawnedMarketInstance = Instantiate(marketCabinPrefab, spawnPos, spawnRot, transform);
+                        CenterMarketOnTile(spawnedMarketInstance, spawnPos);
+                    }
                 }
                 else if ((cell.type == TileType.RampUp || cell.type == TileType.RampDown) && rampTilePrefab != null)
                 {
@@ -304,22 +437,96 @@ public class ArenaGenerator : MonoBehaviour
                 {
                     GameObject flatTile = Instantiate(flatTilePrefab, spawnPos, Quaternion.identity, transform);
                     if (baseLevel > 0) CreateSupportToGround(spawnPos, posY, flatTile.transform);
-                    //4. dekoratif obje kontrolü
                     TrySpawnDecoration(spawnPos, flatTile.transform);
                 }
             }
         }
     }
+    // Kenar daðýnýn Sol (-X) ve Sað (+X) yanýndaki dað karolarýnýn taban yüksekliðini bulur
+    private void GetEdgeNeighborHeights(int x, int z, int maxIndex, out float leftY, out float rightY)
+    {
+        if (z == maxIndex) // Kuzey kenarý (0°)
+        {
+            leftY = GetAdjacentInnerHeight(x - 1, z, maxIndex) * rampHeight;
+            rightY = GetAdjacentInnerHeight(x + 1, z, maxIndex) * rampHeight;
+        }
+        else if (z == 0) // Güney kenarý (180°)
+        {
+            leftY = GetAdjacentInnerHeight(x + 1, z, maxIndex) * rampHeight;
+            rightY = GetAdjacentInnerHeight(x - 1, z, maxIndex) * rampHeight;
+        }
+        else if (x == maxIndex) // Doðu kenarý (90°)
+        {
+            leftY = GetAdjacentInnerHeight(x, z + 1, maxIndex) * rampHeight;
+            rightY = GetAdjacentInnerHeight(x, z - 1, maxIndex) * rampHeight;
+        }
+        else // Batý kenarý (270°)
+        {
+            leftY = GetAdjacentInnerHeight(x, z - 1, maxIndex) * rampHeight;
+            rightY = GetAdjacentInnerHeight(x, z + 1, maxIndex) * rampHeight;
+        }
+    }
+
+    // Köþe daðýnýn birleþtiði iki kenar daðýnýn taban yüksekliðini bulur
+    private void GetCornerNeighborHeights(int x, int z, int maxIndex, out float leftY, out float rightY)
+    {
+        if (x == maxIndex && z == maxIndex)
+        {
+            leftY = GetAdjacentInnerHeight(x - 1, z, maxIndex) * rampHeight;
+            rightY = GetAdjacentInnerHeight(x, z - 1, maxIndex) * rampHeight;
+        }
+        else if (x == maxIndex && z == 0)
+        {
+            leftY = GetAdjacentInnerHeight(x, z + 1, maxIndex) * rampHeight;
+            rightY = GetAdjacentInnerHeight(x - 1, z, maxIndex) * rampHeight;
+        }
+        else if (x == 0 && z == 0)
+        {
+            leftY = GetAdjacentInnerHeight(x + 1, z, maxIndex) * rampHeight;
+            rightY = GetAdjacentInnerHeight(x, z + 1, maxIndex) * rampHeight;
+        }
+        else
+        {
+            leftY = GetAdjacentInnerHeight(x, z - 1, maxIndex) * rampHeight;
+            rightY = GetAdjacentInnerHeight(x + 1, z, maxIndex) * rampHeight;
+        }
+    }
+    private int GetAdjacentInnerHeight(int x, int z, int maxIndex)
+    {
+        int innerX = Mathf.Clamp(x, 1, maxIndex - 1);
+        int innerZ = Mathf.Clamp(z, 1, maxIndex - 1);
+        CellData adjCell = gridPlan[innerX, innerZ];
+        return Mathf.Min(adjCell.startHeight, adjCell.endHeight);
+    }
+
+
+    //marketin scalesini bozmadan tam ortaya oturtur
+    private void CenterMarketOnTile(GameObject marketObj, Vector3 tileSurfacePos)
+    {
+        if(marketObj.TryGetComponent<BoxCollider>(out BoxCollider box))
+        {
+
+            Vector3 worldBoxCenter = marketObj.transform.TransformPoint(box.center);
+            Vector3 offsetXZ = new Vector3(tileSurfacePos.x - worldBoxCenter.x, 0f, tileSurfacePos.z - worldBoxCenter.z);
+            marketObj.transform.position += offsetXZ;
+        }
+        //çitlerin havada kalmamasý için zemin yüzeyine oturt
+        Vector3 pos = marketObj.transform.position;
+        pos.y = tileSurfacePos.y;
+        marketObj.transform.position = pos;
+    }
     //0 ýn üzerindeki katlar için karonun altýný 0a kadar doldururX
+
     private void CreateSupportToGround(Vector3 tilePos, float currentY, Transform parentTile)
     {
-        if (flatTilePrefab == null) return;
-        //Karonun kendi 1 metrelik tabanýyla çakýþmamasý için 1 metre aþaðýdan baþlatýyoruz.
+        if (flatTilePrefab == null || currentY <= 0.01f) return;
+
+        // Karonun kendi 1 metrelik tabanýnýn tam altýndan (-1f) baþlatýyoruz (Arada 0.02f çizgi kalmaz)
         Vector3 supportPos = new Vector3(tilePos.x, tilePos.y - 1f, tilePos.z);
-        //Düzlük prefabini karonun altýna koyup y boyutunu currenty kadar aþaðý uzatýyor.
-        GameObject supportBlock = Instantiate(flatTilePrefab, tilePos,Quaternion.identity, parentTile);
+
+        GameObject supportBlock = Instantiate(flatTilePrefab, supportPos, Quaternion.identity, parentTile);
         supportBlock.name = "Ground_Support";
-        supportBlock.transform.localScale = new Vector3(1f,currentY,1f);
+        supportBlock.transform.localScale = new Vector3(1f, currentY, 1f);
     }
     private void TrySpawnDecoration(Vector3 tileCenterPos, Transform parentTile)
     {
