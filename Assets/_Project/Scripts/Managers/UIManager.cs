@@ -95,6 +95,12 @@ public class UIManager : MonoBehaviour
     private bool isPauseMenuOpen = false;
     private static float crosshairRecoilBloom = 0f;
 
+    [Header("Can Azaldýðýnda Kalp Atýþý Ekran Kýzarmasý (Gerçek UI Objesi)")]
+    public Image lowHealthVignetteImage;
+    [Range(0.15f, 0.60f)] public float lowHealthThresholdRatio = 0.35f;
+    private static Sprite cachedVignetteSprite;
+    private static float damageTakenFlashAlpha = 0f;
+
     public static void NotifyManualShotFired()
     {
         crosshairRecoilBloom = 1f;
@@ -119,6 +125,11 @@ public class UIManager : MonoBehaviour
         }
     }
 
+    public static void TriggerDamageTakenFlash()
+    {
+        damageTakenFlashAlpha = 0.55f;
+    }
+
     private void Start()
     {
         EnsureTopRightGoldFitsScreen();
@@ -127,6 +138,7 @@ public class UIManager : MonoBehaviour
         EnsureBossHealthBarExists();
         EnsureTabPanelExists();
         EnsurePauseSettingsAndCrosshairUIExists();
+        UIJuiceAnimator.AttachHoverJuiceToAllButtons(gameObject.scene);
         GameSettingsManager.ApplyAllSettings();
 
         if (bossHealthBarContainer != null)
@@ -291,6 +303,7 @@ public class UIManager : MonoBehaviour
             HandleCoopReviveAndSpectatorLogic();
         }
         CheckAndHandleGameOverState();
+        UpdateLowHealthHeartbeatVignette();
     }
 
     private void HandleEscapePauseMenuAndCrosshair()
@@ -700,6 +713,13 @@ public class UIManager : MonoBehaviour
         clone.transform.localPosition = data != null ? data.previewPositionOffset : Vector3.zero;
         clone.transform.localRotation = Quaternion.identity;
         clone.transform.localScale = Vector3.one * (data != null ? data.previewScale : 1f);
+        clone.SetActive(true);
+
+        // Partikül ve Trail'leri kapat
+        foreach (var ps in clone.GetComponentsInChildren<ParticleSystem>(true))
+            if (ps != null) ps.gameObject.SetActive(false);
+        foreach (var tr in clone.GetComponentsInChildren<TrailRenderer>(true))
+            if (tr != null) tr.enabled = false;
 
         MonoBehaviour[] scripts = clone.GetComponentsInChildren<MonoBehaviour>(true);
         foreach (MonoBehaviour s in scripts)
@@ -713,23 +733,47 @@ public class UIManager : MonoBehaviour
         if (anim != null)
         {
             anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
-            anim.Update(0.05f);
+            anim.SetFloat("InputX", 0f);
+            anim.SetFloat("InputY", 0f);
+            anim.SetBool("IsGrounded", true);
+            anim.Update(0.08f);
         }
 
         Renderer[] renderers = clone.GetComponentsInChildren<Renderer>(true);
         float minY = 0f;
         float height = 2f;
-        if (renderers != null && renderers.Length > 0)
+        bool foundMesh = false;
+        Bounds b = new Bounds(clone.transform.position, Vector3.zero);
+
+        if (renderers != null)
         {
-            Bounds b = renderers[0].bounds;
-            for (int i = 1; i < renderers.Length; i++) b.Encapsulate(renderers[i].bounds);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Renderer r = renderers[i];
+                if (r == null || r is ParticleSystemRenderer || r is TrailRenderer) continue;
+                if (r is SkinnedMeshRenderer smr) smr.updateWhenOffscreen = true;
+
+                if (!foundMesh) { b = r.bounds; foundMesh = true; }
+                else b.Encapsulate(r.bounds);
+            }
+        }
+
+        if (foundMesh)
+        {
             minY = b.min.y - studio.transform.position.y;
-            height = Mathf.Max(0.5f, b.size.y);
+            height = Mathf.Clamp(b.size.y, 0.8f, 3.5f);
         }
 
         float hRatio = data != null ? data.customPortraitHeightRatio : 0.78f;
         float dMult = data != null ? data.customPortraitDistanceMult : 0.55f;
         float pitch = data != null ? data.customPortraitPitch : 6f;
+
+        GameObject lightObj = new GameObject("PortraitLight");
+        lightObj.transform.SetParent(studio.transform, false);
+        lightObj.transform.localEulerAngles = new Vector3(25f, -155f, 0f);
+        Light l = lightObj.AddComponent<Light>();
+        l.type = LightType.Directional;
+        l.intensity = 1.35f;
 
         GameObject camObj = new GameObject("PortraitCam");
         camObj.transform.SetParent(studio.transform, false);
@@ -738,7 +782,7 @@ public class UIManager : MonoBehaviour
 
         Camera cam = camObj.AddComponent<Camera>();
         cam.clearFlags = CameraClearFlags.SolidColor;
-        cam.backgroundColor = new Color(0.12f, 0.16f, 0.22f, 1f);
+        cam.backgroundColor = new Color(0.14f, 0.18f, 0.25f, 1f);
         cam.fieldOfView = 40f;
         cam.nearClipPlane = 0.05f;
         cam.farClipPlane = 20f;
@@ -807,6 +851,7 @@ public class UIManager : MonoBehaviour
         EnsureTabPanelExists();
         EnsureReviveAndGameOverUIExists();
         EnsurePauseSettingsAndCrosshairUIExists();
+        EnsureLowHealthVignetteExists();
 #if UNITY_EDITOR
         if (!Application.isPlaying)
         {
@@ -1818,6 +1863,112 @@ public class UIManager : MonoBehaviour
         LocalizedText loc = txtObj.AddComponent<LocalizedText>();
         loc.SetKey(locKey);
         return btn;
+    }
+    private void UpdateLowHealthHeartbeatVignette()
+    {
+        if (lowHealthVignetteImage == null)
+        {
+            EnsureLowHealthVignetteExists();
+            if (lowHealthVignetteImage == null) return;
+        }
+
+        damageTakenFlashAlpha = Mathf.MoveTowards(damageTakenFlashAlpha, 0f, Time.unscaledDeltaTime * 2.2f);
+
+        float hpRatio = (localPlayer != null && localPlayer.maxHealth > 0f && !localPlayer.isDead)
+            ? Mathf.Clamp01(localPlayer.currentHealth / localPlayer.maxHealth)
+            : 1f;
+
+        float targetAlpha = damageTakenFlashAlpha;
+
+        // Can %35'in altýna düþtüðünde veya yerde Knockdown iken gerçekçi Kalp Atýþý (Lub-Dub) ritmiyle ekran kenarlarý kýzarýr!
+        if (localPlayer != null && !localPlayer.isDead && (hpRatio <= lowHealthThresholdRatio || localPlayer.isKnockedDown))
+        {
+            float severity = localPlayer.isKnockedDown
+                ? 0.85f
+                : Mathf.Clamp01(1f - (hpRatio / Mathf.Max(0.05f, lowHealthThresholdRatio)));
+
+            // Can azaldýkça kalp atýþý hýzlanýr
+            float heartSpeed = Mathf.Lerp(5.5f, 11.0f, severity);
+            float t = Time.unscaledTime * heartSpeed;
+
+            // Gerçek kalp atýþý çift vuruþ dalgasý (Lub-Dub)
+            float lub = Mathf.Pow(Mathf.Max(0f, Mathf.Sin(t)), 4f);
+            float dub = Mathf.Pow(Mathf.Max(0f, Mathf.Sin(t - 0.85f)), 6f) * 0.65f;
+            float heartbeatPulse = Mathf.Clamp01(lub + dub);
+
+            float lowHpAlpha = Mathf.Lerp(0.18f, 0.78f, severity) * (0.45f + 0.55f * heartbeatPulse);
+            targetAlpha = Mathf.Max(targetAlpha, lowHpAlpha);
+        }
+
+        bool shouldBeActive = targetAlpha > 0.005f && !isGameOverShown;
+        if (lowHealthVignetteImage.gameObject.activeSelf != shouldBeActive)
+            lowHealthVignetteImage.gameObject.SetActive(shouldBeActive);
+
+        if (shouldBeActive)
+        {
+            lowHealthVignetteImage.color = new Color(0.88f, 0.05f, 0.08f, Mathf.Clamp01(targetAlpha));
+        }
+    }
+
+    private void EnsureLowHealthVignetteExists()
+    {
+        Canvas canvas = GetComponentInParent<Canvas>();
+        if (canvas == null) canvas = FindFirstObjectByType<Canvas>();
+        if (canvas == null) return;
+
+        if (lowHealthVignetteImage == null)
+        {
+            Transform existing = canvas.transform.Find("LowHealthVignette_HUD");
+            if (existing != null) lowHealthVignetteImage = existing.GetComponent<Image>();
+        }
+
+        if (lowHealthVignetteImage == null)
+        {
+            GameObject vigObj = new GameObject("LowHealthVignette_HUD");
+            vigObj.transform.SetParent(canvas.transform, false);
+            vigObj.transform.SetAsFirstSibling(); // Diðer UI yazý ve panellerinin altýnda dursun, hiçbir butonu engellemesin
+
+            RectTransform rt = vigObj.AddComponent<RectTransform>();
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+
+            lowHealthVignetteImage = vigObj.AddComponent<Image>();
+            lowHealthVignetteImage.sprite = GetOrCreateRadialVignetteSprite();
+            lowHealthVignetteImage.color = new Color(0.88f, 0.05f, 0.08f, 0f);
+            lowHealthVignetteImage.raycastTarget = false;
+            vigObj.SetActive(false);
+        }
+    }
+
+    private static Sprite GetOrCreateRadialVignetteSprite()
+    {
+        if (cachedVignetteSprite != null) return cachedVignetteSprite;
+
+        int res = 128;
+        Texture2D tex = new Texture2D(res, res, TextureFormat.RGBA32, false);
+        tex.wrapMode = TextureWrapMode.Clamp;
+        tex.filterMode = FilterMode.Bilinear;
+
+        Color[] pixels = new Color[res * res];
+        for (int y = 0; y < res; y++)
+        {
+            float ny = ((y / (float)(res - 1)) - 0.5f) * 2f;
+            for (int x = 0; x < res; x++)
+            {
+                float nx = ((x / (float)(res - 1)) - 0.5f) * 2f;
+                // Ekranýn ortasý (%100 þeffaf), sadece köþeler ve kenarlar yumuþak geçiþli kýrmýzý!
+                float edgeDist = Mathf.Sqrt(nx * nx + ny * ny);
+                float alpha = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((edgeDist - 0.52f) / 0.62f));
+                pixels[y * res + x] = new Color(1f, 1f, 1f, alpha * alpha);
+            }
+        }
+
+        tex.SetPixels(pixels);
+        tex.Apply();
+        cachedVignetteSprite = Sprite.Create(tex, new Rect(0, 0, res, res), new Vector2(0.5f, 0.5f));
+        return cachedVignetteSprite;
     }
 }
 

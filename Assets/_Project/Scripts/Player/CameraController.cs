@@ -39,6 +39,15 @@ public class CameraController : MonoBehaviour
     [Header("Masa Altı & Zemin Koruması (Anti-Clip)")]
     public float minYOffsetFromTarget = -0.35f;
 
+    [Header("3. Tok Kamera Sarsıntısı (Juice - İsteğe Bağlı Kapatılabilir)")]
+    [Tooltip("Beğenmezsen bu tiki kaldırarak kamera sarsıntısını tamamen kapatabilirsin.")]
+    public bool enableCameraShake = true;
+    [Range(0.1f, 2.5f)] public float shakeIntensityMultiplier = 1.0f;
+
+    private static float currentShakeTrauma = 0f;
+    private static float currentShakeDuration = 0f;
+    private static float maxShakeDuration = 0.08f;
+
     private float yaw;
     private float pitch = 6f;
     private Vector3 currentRotation;
@@ -243,6 +252,35 @@ public class CameraController : MonoBehaviour
             desiredPosition.y = minAllowedCamY;
         }
 
+        // Milisaniyelik Tok Kamera Sarsıntısı (Hit / Crit / Heavy Shot)
+        if (enableCameraShake && currentShakeDuration > 0f && !UIManager.IsGamePausedOrModalOpen)
+        {
+            currentShakeDuration -= Time.deltaTime;
+            float damper = Mathf.Clamp01(currentShakeDuration / maxShakeDuration);
+            float mag = currentShakeTrauma * damper * shakeIntensityMultiplier;
+
+            Vector3 shakeOffset = (transform.right * Random.Range(-1f, 1f) + transform.up * Random.Range(-1f, 1f)) * mag;
+            desiredPosition += shakeOffset;
+
+            if (currentShakeDuration <= 0f)
+                currentShakeTrauma = 0f;
+        }
+        else
+        {
+            currentShakeDuration = 0f;
+            currentShakeTrauma = 0f;
+        }
+
         transform.position = desiredPosition;
+    }
+
+    public static void TriggerShake(float intensity = 0.12f, float duration = 0.07f)
+    {
+        if (intensity > currentShakeTrauma)
+        {
+            currentShakeTrauma = Mathf.Clamp(intensity, 0f, 0.45f);
+            maxShakeDuration = Mathf.Max(0.03f, duration);
+            currentShakeDuration = maxShakeDuration;
+        }
     }
 }

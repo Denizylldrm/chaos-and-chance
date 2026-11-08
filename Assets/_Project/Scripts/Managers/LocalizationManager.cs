@@ -1375,6 +1375,7 @@ public static class LocalizationManager
             {
                 tmp.text = labelOrKey;
             }
+            if (btn.GetComponent<UIButtonJuice>() == null) btn.gameObject.AddComponent<UIButtonJuice>();
             return btn;
         }
 
@@ -1384,6 +1385,178 @@ public static class LocalizationManager
             LocalizedText loc = tmp.GetComponent<LocalizedText>();
             if (loc == null) loc = tmp.gameObject.AddComponent<LocalizedText>();
             loc.SetKey(key);
+        }
+    }
+
+    // ====================================================================================================
+    // PROFESYONEL UI ANİMASYON SİSTEMİ (BUTON HOVER/CLICK YAYLANMASI VE PANEL POP-IN GEÇİŞLERİ)
+    // ====================================================================================================
+    public class UIButtonJuice : MonoBehaviour,
+        UnityEngine.EventSystems.IPointerEnterHandler,
+        UnityEngine.EventSystems.IPointerExitHandler,
+        UnityEngine.EventSystems.IPointerDownHandler,
+        UnityEngine.EventSystems.IPointerUpHandler
+    {
+        public float hoverScale = 1.07f;
+        public float pressScale = 0.93f;
+        public float smoothSpeed = 16f;
+
+        private Vector3 baseScale = Vector3.one;
+        private float targetMultiplier = 1f;
+        private bool isHovered = false;
+        private bool initialized = false;
+        private UnityEngine.UI.Button btn;
+
+        private void Awake()
+        {
+            InitScale();
+        }
+
+        private void InitScale()
+        {
+            if (initialized) return;
+            initialized = true;
+            baseScale = transform.localScale;
+            if (baseScale.sqrMagnitude < 0.001f) baseScale = Vector3.one;
+            btn = GetComponent<UnityEngine.UI.Button>();
+        }
+
+        private void OnEnable()
+        {
+            InitScale();
+            targetMultiplier = 1f;
+            isHovered = false;
+            transform.localScale = baseScale;
+        }
+
+        private void OnDisable()
+        {
+            if (initialized)
+                transform.localScale = baseScale;
+        }
+
+        private void Update()
+        {
+            if (btn != null && !btn.interactable)
+            {
+                targetMultiplier = 1f;
+            }
+            Vector3 desired = baseScale * targetMultiplier;
+            transform.localScale = Vector3.Lerp(transform.localScale, desired, Time.unscaledDeltaTime * smoothSpeed);
+        }
+
+        public void OnPointerEnter(UnityEngine.EventSystems.PointerEventData eventData)
+        {
+            if (btn != null && !btn.interactable) return;
+            isHovered = true;
+            targetMultiplier = hoverScale;
+        }
+
+        public void OnPointerExit(UnityEngine.EventSystems.PointerEventData eventData)
+        {
+            isHovered = false;
+            targetMultiplier = 1f;
+        }
+
+        public void OnPointerDown(UnityEngine.EventSystems.PointerEventData eventData)
+        {
+            if (btn != null && !btn.interactable) return;
+            targetMultiplier = pressScale;
+        }
+
+        public void OnPointerUp(UnityEngine.EventSystems.PointerEventData eventData)
+        {
+            if (btn != null && !btn.interactable) return;
+            targetMultiplier = isHovered ? hoverScale : 1f;
+        }
+    }
+
+    public class UIPanelPopAnimator : MonoBehaviour
+    {
+        private Vector3 baseScale = Vector3.one;
+        private CanvasGroup canvasGroup;
+        private float animTimer = 0f;
+        private const float ANIM_DURATION = 0.20f;
+        private bool isAnimating = false;
+        private bool initialized = false;
+
+        private void Awake()
+        {
+            Init();
+        }
+
+        private void Init()
+        {
+            if (initialized) return;
+            initialized = true;
+            baseScale = transform.localScale;
+            if (baseScale.sqrMagnitude < 0.001f) baseScale = Vector3.one;
+            canvasGroup = GetComponent<CanvasGroup>();
+            if (canvasGroup == null) canvasGroup = gameObject.AddComponent<CanvasGroup>();
+        }
+
+        private void OnEnable()
+        {
+            PlayPopOpen();
+        }
+
+        public void PlayPopOpen()
+        {
+            Init();
+            animTimer = 0f;
+            isAnimating = true;
+            transform.localScale = baseScale * 0.84f;
+            if (canvasGroup != null) canvasGroup.alpha = 0f;
+        }
+
+        private void Update()
+        {
+            if (!isAnimating) return;
+
+            animTimer += Time.unscaledDeltaTime;
+            float t = Mathf.Clamp01(animTimer / ANIM_DURATION);
+
+            // Tatlı yaylanma eğrisi (EaseOutBack)
+            float c1 = 1.70158f;
+            float c3 = c1 + 1f;
+            float scaleT = 1f + c3 * Mathf.Pow(t - 1f, 3f) + c1 * Mathf.Pow(t - 1f, 2f);
+
+            transform.localScale = Vector3.LerpUnclamped(baseScale * 0.84f, baseScale, scaleT);
+            if (canvasGroup != null)
+                canvasGroup.alpha = Mathf.Clamp01(t * 1.4f);
+
+            if (t >= 1f)
+            {
+                transform.localScale = baseScale;
+                if (canvasGroup != null) canvasGroup.alpha = 1f;
+                isAnimating = false;
+            }
+        }
+    }
+
+    public static class UIJuiceAnimator
+    {
+        public static void AttachHoverJuiceToAllButtons(UnityEngine.SceneManagement.Scene scene)
+        {
+            UnityEngine.UI.Button[] buttons = UnityEngine.Object.FindObjectsByType<UnityEngine.UI.Button>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                UnityEngine.UI.Button b = buttons[i];
+                if (b == null) continue;
+                if (b.GetComponent<UIButtonJuice>() == null)
+                {
+                    b.gameObject.AddComponent<UIButtonJuice>();
+                }
+            }
+        }
+
+        public static void AnimatePanelOpen(GameObject panelObj)
+        {
+            if (panelObj == null) return;
+            UIPanelPopAnimator pop = panelObj.GetComponent<UIPanelPopAnimator>();
+            if (pop == null) pop = panelObj.AddComponent<UIPanelPopAnimator>();
+            pop.PlayPopOpen();
+            AttachHoverJuiceToAllButtons(panelObj.scene);
         }
     }
 }

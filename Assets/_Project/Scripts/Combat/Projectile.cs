@@ -47,6 +47,7 @@ public class Projectile : MonoBehaviour
     private Rigidbody rb;
     private SphereCollider col;
     private bool crescentCreated = false;
+    private TrailRenderer projectileTrail;
 
     private void Awake()
     {
@@ -81,6 +82,11 @@ public class Projectile : MonoBehaviour
         if (isMeleeSlash && autoGenerateCrescentMesh)
         {
             EnsureCrescentVisualExists();
+        }
+
+        if (!isMeleeSlash)
+        {
+            EnsureProjectileTrailExists();
         }
     }
 
@@ -159,6 +165,13 @@ public class Projectile : MonoBehaviour
             {
                 chaoticSpin = Vector3.zero;
             }
+        }
+
+        if (projectileTrail != null && !isMeleeSlash)
+        {
+            projectileTrail.Clear();
+            projectileTrail.startWidth = 0.22f * Mathf.Clamp(safeSize, 0.7f, 2.2f);
+            projectileTrail.endWidth = 0f;
         }
     }
 
@@ -357,6 +370,42 @@ public class Projectile : MonoBehaviour
             ObjectPoolManager.Instance.Despawn(gameObject);
         else
             Destroy(gameObject);
+    }
+
+    private void EnsureProjectileTrailExists()
+    {
+        projectileTrail = GetComponent<TrailRenderer>();
+        if (projectileTrail == null)
+        {
+            projectileTrail = gameObject.AddComponent<TrailRenderer>();
+        }
+
+        projectileTrail.time = 0.18f;
+        projectileTrail.minVertexDistance = 0.08f;
+        projectileTrail.autodestruct = false;
+        projectileTrail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        projectileTrail.receiveShadows = false;
+        projectileTrail.numCornerVertices = 3;
+        projectileTrail.numCapVertices = 3;
+
+        Shader sh = Shader.Find("Sprites/Default");
+        if (sh == null) sh = Shader.Find("Universal Render Pipeline/Unlit");
+        Material trailMat = new Material(sh);
+        projectileTrail.material = trailMat;
+
+        // Rengarenk deðil, yumuþak beyaz/açýk gri duman izi
+        Gradient grad = new Gradient();
+        grad.SetKeys(
+            new GradientColorKey[] {
+                new GradientColorKey(new Color(0.96f, 0.96f, 0.96f), 0f),
+                new GradientColorKey(new Color(0.78f, 0.78f, 0.80f), 1f)
+            },
+            new GradientAlphaKey[] {
+                new GradientAlphaKey(0.55f, 0f),
+                new GradientAlphaKey(0.0f, 1f)
+            }
+        );
+        projectileTrail.colorGradient = grad;
     }
 
     private void EnsureCrescentVisualExists()

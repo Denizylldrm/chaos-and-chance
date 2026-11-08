@@ -477,7 +477,7 @@ public class Weapon : MonoBehaviour
             ? ObjectPoolManager.Instance.Spawn(projectilePrefab, spawnPos, rot)
             : Instantiate(projectilePrefab, spawnPos, rot);
 
-        Projectile proj = projObj.GetComponent<Projectile>();
+        Projectile proj = projObj.GetComponent<Projectile>();CameraController.TriggerShake();
         if (proj == null) proj = projObj.AddComponent<Projectile>();
 
         float finalDamage = baseDamage * (ownerStats != null ? ownerStats.damageMultiplier : 1f);
@@ -490,6 +490,12 @@ public class Weapon : MonoBehaviour
         proj.SetOwner(ownerStats, bounces, targetEnemy);
         proj.Initialize(finalDamage, projectileSpeed, finalSize, speedMult);
 
+        if (ownerStats != null && ownerStats.isLocalPlayer && NetworkManager.Instance != null)
+        {
+            NetworkManager.Instance.BroadcastWeaponFire(ownerStats.playerSlotIndex, spawnPos, direction, finalDamage, projectileSpeed, finalSize, speedMult, bounces);
+        }
+
+        // Yerel oyuncu ateþ ettiðinde silahýn aðýrlýðýna göre çok hafif tok geri tepme sarsýntýsý
         if (ownerStats != null && ownerStats.isLocalPlayer && NetworkManager.Instance != null)
         {
             NetworkManager.Instance.BroadcastWeaponFire(ownerStats.playerSlotIndex, spawnPos, direction, finalDamage, projectileSpeed, finalSize, speedMult, bounces);

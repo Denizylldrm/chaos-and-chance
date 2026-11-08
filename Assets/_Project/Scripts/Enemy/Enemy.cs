@@ -265,7 +265,10 @@ public class Enemy : MonoBehaviour
         // 1. MODERN HIT FLASH (0.08sn: Normal Hasar = Parlak Beyaz, Kritik Hasar = Parlak Kırmızı)
         TriggerHitFlash(isCrit);
 
-        // 2. İSTATİSTİK TABANLI GERİ İTME (Sadece oyuncunun knockbackForce değeri > 0 ise iter)
+        // 2. KAN PARTİKÜLÜ (Düşman hasar aldığında kırmızı kan sıçrar, kamera ASLA sallanmaz!)
+        SpawnHitImpactVFX(isCrit);
+
+        // 3. İSTATİSTİK TABANLI GERİ İTME (Sadece oyuncunun knockbackForce değeri > 0 ise iter)
         if (attacker != null && attacker.knockbackForce > 0.05f)
         {
             ApplyKnockbackFromAttacker(attacker.transform.position, attacker.knockbackForce, isCrit);
@@ -423,11 +426,118 @@ public class Enemy : MonoBehaviour
             killer = PlayerStats.ActivePlayers[0];
 
         if (killer != null)
+        {
             killer.RegisterKill();
+        }
+
+        // Düşman öldüğünde beyaz/gri duman ("Puf") efekti çıkar (Kamera sallanmaz!)
+        SpawnDeathExplosionVFX();
 
         SpawnDualCurrencyDrops(killer);
 
         Destroy(transform.root.gameObject);
+    }
+
+    private static Material sharedVfxMaterial;
+
+    private static Material GetOrCreateParticleMaterial()
+    {
+        if (sharedVfxMaterial != null) return sharedVfxMaterial;
+        Shader sh = Shader.Find("Sprites/Default");
+        if (sh == null) sh = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+        sharedVfxMaterial = new Material(sh);
+        return sharedVfxMaterial;
+    }
+
+    // Düşman hasar aldığında çıkan KIRMIZI KAN partikülleri
+    private void SpawnHitImpactVFX(bool isCrit)
+    {
+        Vector3 hitPos = transform.position + Vector3.up * (isBoss ? 1.6f : 1.05f) + Random.insideUnitSphere * 0.2f;
+        GameObject vfxObj = new GameObject("VFX_BloodHitImpact");
+        vfxObj.transform.position = hitPos;
+
+        ParticleSystem ps = vfxObj.AddComponent<ParticleSystem>();
+        var main = ps.main;
+        main.loop = false;
+        main.playOnAwake = false;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.16f, 0.30f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(isCrit ? 4.8f : 3.4f, isCrit ? 8.2f : 6.0f);
+        main.startSize = new ParticleSystem.MinMaxCurve(isCrit ? 0.13f : 0.09f, isCrit ? 0.22f : 0.15f);
+        main.gravityModifier = 2.2f;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+
+        // Koyu ve parlak kan kırmızısı tonları
+        main.startColor = new ParticleSystem.MinMaxGradient(
+            new Color(0.88f, 0.06f, 0.08f, 1f),
+            new Color(0.48f, 0.02f, 0.03f, 1f)
+        );
+
+        var emission = ps.emission;
+        emission.rateOverTime = 0f;
+        emission.SetBursts(new ParticleSystem.Burst[] { new ParticleSystem.Burst(0f, isCrit ? (short)15 : (short)9) });
+
+        var shape = ps.shape;
+        shape.shapeType = ParticleSystemShapeType.Sphere;
+        shape.radius = 0.15f;
+
+        var sizeOverLifetime = ps.sizeOverLifetime;
+        sizeOverLifetime.enabled = true;
+        sizeOverLifetime.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 1f, 1f, 0f));
+
+        var renderer = vfxObj.GetComponent<ParticleSystemRenderer>();
+        renderer.renderMode = ParticleSystemRenderMode.Billboard;
+        renderer.sharedMaterial = GetOrCreateParticleMaterial();
+        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+        ps.Play();
+        Destroy(vfxObj, 0.45f);
+    }
+
+    // Düşman öldüğünde çıkan BEYAZ / AÇIK GRİ DUMAN ("PUF") efekti
+    private void SpawnDeathExplosionVFX()
+    {
+        Vector3 centerPos = transform.position + Vector3.up * (isBoss ? 1.5f : 0.95f);
+        GameObject deathVfxObj = new GameObject("VFX_EnemyDeathSmokePuff");
+        deathVfxObj.transform.position = centerPos;
+
+        float scaleMult = isBoss ? 2.2f : (isElite ? 1.45f : 1.0f);
+
+        ParticleSystem ps = deathVfxObj.AddComponent<ParticleSystem>();
+        var main = ps.main;
+        main.loop = false;
+        main.playOnAwake = false;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.35f, 0.62f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(1.8f * scaleMult, 4.8f * scaleMult);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.26f * scaleMult, 0.52f * scaleMult);
+        main.gravityModifier = -0.20f; // Duman hafifçe yukarı dağılarak puf diye kaybolur
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+
+        // Beyaz ve açık gri duman renkleri
+        Color smokeWhite = new Color(0.95f, 0.95f, 0.96f, 0.85f);
+        Color smokeGrey = new Color(0.70f, 0.72f, 0.75f, 0.75f);
+        main.startColor = new ParticleSystem.MinMaxGradient(smokeWhite, smokeGrey);
+
+        var emission = ps.emission;
+        emission.rateOverTime = 0f;
+        short burstCount = isBoss ? (short)40 : (isElite ? (short)26 : (short)18);
+        emission.SetBursts(new ParticleSystem.Burst[] { new ParticleSystem.Burst(0f, burstCount) });
+
+        var shape = ps.shape;
+        shape.shapeType = ParticleSystemShapeType.Sphere;
+        shape.radius = 0.35f * scaleMult;
+
+        var sizeOverLifetime = ps.sizeOverLifetime;
+        sizeOverLifetime.enabled = true;
+        AnimationCurve curve = new AnimationCurve(new Keyframe(0f, 0.5f), new Keyframe(0.3f, 1.25f), new Keyframe(1f, 0f));
+        sizeOverLifetime.size = new ParticleSystem.MinMaxCurve(1f, curve);
+
+        var renderer = deathVfxObj.GetComponent<ParticleSystemRenderer>();
+        renderer.renderMode = ParticleSystemRenderMode.Billboard;
+        renderer.sharedMaterial = GetOrCreateParticleMaterial();
+        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+        ps.Play();
+        Destroy(deathVfxObj, 0.85f);
     }
 
     private void SpawnDualCurrencyDrops(PlayerStats killer)

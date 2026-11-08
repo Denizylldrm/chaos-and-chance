@@ -194,6 +194,7 @@ public class MainMenuController : MonoBehaviour
         ShowMainMenu();
         AutoBindSceneButtons();
         RefreshAllDynamicTexts();
+        UIJuiceAnimator.AttachHoverJuiceToAllButtons(gameObject.scene);
     }
 
     private void Update()
@@ -820,11 +821,23 @@ public class MainMenuController : MonoBehaviour
 
         studioCamera = camObj.AddComponent<Camera>();
         studioCamera.clearFlags = CameraClearFlags.SolidColor;
-        studioCamera.backgroundColor = new Color(0.11f, 0.13f, 0.17f, 1f);
+        studioCamera.backgroundColor = new Color(0.14f, 0.17f, 0.23f, 1f);
         studioCamera.fieldOfView = 40f;
         studioCamera.nearClipPlane = 0.05f;
         studioCamera.farClipPlane = 25f;
+        studioCamera.cullingMask = ~0;
         studioCamera.enabled = false;
+
+        // Stüdyoya özel aydınlatma (Karakterlerin siyah/karanlık çıkmasını %100 önler)
+        GameObject lightObj = new GameObject("StudioKeyLight");
+        lightObj.transform.SetParent(studioRoot.transform, false);
+        lightObj.transform.localPosition = new Vector3(1.5f, 3.5f, 3.5f);
+        lightObj.transform.localEulerAngles = new Vector3(25f, -155f, 0f);
+        Light studioLight = lightObj.AddComponent<Light>();
+        studioLight.type = LightType.Directional;
+        studioLight.intensity = 1.35f;
+        studioLight.color = new Color(1f, 0.98f, 0.95f, 1f);
+        studioLight.shadows = LightShadows.None;
 
         livePreviewRT = new RenderTexture(1024, 1024, 24, RenderTextureFormat.ARGB32);
         livePreviewRT.antiAliasing = 4;
@@ -835,27 +848,46 @@ public class MainMenuController : MonoBehaviour
         if (preview3DRawImage != null)
         {
             preview3DRawImage.texture = livePreviewRT;
+            preview3DRawImage.color = Color.white;
         }
     }
 
     private void MeasureCharacterHeight(GameObject modelObj, out float minY, out float height)
     {
         Renderer[] renderers = modelObj.GetComponentsInChildren<Renderer>(true);
-        if (renderers == null || renderers.Length == 0)
+        bool foundMesh = false;
+        Bounds bounds = new Bounds(modelObj.transform.position, Vector3.zero);
+
+        if (renderers != null)
+        {
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Renderer r = renderers[i];
+                // Partikül ve TrailRenderer'ları boy ölçümüne ASLA katma!
+                if (r == null || r is ParticleSystemRenderer || r is TrailRenderer) continue;
+                if (r is SkinnedMeshRenderer smr) smr.updateWhenOffscreen = true;
+
+                if (!foundMesh)
+                {
+                    bounds = r.bounds;
+                    foundMesh = true;
+                }
+                else
+                {
+                    bounds.Encapsulate(r.bounds);
+                }
+            }
+        }
+
+        if (!foundMesh)
         {
             minY = 0f;
             height = 2f;
             return;
         }
 
-        Bounds bounds = renderers[0].bounds;
-        for (int i = 1; i < renderers.Length; i++)
-        {
-            bounds.Encapsulate(renderers[i].bounds);
-        }
-
         minY = bounds.min.y - previewSpawnPoint.position.y;
-        height = Mathf.Max(0.5f, bounds.size.y);
+        height = Mathf.Clamp(bounds.size.y, 0.8f, 3.5f);
     }
 
     private void ApplyLiveCameraTransform(CharacterData data)
@@ -980,11 +1012,30 @@ public class MainMenuController : MonoBehaviour
     {
         modelObj.tag = "Untagged";
 
+        // Partikül ve Trail'leri önizleme modelinde kapat ki kamerayı bozmasın
+        ParticleSystem[] particles = modelObj.GetComponentsInChildren<ParticleSystem>(true);
+        foreach (var ps in particles)
+        {
+            if (ps != null) ps.gameObject.SetActive(false);
+        }
+
+        TrailRenderer[] trails = modelObj.GetComponentsInChildren<TrailRenderer>(true);
+        foreach (var tr in trails)
+        {
+            if (tr != null) tr.enabled = false;
+        }
+
+        SkinnedMeshRenderer[] skinnedMeshes = modelObj.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+        foreach (var smr in skinnedMeshes)
+        {
+            if (smr != null) smr.updateWhenOffscreen = true;
+        }
+
         MonoBehaviour[] scripts = modelObj.GetComponentsInChildren<MonoBehaviour>(true);
         foreach (MonoBehaviour script in scripts)
         {
             if (script == null) continue;
-            if (script is PlayerMovement || script is PlayerStats || script is Weapon || script is PassiveAuraSkill)
+            if (script is PlayerMovement || script is PlayerStats || script is Weapon || script is PassiveAuraSkill || script is ShooterCameraSync)
             {
                 script.enabled = false;
             }
@@ -1014,6 +1065,7 @@ public class MainMenuController : MonoBehaviour
         if (characterInspectPanel != null)
         {
             characterInspectPanel.SetActive(true);
+            UIJuiceAnimator.AnimatePanelOpen(characterInspectPanel);
         }
 
         SpawnLive3DPreviewModel(chosen);

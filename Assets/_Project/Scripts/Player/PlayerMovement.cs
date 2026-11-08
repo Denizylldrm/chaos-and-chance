@@ -50,6 +50,8 @@ public class PlayerMovement : MonoBehaviour
     private int soldierGroundedBlendTreeHash = 0;
     private bool hasCapturedSoldierBlendTree = false;
     private bool wasGroundedLastFrame = true;
+    private ParticleSystem footstepDustPS;
+    private float nextFootstepDustTime = 0f;
     private float[] initialLayerWeights;
 
     private void Awake()
@@ -86,6 +88,7 @@ public class PlayerMovement : MonoBehaviour
         {
             cameraTransform = Camera.main.transform;
         }
+        SetupFootstepDustVFX();
     }
 
     private void Start()
@@ -392,6 +395,62 @@ public class PlayerMovement : MonoBehaviour
 
         Vector3 finalMovement = (moveDir.normalized * (inputDir.magnitude >= 0.1f ? stats.moveSpeed : 0f)) + jumpForwardMomentum + new Vector3(0f, velocity.y, 0f);
         controller.Move(finalMovement * Time.deltaTime);
+
+        // Yürürken ve yere inerken ayak tozu (Footstep Dust) çýkart
+        if (footstepDustPS != null)
+        {
+            if (!wasGroundedLastFrame && controller.isGrounded)
+            {
+                footstepDustPS.Emit(10); // Zýplayýp yere indiðinde tok toz bulutu
+            }
+            else if (controller.isGrounded && inputDir.magnitude >= 0.15f && Time.time >= nextFootstepDustTime)
+            {
+                footstepDustPS.Emit(2);
+                nextFootstepDustTime = Time.time + Mathf.Clamp(1.35f / Mathf.Max(6f, stats.moveSpeed), 0.08f, 0.22f);
+            }
+        }
+    }
+
+    private void SetupFootstepDustVFX()
+    {
+        Transform existing = transform.Find("VFX_FootstepDust");
+        if (existing != null)
+        {
+            footstepDustPS = existing.GetComponent<ParticleSystem>();
+            return;
+        }
+
+        GameObject dustObj = new GameObject("VFX_FootstepDust");
+        dustObj.transform.SetParent(transform, false);
+        dustObj.transform.localPosition = new Vector3(0f, 0.08f, 0f);
+
+        footstepDustPS = dustObj.AddComponent<ParticleSystem>();
+        var main = footstepDustPS.main;
+        main.loop = false;
+        main.playOnAwake = false;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.28f, 0.45f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(0.4f, 1.3f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.16f, 0.32f);
+        main.gravityModifier = -0.15f;
+        main.startColor = new Color(0.88f, 0.86f, 0.82f, 0.55f);
+
+        var emission = footstepDustPS.emission;
+        emission.rateOverTime = 0f;
+
+        var shape = footstepDustPS.shape;
+        shape.shapeType = ParticleSystemShapeType.Circle;
+        shape.radius = 0.25f;
+
+        var sizeOverLifetime = footstepDustPS.sizeOverLifetime;
+        sizeOverLifetime.enabled = true;
+        sizeOverLifetime.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 0.8f, 1f, 0f));
+
+        var renderer = dustObj.GetComponent<ParticleSystemRenderer>();
+        Shader sh = Shader.Find("Sprites/Default");
+        if (sh == null) sh = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+        renderer.sharedMaterial = new Material(sh);
+        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
     }
 
     private void PerformJump(Vector3 moveDir)
