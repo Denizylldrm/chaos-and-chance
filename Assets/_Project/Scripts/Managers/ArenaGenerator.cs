@@ -290,10 +290,17 @@ public class ArenaGenerator : MonoBehaviour
                 Vector3 spawnPos = new Vector3(posX,posY,posZ);
                 Quaternion spawnRot = Quaternion.Euler(0f,cell.rotationY,0f);
 
-                if(cell.type == TileType.Jackpot && jackpotTilePrefab != null)
+                if (cell.type == TileType.Jackpot && jackpotTilePrefab != null)
                 {
+                    // Jackpot gökyüzünden paraþütle ineceði için altýna sabit zemin karosunu da koy
+                    if (flatTilePrefab != null && jackpotTilePrefab.GetComponentInChildren<JackpotMachine>() != null)
+                    {
+                        GameObject baseFlat = Instantiate(flatTilePrefab, spawnPos, Quaternion.identity, transform);
+                        if (baseLevel > 0) CreateSupportToGround(spawnPos, posY, baseFlat.transform);
+                    }
+
                     GameObject jackpotTile = Instantiate(jackpotTilePrefab, spawnPos, Quaternion.identity, transform);
-                    if (baseLevel > 0) CreateSupportToGround(spawnPos, posY, jackpotTile.transform);
+                    if (baseLevel > 0 && flatTilePrefab == null) CreateSupportToGround(spawnPos, posY, jackpotTile.transform);
                 }
                 else if ((cell.type == TileType.RampUp || cell.type == TileType.RampDown) && rampTilePrefab != null)
                 {

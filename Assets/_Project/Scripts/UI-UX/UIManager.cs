@@ -1,4 +1,4 @@
-#if UNITY_EDITOR
+﻿#if UNITY_EDITOR
 using UnityEditor;
 using UnityEditor.SceneManagement;
 #endif
@@ -11,38 +11,84 @@ using static LocalizationManager;
 
 public class UIManager : MonoBehaviour
 {
-    [Header("Ki�isel Ma�aza Alt�n� & Ortak Kasa (Jackpot)")]
+    [Header("Kişisel Mağaza Altını & Ortak Kasa (Jackpot)")]
     public TextMeshProUGUI personalGoldText;
     public TextMeshProUGUI sharedGoldText;
 
-    [Header("Ki�isel Can G�stergesi")]
+    [Header("Modern RPG Can Barı (Portre + Ghost Bar) & Aktif Buff İkonları")]
+    public GameObject modernPlayerHudRoot;
+    public Image hudPortraitImage;
+    public Image hudGhostHealthFill;
+    public Image hudMainHealthFill;
+    public TextMeshProUGUI hudHealthValueText;
+    public TextMeshProUGUI hudArmorBadgeText;
+    public RectTransform hudBuffIconsContainer;
+
+    private float ghostHealthDisplayRatio = 1f;
+    private float ghostHealthHoldTimer = 0f;
+    private float lastRecordedPlayerHp = -1f;
+
+    private class BuffIconSlotUI
+    {
+        public GameObject rootObj;
+        public Image iconImg;
+        public Image borderImg;
+        public TextMeshProUGUI levelText;
+    }
+
+    private readonly Dictionary<StoreUpgradeType, BuffIconSlotUI> activeBuffSlots = new Dictionary<StoreUpgradeType, BuffIconSlotUI>();
+    private static readonly Dictionary<StoreUpgradeType, Sprite> proceduralBuffIcons = new Dictionary<StoreUpgradeType, Sprite>();
+
+    private static readonly StoreUpgradeType[] TrackedStoreUpgrades = new StoreUpgradeType[]
+    {
+        StoreUpgradeType.BonusProjectileCount,
+        StoreUpgradeType.DamageMultiplier,
+        StoreUpgradeType.AttackSpeedMultiplier,
+        StoreUpgradeType.CriticalDamage,
+        StoreUpgradeType.GoldMagnetRange,
+        StoreUpgradeType.Armor,
+        StoreUpgradeType.MaxHealthAndHeal,
+        StoreUpgradeType.LifeSteal,
+        StoreUpgradeType.MoveSpeed,
+        StoreUpgradeType.ProjectileSize,
+        StoreUpgradeType.JumpForce,
+        StoreUpgradeType.Luck
+    };
+
+    [Header("Kişisel Can Göstergesi")]
     public Slider healthBar;
     public TextMeshProUGUI healthText;
 
-    [Header("Oyun Sayac�")]
+    [Header("Oyun Sayacı")]
     public TextMeshProUGUI timerText;
 
-    [Header("�st Ekran Boss Can Bar� (Sahnedeki Ger�ek Objeler)")]
+    [Header("Üst Ekran Boss Can Barı (Sahnedeki Gerçek Objeler)")]
     public GameObject bossHealthBarContainer;
     public Slider bossHealthSlider;
     public TextMeshProUGUI bossNameText;
     public TextMeshProUGUI bossHealthValueText;
 
-    [Header("TAB Modern Skor ve �statistik Paneli (Sahnedeki Ger�ek Objeler)")]
+    [Header("TAB Modern Skor ve İstatistik Paneli (Sahnedeki Gerçek Objeler)")]
     public bool holdTabToShow = true;
     public GameObject tabStatsPanel;
     public Button tabCloseButton;
 
-    [Header("TAB Sol B�l�m: 4 Ger�ek Oyuncu Kart� (�sim + 2B Karakter G�rseli + Kill)")]
+    [Header("TAB Sol Bölüm: 4 Gerçek Oyuncu Kartı (İsim + 2B Karakter Görseli + Kill)")]
     public GameObject[] tabPlayerSlotCards = new GameObject[4];
     public TextMeshProUGUI[] tabPlayerNameTexts = new TextMeshProUGUI[4];
     public Image[] tabPlayerPortraitImages = new Image[4];
     public TextMeshProUGUI[] tabPlayerKillTexts = new TextMeshProUGUI[4];
 
-    [Header("TAB Sa� B�l�m: �statistikler Ba�l��� ve Listesi")]
+    [Header("TAB Sağ Bölüm: İstatistikler Başlığı ve Listesi")]
     public TextMeshProUGUI tabStatsHeaderTitleText;
     public TextMeshProUGUI tabPersonalStatsText;
     [HideInInspector] public TextMeshProUGUI tabPlayersScoreText;
+
+    [Header("Jackpot Ekran Bildirimi")]
+    public GameObject jackpotRewardPanel;
+    public TextMeshProUGUI jackpotRewardText;
+    private static float jackpotRewardTimer = 0f;
+    private static UIManager uiInstance;
 
     private PlayerStats localPlayer;
     private bool isTabPanelOpen = false;
@@ -55,7 +101,7 @@ public class UIManager : MonoBehaviour
     private static readonly Dictionary<string, Sprite> cachedPortraitSprites = new Dictionary<string, Sprite>();
 
 
-    [Header("Co-op Canland�rma (Revive), Knockdown Saya� Bar� ve Spectator UI")]
+    [Header("Co-op Canlandırma (Revive), Knockdown Sayaç Barı ve Spectator UI")]
     public float reviveInteractDistance = 3.2f;
     public GameObject reviveHudContainer;
     public TextMeshProUGUI revivePromptText;
@@ -64,7 +110,15 @@ public class UIManager : MonoBehaviour
     public TextMeshProUGUI reviveTimerText;
     public TextMeshProUGUI spectatorInfoText;
 
-    [Header("Game Over (Oyun Sonu) Ger�ek Paneli")]
+    [Header("Jackpot Ekran İçi Etkileşim ([E] Kolu Çek) ve Ödül Bildirimi UI")]
+    public GameObject jackpotInteractPromptPanel;
+    public TextMeshProUGUI jackpotInteractPromptText;
+    public GameObject jackpotRewardBannerPanel;
+    public TextMeshProUGUI jackpotRewardBannerText;
+    private float jackpotRewardBannerTimer = 0f;
+    private static UIManager instanceRef;
+
+    [Header("Game Over (Oyun Sonu) Gerçek Paneli")]
     public GameObject gameOverModalPanel;
     public TextMeshProUGUI gameOverTitleText;
     public TextMeshProUGUI gameOverSummaryText;
@@ -75,7 +129,7 @@ public class UIManager : MonoBehaviour
     private bool wasSendingRevivePacket = false;
     private bool isGameOverShown = false;
 
-    [Header("ESC Oyun ��i Duraklatma (Pause), Onay Kutusu, Ayarlar ve Crosshair")]
+    [Header("ESC Oyun İçi Duraklatma (Pause), Onay Kutusu, Ayarlar ve Crosshair")]
     public GameObject pauseMenuModalPanel;
     public Button pauseResumeButton;
     public Button pauseSettingsButton;
@@ -87,7 +141,7 @@ public class UIManager : MonoBehaviour
 
     public GameObject inGameSettingsModalPanel;
 
-    [Header("Manuel Ni�an Ekran Ortas� Crosshair (Ger�ek UI Objesi)")]
+    [Header("Manuel Nişan Ekran Ortası Crosshair (Gerçek UI Objesi)")]
     public RectTransform crosshairRoot;
     public RectTransform[] crosshairTicks = new RectTransform[4];
 
@@ -95,11 +149,18 @@ public class UIManager : MonoBehaviour
     private bool isPauseMenuOpen = false;
     private static float crosshairRecoilBloom = 0f;
 
-    [Header("Can Azald���nda Kalp At��� Ekran K�zarmas� (Ger�ek UI Objesi)")]
+    [Header("Can Azaldığında Kalp Atışı Ekran Kızarması (Gerçek UI Objesi)")]
     public Image lowHealthVignetteImage;
     [Range(0.15f, 0.60f)] public float lowHealthThresholdRatio = 0.35f;
     private static Sprite cachedVignetteSprite;
     private static float damageTakenFlashAlpha = 0f;
+
+    [Header("Kombo / Katliam Sayacı (Kill Streak UI)")]
+    public GameObject killStreakContainer;
+    public TextMeshProUGUI killStreakTitleText;
+    public Slider killStreakTimerBar;
+    public Image killStreakBarFill;
+    private float killStreakPunchScale = 1f;
 
     public static void NotifyManualShotFired()
     {
@@ -108,6 +169,7 @@ public class UIManager : MonoBehaviour
 
     private void Awake()
     {
+        instanceRef = this;
         IsGamePausedOrModalOpen = false;
         Time.timeScale = 1f;
         GameSettingsManager.Init();
@@ -117,6 +179,9 @@ public class UIManager : MonoBehaviour
         EnsureTabPanelExists();
         EnsureReviveAndGameOverUIExists();
         EnsurePauseSettingsAndCrosshairUIExists();
+        EnsureJackpotUIExists();
+        EnsureKillStreakUIExists();
+        EnsureModernPlayerHudAndBuffsExists();
 
         if (tabCloseButton != null)
         {
@@ -178,7 +243,7 @@ public class UIManager : MonoBehaviour
         RefreshTabPanelTexts();
     }
 
-    // Sa� �stteki alt�n yaz�s�n�n ekrandan d��ar� ta�mas�n� veya sat�r sat�r b�l�nmesini %100 engeller
+    // Sağ üstteki altın yazısının ekrandan dışarı taşmasını veya satır satır bölünmesini %100 engeller
     private void EnsureTopRightGoldFitsScreen()
     {
         if (sharedGoldText == null || topRightGoldLayoutFixed) return;
@@ -278,6 +343,7 @@ public class UIManager : MonoBehaviour
 
         RefreshCurrencyHUD();
         RefreshBossHealthBarHUD();
+        UpdateKillStreakHUD();
 
         if (localPlayer != null && healthBar != null)
         {
@@ -289,6 +355,8 @@ public class UIManager : MonoBehaviour
                 healthText.text = Mathf.CeilToInt(localPlayer.currentHealth).ToString() + " / " + Mathf.CeilToInt(localPlayer.maxHealth).ToString();
             }
         }
+
+        UpdateModernPlayerHudAndBuffs();
 
         if (GameManager.Instance != null && timerText != null)
         {
@@ -302,8 +370,28 @@ public class UIManager : MonoBehaviour
             HandleTabPanelInputAndRefresh();
             HandleCoopReviveAndSpectatorLogic();
         }
+
+        // JACKPOT UI TIMER KONTROLÜ
+        if (jackpotRewardTimer > 0f)
+        {
+            jackpotRewardTimer -= Time.unscaledDeltaTime;
+            if (jackpotRewardTimer <= 0f && jackpotRewardPanel != null)
+            {
+                jackpotRewardPanel.SetActive(false);
+            }
+        }
+
         CheckAndHandleGameOverState();
         UpdateLowHealthHeartbeatVignette();
+
+        if (jackpotRewardBannerTimer > 0f)
+        {
+            jackpotRewardBannerTimer -= Time.unscaledDeltaTime;
+            if (jackpotRewardBannerTimer <= 0f && jackpotRewardBannerPanel != null)
+            {
+                jackpotRewardBannerPanel.SetActive(false);
+            }
+        }
     }
 
     private void HandleEscapePauseMenuAndCrosshair()
@@ -326,7 +414,7 @@ public class UIManager : MonoBehaviour
 
         IsGamePausedOrModalOpen = isPauseMenuOpen || isGameOverShown;
 
-        // Ekran Ortas� Crosshair Kontrol� (Sadece Manuel Ni�an a��kken g�r�n�r, Otomatik Modda tamamen kapal�d�r)
+        // Ekran Ortası Crosshair Kontrolü (Sadece Manuel Nişan açıkken görünür, Otomatik Modda tamamen kapalıdır)
         if (crosshairRoot != null)
         {
             bool shouldShowCrosshair = GameSettingsManager.IsManualAim &&
@@ -341,7 +429,7 @@ public class UIManager : MonoBehaviour
 
             if (shouldShowCrosshair)
             {
-                // Crosshair'� her karede ekran�n tam merkezine (0.5, 0.5) kilitle
+                // Crosshair'ı her karede ekranın tam merkezine (0.5, 0.5) kilitle
                 crosshairRoot.anchorMin = new Vector2(0.5f, 0.5f);
                 crosshairRoot.anchorMax = new Vector2(0.5f, 0.5f);
                 crosshairRoot.pivot = new Vector2(0.5f, 0.5f);
@@ -378,7 +466,7 @@ public class UIManager : MonoBehaviour
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
 
-            // Tek oyunculuda zaman� durdur, Online Co-op'ta arka planda devam ettir
+            // Tek oyunculuda zamanı durdur, Online Co-op'ta arka planda devam ettir
             bool isMultiplayer = GameSessionManager.Instance != null && GameSessionManager.Instance.isMultiplayer;
             Time.timeScale = isMultiplayer ? 1f : 0f;
         }
@@ -407,7 +495,7 @@ public class UIManager : MonoBehaviour
         if (inGameSettingsModalPanel != null)
         {
             inGameSettingsModalPanel.SetActive(true);
-            // Oyun i�i ayarlarda D�L SE�ENE�� YOK (includeLanguageRow = false)
+            // Oyun içi ayarlarda DİL SEÇENEĞİ YOK (includeLanguageRow = false)
             GameSettingsManager.BuildOrUpdateSettingsPanelUI(inGameSettingsModalPanel, false, CloseInGameSettingsToPauseMenu);
         }
     }
@@ -607,21 +695,21 @@ public class UIManager : MonoBehaviour
                 sbRight.AppendLine("<color=#445566>------------------------------------------------------------</color>");
             }
 
-            sbRight.AppendLine($"� <b>{LocalizationManager.Get("TAB_STAT_MAXHP")}:</b> <color=#6BFF8E>{Mathf.CeilToInt(localPlayer.currentHealth)} / {Mathf.CeilToInt(localPlayer.maxHealth)}</color>  <color=#8FA8BE>[Lv.{lvHealth}]</color>");
-            sbRight.AppendLine($"� <b>{LocalizationManager.Get("TAB_STAT_HEAL_ON_BUY")}:</b> <color=#6BFF8E>+{healBonusVal:0}</color>  <color=#8FA8BE>[Lv.{lvProjCount}]</color>");
-            sbRight.AppendLine($"� <b>{LocalizationManager.Get("TAB_STAT_LIFESTEAL")}:</b> <color=#6BFF8E>%{localPlayer.lifeStealPercent:0.#}</color>  <color=#8FA8BE>[Lv.{lvLifeSteal}]</color>");
-            sbRight.AppendLine($"� <b>{LocalizationManager.Get("TAB_STAT_ARMOR")}:</b> <color=#6BFF8E>%{armorMitigationPct:0.#}</color> <size=85%>({localPlayer.armor:0} {LocalizationManager.Get("TAB_STAT_ARMOR_UNIT")})</size>  <color=#8FA8BE>[Lv.{lvArmor}]</color>");
-            sbRight.AppendLine($"� <b>{LocalizationManager.Get("TAB_STAT_DMG_MULT")}:</b> <color=#FFE047>x{localPlayer.damageMultiplier:0.00}</color>  <color=#8FA8BE>[Lv.{lvDamage}]</color>");
-            sbRight.AppendLine($"� <b>{LocalizationManager.Get("TAB_STAT_CRIT_CHANCE")}:</b> <color=#FFE047>%{critChancePct:0.#}</color>  <color=#8FA8BE>[Lv.{lvMagnet}]</color>");
-            sbRight.AppendLine($"� <b>{LocalizationManager.Get("TAB_STAT_CRIT_DMG")}:</b> <color=#FFE047>%{critDmgPct:0}</color> | <color=#7CE8FF>{currentFireCd:0.00}s</color>  <color=#8FA8BE>[Lv.{lvCritDmg}]</color>");
-            sbRight.AppendLine($"� <b>{LocalizationManager.Get("TAB_STAT_ATK_SPEED")}:</b> <color=#FFE047>%{atkSpeedPct:0}</color>  <color=#8FA8BE>[Lv.{lvAtkSpeed}]</color>");
-            sbRight.AppendLine($"� <b>{LocalizationManager.Get("TAB_STAT_PROJ_COUNT")}:</b> <color=#FFE047>{totalProjCount}</color>  <color=#8FA8BE>[Lv.{lvProjCount}]</color>");
-            sbRight.AppendLine($"� <b>{LocalizationManager.Get("TAB_STAT_MOVE_SPEED")}:</b> <color=#7CE8FF>x{moveSpeedMult:0.00}</color>  <color=#8FA8BE>[Lv.{lvMoveSpeed}]</color>");
-            sbRight.AppendLine($"� <b>{LocalizationManager.Get("TAB_STAT_PROJ_SIZE_SPD")}:</b> <color=#7CE8FF>%{projSizePct:0}</color> | <color=#7CE8FF>x{localPlayer.projectileSpeedMultiplier:0.00}</color>  <color=#8FA8BE>[Lv.{lvProjSize}]</color>");
-            sbRight.AppendLine($"� <b>{LocalizationManager.Get("TAB_STAT_JUMP_RICOCHET")}:</b> <color=#7CE8FF>x{jumpMult:0.00}</color> | <color=#6BFF8E>{localPlayer.GetTotalRicochetBounces()} {LocalizationManager.Get("TAB_STAT_BOUNCE_UNIT")}</color>  <color=#8FA8BE>[Lv.{lvJump}]</color>");
-            sbRight.AppendLine($"� <b>{LocalizationManager.Get("TAB_STAT_LUCK_AIRJUMP")}:</b> <color=#FFE047>%{localPlayer.luck:0}</color> | <color=#6BFF8E>+{localPlayer.bonusAirJumps}</color>  <color=#8FA8BE>[Lv.{lvLuck}]</color>");
-            sbRight.AppendLine($"� <b>{LocalizationManager.Get("TAB_STAT_MAGNET")}:</b> <color=#FFE047>{magnetMeters:0.0} m</color>  <color=#8FA8BE>[Lv.{lvMagnet}]</color>");
-            sbRight.AppendLine($"� <b>{LocalizationManager.Get("TAB_STAT_GOLD_ELITE")}:</b> <color=#6BFF8E>%{goldGainPct:0}</color> | <color=#FFB84D>%{eliteDmgPct:0}</color>");
+            sbRight.AppendLine($"• <b>{LocalizationManager.Get("TAB_STAT_MAXHP")}:</b> <color=#6BFF8E>{Mathf.CeilToInt(localPlayer.currentHealth)} / {Mathf.CeilToInt(localPlayer.maxHealth)}</color>  <color=#8FA8BE>[Lv.{lvHealth}]</color>");
+            sbRight.AppendLine($"• <b>{LocalizationManager.Get("TAB_STAT_HEAL_ON_BUY")}:</b> <color=#6BFF8E>+{healBonusVal:0}</color>  <color=#8FA8BE>[Lv.{lvProjCount}]</color>");
+            sbRight.AppendLine($"• <b>{LocalizationManager.Get("TAB_STAT_LIFESTEAL")}:</b> <color=#6BFF8E>%{localPlayer.lifeStealPercent:0.#}</color>  <color=#8FA8BE>[Lv.{lvLifeSteal}]</color>");
+            sbRight.AppendLine($"• <b>{LocalizationManager.Get("TAB_STAT_ARMOR")}:</b> <color=#6BFF8E>%{armorMitigationPct:0.#}</color> <size=85%>({localPlayer.armor:0} {LocalizationManager.Get("TAB_STAT_ARMOR_UNIT")})</size>  <color=#8FA8BE>[Lv.{lvArmor}]</color>");
+            sbRight.AppendLine($"• <b>{LocalizationManager.Get("TAB_STAT_DMG_MULT")}:</b> <color=#FFE047>x{localPlayer.damageMultiplier:0.00}</color>  <color=#8FA8BE>[Lv.{lvDamage}]</color>");
+            sbRight.AppendLine($"• <b>{LocalizationManager.Get("TAB_STAT_CRIT_CHANCE")}:</b> <color=#FFE047>%{critChancePct:0.#}</color>  <color=#8FA8BE>[Lv.{lvMagnet}]</color>");
+            sbRight.AppendLine($"• <b>{LocalizationManager.Get("TAB_STAT_CRIT_DMG")}:</b> <color=#FFE047>%{critDmgPct:0}</color> | <color=#7CE8FF>{currentFireCd:0.00}s</color>  <color=#8FA8BE>[Lv.{lvCritDmg}]</color>");
+            sbRight.AppendLine($"• <b>{LocalizationManager.Get("TAB_STAT_ATK_SPEED")}:</b> <color=#FFE047>%{atkSpeedPct:0}</color>  <color=#8FA8BE>[Lv.{lvAtkSpeed}]</color>");
+            sbRight.AppendLine($"• <b>{LocalizationManager.Get("TAB_STAT_PROJ_COUNT")}:</b> <color=#FFE047>{totalProjCount}</color>  <color=#8FA8BE>[Lv.{lvProjCount}]</color>");
+            sbRight.AppendLine($"• <b>{LocalizationManager.Get("TAB_STAT_MOVE_SPEED")}:</b> <color=#7CE8FF>x{moveSpeedMult:0.00}</color>  <color=#8FA8BE>[Lv.{lvMoveSpeed}]</color>");
+            sbRight.AppendLine($"• <b>{LocalizationManager.Get("TAB_STAT_PROJ_SIZE_SPD")}:</b> <color=#7CE8FF>%{projSizePct:0}</color> | <color=#7CE8FF>x{localPlayer.projectileSpeedMultiplier:0.00}</color>  <color=#8FA8BE>[Lv.{lvProjSize}]</color>");
+            sbRight.AppendLine($"• <b>{LocalizationManager.Get("TAB_STAT_JUMP_RICOCHET")}:</b> <color=#7CE8FF>x{jumpMult:0.00}</color> | <color=#6BFF8E>{localPlayer.GetTotalRicochetBounces()} {LocalizationManager.Get("TAB_STAT_BOUNCE_UNIT")}</color>  <color=#8FA8BE>[Lv.{lvJump}]</color>");
+            sbRight.AppendLine($"• <b>{LocalizationManager.Get("TAB_STAT_LUCK_AIRJUMP")}:</b> <color=#FFE047>%{localPlayer.luck:0}</color> | <color=#6BFF8E>+{localPlayer.bonusAirJumps}</color>  <color=#8FA8BE>[Lv.{lvLuck}]</color>");
+            sbRight.AppendLine($"• <b>{LocalizationManager.Get("TAB_STAT_MAGNET")}:</b> <color=#FFE047>{magnetMeters:0.0} m</color>  <color=#8FA8BE>[Lv.{lvMagnet}]</color>");
+            sbRight.AppendLine($"• <b>{LocalizationManager.Get("TAB_STAT_GOLD_ELITE")}:</b> <color=#6BFF8E>%{goldGainPct:0}</color> | <color=#FFB84D>%{eliteDmgPct:0}</color>");
 
             tabPersonalStatsText.text = sbRight.ToString();
         }
@@ -681,20 +769,25 @@ public class UIManager : MonoBehaviour
         }
     }
 
-    private Sprite GetOrGenerateCharacterPortrait(PlayerStats player)
+    // =========================================================================================
+    // 3. SADECE YÜZÜ (HEAD CLOSE-UP) ALAN ÖZEL PORTRE KAMERASI VE TEMİZ ZIRH YAZISI
+    // =========================================================================================
+    private Sprite GetOrGenerateCharacterPortrait(PlayerStats player, bool onlyFaceCloseUp = false)
     {
         if (player == null) return null;
 
         CharacterData data = player.assignedCharacterData;
-        if (data != null && data.characterIcon != null)
+        if (!onlyFaceCloseUp && data != null && data.characterIcon != null)
             return data.characterIcon;
 
-        string key = data != null ? data.name : player.gameObject.name.Replace("(Clone)", "").Trim();
+        string baseKey = data != null ? data.name : player.gameObject.name.Replace("(Clone)", "").Trim();
+        string key = onlyFaceCloseUp ? $"{baseKey}_HEAD_PORTRAIT_V2" : baseKey;
+
         if (cachedPortraitSprites.TryGetValue(key, out Sprite cached) && cached != null)
             return cached;
 
         GameObject sourcePrefab = (data != null && data.characterPrefab != null) ? data.characterPrefab : player.gameObject;
-        Sprite generated = CaptureRuntimePortraitSnapshot(sourcePrefab, data);
+        Sprite generated = CaptureRuntimePortraitSnapshot(sourcePrefab, data, onlyFaceCloseUp);
         if (generated != null)
         {
             cachedPortraitSprites[key] = generated;
@@ -702,7 +795,7 @@ public class UIManager : MonoBehaviour
         return generated;
     }
 
-    private Sprite CaptureRuntimePortraitSnapshot(GameObject sourceObj, CharacterData data)
+    private Sprite CaptureRuntimePortraitSnapshot(GameObject sourceObj, CharacterData data, bool onlyFaceCloseUp = false)
     {
         if (sourceObj == null) return null;
 
@@ -710,12 +803,12 @@ public class UIManager : MonoBehaviour
         studio.transform.position = new Vector3(900f, -900f, 900f);
 
         GameObject clone = Instantiate(sourceObj, studio.transform);
-        clone.transform.localPosition = data != null ? data.previewPositionOffset : Vector3.zero;
+        // Yüz çekiminde karakterin lobi offset'inden etkilenmemesi için tam merkeze koyuyoruz
+        clone.transform.localPosition = onlyFaceCloseUp ? Vector3.zero : (data != null ? data.previewPositionOffset : Vector3.zero);
         clone.transform.localRotation = Quaternion.identity;
         clone.transform.localScale = Vector3.one * (data != null ? data.previewScale : 1f);
         clone.SetActive(true);
 
-        // Partik�l ve Trail'leri kapat
         foreach (var ps in clone.GetComponentsInChildren<ParticleSystem>(true))
             if (ps != null) ps.gameObject.SetActive(false);
         foreach (var tr in clone.GetComponentsInChildren<TrailRenderer>(true))
@@ -764,27 +857,64 @@ public class UIManager : MonoBehaviour
             height = Mathf.Clamp(b.size.y, 0.8f, 3.5f);
         }
 
-        float hRatio = data != null ? data.customPortraitHeightRatio : 0.78f;
-        float dMult = data != null ? data.customPortraitDistanceMult : 0.55f;
-        float pitch = data != null ? data.customPortraitPitch : 6f;
-
         GameObject lightObj = new GameObject("PortraitLight");
         lightObj.transform.SetParent(studio.transform, false);
-        lightObj.transform.localEulerAngles = new Vector3(25f, -155f, 0f);
+        lightObj.transform.localEulerAngles = new Vector3(22f, -160f, 0f);
         Light l = lightObj.AddComponent<Light>();
         l.type = LightType.Directional;
-        l.intensity = 1.35f;
+        l.intensity = 1.38f;
 
         GameObject camObj = new GameObject("PortraitCam");
         camObj.transform.SetParent(studio.transform, false);
-        camObj.transform.localPosition = new Vector3(0f, minY + (height * hRatio), height * dMult);
-        camObj.transform.localEulerAngles = new Vector3(pitch, 180f, 0f);
+
+        if (onlyFaceCloseUp)
+        {
+            // Karakterin kafasının (Head) stüdyodaki gerçek X, Y ve Z konumunu bul
+            Transform headBone = (anim != null && anim.isHuman) ? anim.GetBoneTransform(HumanBodyBones.Head) : null;
+            Transform neckBone = (anim != null && anim.isHuman) ? anim.GetBoneTransform(HumanBodyBones.Neck) : null;
+
+            Vector3 headLocalToStudio;
+            if (headBone != null)
+            {
+                Vector3 worldFocus = neckBone != null ? Vector3.Lerp(neckBone.position, headBone.position, 0.72f) : headBone.position;
+                headLocalToStudio = worldFocus - studio.transform.position;
+                // Kafa kemiği genelde çene/ense hizasında olduğu için şapka ve alnın tam ortalanması adına hafif yukarı kaydır
+                headLocalToStudio.y += height * 0.045f;
+            }
+            else
+            {
+                Vector3 boundsCenterLocal = b.center - studio.transform.position;
+                headLocalToStudio = new Vector3(boundsCenterLocal.x, minY + (height * 0.82f), boundsCenterLocal.z);
+            }
+
+            // Şempanze gibi öne eğik karakterlerde bile asla yüze yapışmaması için:
+            // Kamerayı kafanın kendi Z konumundan (veya modelin en ön sınırından) güvenli bir mesafe (0.82m) ileriye koy!
+            float frontMostLocalZ = foundMesh ? (b.max.z - studio.transform.position.z) : headLocalToStudio.z;
+            float safeBaseZ = Mathf.Max(headLocalToStudio.z, frontMostLocalZ * 0.65f);
+            float cameraDistanceFromHead = Mathf.Clamp(height * 0.42f, 0.72f, 1.05f);
+
+            camObj.transform.localPosition = new Vector3(
+                headLocalToStudio.x,
+                headLocalToStudio.y + 0.03f,
+                safeBaseZ + cameraDistanceFromHead
+            );
+            camObj.transform.localEulerAngles = new Vector3(4f, 180f, 0f);
+        }
+        else
+        {
+            float hRatio = data != null ? data.customPortraitHeightRatio : 0.78f;
+            float dMult = data != null ? data.customPortraitDistanceMult : 0.55f;
+            float pitch = data != null ? data.customPortraitPitch : 6f;
+
+            camObj.transform.localPosition = new Vector3(0f, minY + (height * hRatio), height * dMult);
+            camObj.transform.localEulerAngles = new Vector3(pitch, 180f, 0f);
+        }
 
         Camera cam = camObj.AddComponent<Camera>();
         cam.clearFlags = CameraClearFlags.SolidColor;
-        cam.backgroundColor = new Color(0.14f, 0.18f, 0.25f, 1f);
-        cam.fieldOfView = 40f;
-        cam.nearClipPlane = 0.05f;
+        cam.backgroundColor = new Color(0.12f, 0.16f, 0.23f, 1f);
+        cam.fieldOfView = onlyFaceCloseUp ? 38f : 40f;
+        cam.nearClipPlane = 0.03f;
         cam.farClipPlane = 20f;
 
         RenderTexture rt = RenderTexture.GetTemporary(256, 256, 24, RenderTextureFormat.ARGB32);
@@ -843,7 +973,10 @@ public class UIManager : MonoBehaviour
         return 0;
     }
 
-    [ContextMenu("SAHNEYE MODERN 'TAB' PANEL�N� VE BOSS BARINI KALICI OLU�TUR / BA�LA")]
+    // =========================================================================================
+    // 1. EDİTÖRDEKİ TÜM "NONE" ALANLARI SAHNEDE GERÇEK GAMEOBJECT OLARAK OLUŞTURAN METOD
+    // =========================================================================================
+    [ContextMenu("SAHNEYE MODERN 'TAB' PANELİNİ VE BOSS BARINI KALICI OLUŞTUR / BAĞLA")]
     public void BuildOrLinkPersistentTabPanel()
     {
         EnsureTopRightGoldFitsScreen();
@@ -852,6 +985,11 @@ public class UIManager : MonoBehaviour
         EnsureReviveAndGameOverUIExists();
         EnsurePauseSettingsAndCrosshairUIExists();
         EnsureLowHealthVignetteExists();
+        EnsureJackpotUIExists();
+        EnsureJackpotRewardUIExists();
+        EnsureKillStreakUIExists();
+        EnsureModernPlayerHudAndBuffsExists();
+
 #if UNITY_EDITOR
         if (!Application.isPlaying)
         {
@@ -859,9 +997,14 @@ public class UIManager : MonoBehaviour
             if (pauseMenuModalPanel != null) pauseMenuModalPanel.SetActive(false);
             if (confirmLeaveModalPanel != null) confirmLeaveModalPanel.SetActive(false);
             if (inGameSettingsModalPanel != null) inGameSettingsModalPanel.SetActive(false);
+            if (jackpotInteractPromptPanel != null) jackpotInteractPromptPanel.SetActive(false);
+            if (jackpotRewardBannerPanel != null) jackpotRewardBannerPanel.SetActive(false);
+            if (jackpotRewardPanel != null) jackpotRewardPanel.SetActive(false);
+            if (killStreakContainer != null) killStreakContainer.SetActive(false);
+
             EditorUtility.SetDirty(this);
             EditorSceneManager.MarkSceneDirty(gameObject.scene);
-            Debug.Log("[UIManager] T�m Oyun ��i Paneller (ESC Pause, Emin Misin Onay Kutusu, Ayarlar, Crosshair, TAB ve Boss Bar�) hiyerar�iye ger�ek obje olarak eklendi!");
+            Debug.Log("[UIManager] Inspector'daki TÜM 'None' alanlar (Modern RPG Can Barı, 12 Buff İkon Objesi, Jackpot Panelleri, Kill Streak, Pause ve TAB Paneli) sahnede gerçek GameObject olarak oluşturuldu ve bağlandı!");
         }
 #endif
     }
@@ -872,7 +1015,7 @@ public class UIManager : MonoBehaviour
         if (canvas == null) canvas = FindFirstObjectByType<Canvas>();
         if (canvas == null) return;
 
-        // 1. EKRAN ORTASI MODERN CROSSHAIR (GER�EK UI OBJES�)
+        // 1. EKRAN ORTASI MODERN CROSSHAIR (GERÇEK UI OBJESİ)
         if (crosshairRoot == null)
         {
             Transform existingCross = canvas.transform.Find("Crosshair_HUD");
@@ -899,7 +1042,7 @@ public class UIManager : MonoBehaviour
             dotImg.color = new Color(0.35f, 1f, 0.95f, 0.95f);
             dotImg.raycastTarget = false;
 
-            // 4 Y�n �izgisi (�st, Alt, Sol, Sa�)
+            // 4 Yön Çizgisi (Üst, Alt, Sol, Sağ)
             string[] tickNames = { "Tick_Top", "Tick_Bottom", "Tick_Left", "Tick_Right" };
             Vector2[] tickSizes = { new Vector2(2.5f, 9f), new Vector2(2.5f, 9f), new Vector2(9f, 2.5f), new Vector2(9f, 2.5f) };
             Vector2[] tickPos = { new Vector2(0f, 10f), new Vector2(0f, -10f), new Vector2(-10f, 0f), new Vector2(10f, 0f) };
@@ -930,7 +1073,7 @@ public class UIManager : MonoBehaviour
             }
         }
 
-        // 2. ESC DURAKLATMA (PAUSE) MEN�S� PANEL�
+        // 2. ESC DURAKLATMA (PAUSE) MENÜSÜ PANELİ
         if (pauseMenuModalPanel == null)
         {
             Transform existingPause = canvas.transform.Find("PauseMenu_ModalPanel");
@@ -992,7 +1135,7 @@ public class UIManager : MonoBehaviour
             pauseMainMenuButton.onClick.AddListener(OnClickAskLeaveToMainMenu);
         }
 
-        // 3. "ANA MEN�YE D�NMEK �STED���NE EM�N M�S�N?" ONAY POPUP'I (EVET / HAYIR)
+        // 3. "ANA MENÜYE DÖNMEK İSTEDİĞİNE EMİN MİSİN?" ONAY POPUP'I (EVET / HAYIR)
         if (confirmLeaveModalPanel == null)
         {
             Transform existingConfirm = canvas.transform.Find("ConfirmLeave_ModalPanel");
@@ -1057,7 +1200,7 @@ public class UIManager : MonoBehaviour
             confirmLeaveNoButton.onClick.AddListener(OnClickCancelLeaveToMainMenu);
         }
 
-        // 4. OYUN ��� AYARLAR PANEL� (D�L SE��M� HAR�� T�M AYARLAR)
+        // 4. OYUN İÇİ AYARLAR PANELİ (DİL SEÇİMİ HARİÇ TÜM AYARLAR)
         if (inGameSettingsModalPanel == null)
         {
             Transform existingSet = canvas.transform.Find("InGameSettings_ModalPanel");
@@ -1112,7 +1255,7 @@ public class UIManager : MonoBehaviour
             bossNameText.fontStyle = FontStyles.Bold;
             bossNameText.alignment = TextAlignmentOptions.Center;
             bossNameText.color = new Color(1f, 0.82f, 0.28f, 1f);
-            bossNameText.text = "BOSS � DALGA 1";
+            bossNameText.text = "BOSS — DALGA 1";
 
             GameObject sliderObj = new GameObject("BossHealthSlider");
             sliderObj.transform.SetParent(bossHealthBarContainer.transform, false);
@@ -1440,7 +1583,7 @@ public class UIManager : MonoBehaviour
 
         EnsureReviveAndGameOverUIExists();
 
-        // DURUM 1: Yerel oyuncu tamamen �LD� -> Spectator (�zleyici) Kameras� Modu
+        // DURUM 1: Yerel oyuncu tamamen ÖLDÜ -> Spectator (İzleyici) Kamerası Modu
         if (localPlayer.isDead)
         {
             if (reviveHudContainer != null && reviveHudContainer.activeSelf)
@@ -1470,7 +1613,7 @@ public class UIManager : MonoBehaviour
         if (spectatorInfoText != null && spectatorInfoText.gameObject.activeSelf)
             spectatorInfoText.gameObject.SetActive(false);
 
-        // DURUM 2: Yerel oyuncu YERDE KNOCKDOWN -> 30sn Geri Say�m Bar� (veya Arkada�� R Bas�yorsa 5sn Dolum Bar�)
+        // DURUM 2: Yerel oyuncu YERDE KNOCKDOWN -> 30sn Geri Sayım Barı (veya Arkadaşı R Basıyorsa 5sn Dolum Barı)
         if (localPlayer.isKnockedDown)
         {
             if (reviveHudContainer != null && !reviveHudContainer.activeSelf)
@@ -1498,7 +1641,7 @@ public class UIManager : MonoBehaviour
             return;
         }
 
-        // DURUM 3: Yerel oyuncu AYAKTA -> Yak�nda Yerde Knockdown Olan Tak�m Arkada�� Var m� Kontrol Et
+        // DURUM 3: Yerel oyuncu AYAKTA -> Yakında Yerde Knockdown Olan Takım Arkadaşı Var mı Kontrol Et
         PlayerStats closestDowned = FindClosestKnockedDownTeammate();
         if (closestDowned != null)
         {
@@ -1554,7 +1697,7 @@ public class UIManager : MonoBehaviour
                 float bleedRatio = Mathf.Clamp01(closestDowned.bleedoutTimer / Mathf.Max(1f, closestDowned.maxBleedoutTime));
                 if (reviveProgressBar != null) { reviveProgressBar.minValue = 0f; reviveProgressBar.maxValue = 1f; reviveProgressBar.value = bleedRatio; }
                 if (reviveBarFillImage != null) reviveBarFillImage.color = new Color(1f, 0.75f, 0.2f, 1f);
-                if (revivePromptText != null) revivePromptText.text = $"<b><color=#FFE047>[R]</color> {LocalizationManager.Get("UI_REVIVE_ACTION")}</b> � {closestDowned.playerDisplayName}";
+                if (revivePromptText != null) revivePromptText.text = $"<b><color=#FFE047>[R]</color> {LocalizationManager.Get("UI_REVIVE_ACTION")}</b> — {closestDowned.playerDisplayName}";
                 if (reviveTimerText != null) reviveTimerText.text = $"{Mathf.CeilToInt(closestDowned.bleedoutTimer)}s";
             }
         }
@@ -1643,11 +1786,11 @@ public class UIManager : MonoBehaviour
             }
 
             StringBuilder sb = new StringBuilder(512);
-            sb.AppendLine($"� <b>{LocalizationManager.Get("UI_SURVIVAL_TIME")}:</b> <color=#7CE8FF>{timeStr}</color>");
-            sb.AppendLine($"� <b>{LocalizationManager.Get("TAB_KILLS_LABEL", localPlayer.killCount)}</b> <size=85%>(Team: {totalTeamKills})</size>");
-            sb.AppendLine($"� <b>{LocalizationManager.Get("UI_PERSONAL_GOLD", localPlayer.personalGold)}</b> | <b>{LocalizationManager.Get("UI_SHARED_GOLD", GameManager.Instance != null ? GameManager.Instance.sharedGold : 0)}</b>");
-            sb.AppendLine($"� <b>{LocalizationManager.Get("TAB_STAT_DMG_MULT")}:</b> <color=#FFE047>x{localPlayer.damageMultiplier:0.00}</color> | <b>{LocalizationManager.Get("TAB_STAT_CRIT_CHANCE")}:</b> <color=#FFE047>%{localPlayer.critChance:0.#}</color>");
-            sb.AppendLine($"� <b>{LocalizationManager.Get("TAB_STAT_MAXHP")}:</b> <color=#6BFF8E>{Mathf.CeilToInt(localPlayer.maxHealth)}</color> | <b>{LocalizationManager.Get("TAB_STAT_ARMOR")}:</b> <color=#6BFF8E>{localPlayer.armor:0}</color>");
+            sb.AppendLine($"• <b>{LocalizationManager.Get("UI_SURVIVAL_TIME")}:</b> <color=#7CE8FF>{timeStr}</color>");
+            sb.AppendLine($"• <b>{LocalizationManager.Get("TAB_KILLS_LABEL", localPlayer.killCount)}</b> <size=85%>(Team: {totalTeamKills})</size>");
+            sb.AppendLine($"• <b>{LocalizationManager.Get("UI_PERSONAL_GOLD", localPlayer.personalGold)}</b> | <b>{LocalizationManager.Get("UI_SHARED_GOLD", GameManager.Instance != null ? GameManager.Instance.sharedGold : 0)}</b>");
+            sb.AppendLine($"• <b>{LocalizationManager.Get("TAB_STAT_DMG_MULT")}:</b> <color=#FFE047>x{localPlayer.damageMultiplier:0.00}</color> | <b>{LocalizationManager.Get("TAB_STAT_CRIT_CHANCE")}:</b> <color=#FFE047>%{localPlayer.critChance:0.#}</color>");
+            sb.AppendLine($"• <b>{LocalizationManager.Get("TAB_STAT_MAXHP")}:</b> <color=#6BFF8E>{Mathf.CeilToInt(localPlayer.maxHealth)}</color> | <b>{LocalizationManager.Get("TAB_STAT_ARMOR")}:</b> <color=#6BFF8E>{localPlayer.armor:0}</color>");
             gameOverSummaryText.text = sb.ToString();
         }
     }
@@ -1670,7 +1813,7 @@ public class UIManager : MonoBehaviour
         if (canvas == null) canvas = FindFirstObjectByType<Canvas>();
         if (canvas == null) return;
 
-        // 1. ALT EKRAN REVIVE & KNOCKDOWN BARI (Sahnedeki Ger�ek Obje)
+        // 1. ALT EKRAN REVIVE & KNOCKDOWN BARI (Sahnedeki Gerçek Obje)
         if (reviveHudContainer == null)
         {
             Transform existingRev = canvas.transform.Find("ReviveHUD_Container");
@@ -1743,7 +1886,7 @@ public class UIManager : MonoBehaviour
             reviveHudContainer.SetActive(false);
         }
 
-        // 2. SPECTATOR (�ZLEY�C�) B�LG� YAZISI
+        // 2. SPECTATOR (İZLEYİCİ) BİLGİ YAZISI
         if (spectatorInfoText == null)
         {
             Transform existingSpec = canvas.transform.Find("SpectatorInfo_Text");
@@ -1767,7 +1910,7 @@ public class UIManager : MonoBehaviour
             specObj.SetActive(false);
         }
 
-        // 3. GAME OVER (OYUN SONU) GER�EK PANEL�
+        // 3. GAME OVER (OYUN SONU) GERÇEK PANELİ
         if (gameOverModalPanel == null)
         {
             Transform existingGO = canvas.transform.Find("GameOver_ModalPanel");
@@ -1880,18 +2023,18 @@ public class UIManager : MonoBehaviour
 
         float targetAlpha = damageTakenFlashAlpha;
 
-        // Can %35'in alt�na d��t���nde veya yerde Knockdown iken ger�ek�i Kalp At��� (Lub-Dub) ritmiyle ekran kenarlar� k�zar�r!
+        // Can %35'in altına düştüğünde veya yerde Knockdown iken gerçekçi Kalp Atışı (Lub-Dub) ritmiyle ekran kenarları kızarır!
         if (localPlayer != null && !localPlayer.isDead && (hpRatio <= lowHealthThresholdRatio || localPlayer.isKnockedDown))
         {
             float severity = localPlayer.isKnockedDown
                 ? 0.85f
                 : Mathf.Clamp01(1f - (hpRatio / Mathf.Max(0.05f, lowHealthThresholdRatio)));
 
-            // Can azald�k�a kalp at��� h�zlan�r
+            // Can azaldıkça kalp atışı hızlanır
             float heartSpeed = Mathf.Lerp(5.5f, 11.0f, severity);
             float t = Time.unscaledTime * heartSpeed;
 
-            // Ger�ek kalp at��� �ift vuru� dalgas� (Lub-Dub)
+            // Gerçek kalp atışı çift vuruş dalgası (Lub-Dub)
             float lub = Mathf.Pow(Mathf.Max(0f, Mathf.Sin(t)), 4f);
             float dub = Mathf.Pow(Mathf.Max(0f, Mathf.Sin(t - 0.85f)), 6f) * 0.65f;
             float heartbeatPulse = Mathf.Clamp01(lub + dub);
@@ -1926,7 +2069,7 @@ public class UIManager : MonoBehaviour
         {
             GameObject vigObj = new GameObject("LowHealthVignette_HUD");
             vigObj.transform.SetParent(canvas.transform, false);
-            vigObj.transform.SetAsFirstSibling(); // Di�er UI yaz� ve panellerinin alt�nda dursun, hi�bir butonu engellemesin
+            vigObj.transform.SetAsFirstSibling(); // Diğer UI yazı ve panellerinin altında dursun, hiçbir butonu engellemesin
 
             RectTransform rt = vigObj.AddComponent<RectTransform>();
             rt.anchorMin = Vector2.zero;
@@ -1958,7 +2101,7 @@ public class UIManager : MonoBehaviour
             for (int x = 0; x < res; x++)
             {
                 float nx = ((x / (float)(res - 1)) - 0.5f) * 2f;
-                // Ekran�n ortas� (%100 �effaf), sadece k��eler ve kenarlar yumu�ak ge�i�li k�rm�z�!
+                // Ekranın ortası (%100 şeffaf), sadece köşeler ve kenarlar yumuşak geçişli kırmızı!
                 float edgeDist = Mathf.Sqrt(nx * nx + ny * ny);
                 float alpha = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((edgeDist - 0.52f) / 0.62f));
                 pixels[y * res + x] = new Color(1f, 1f, 1f, alpha * alpha);
@@ -1969,6 +2112,826 @@ public class UIManager : MonoBehaviour
         tex.Apply();
         cachedVignetteSprite = Sprite.Create(tex, new Rect(0, 0, res, res), new Vector2(0.5f, 0.5f));
         return cachedVignetteSprite;
+    }
+
+    private void EnsureJackpotRewardUIExists()
+    {
+        Canvas canvas = GetComponentInParent<Canvas>();
+        if (canvas == null) canvas = FindFirstObjectByType<Canvas>();
+        if (canvas == null) return;
+
+        if (jackpotRewardPanel == null)
+        {
+            Transform existing = canvas.transform.Find("JackpotReward_HUD");
+            if (existing != null) jackpotRewardPanel = existing.gameObject;
+        }
+
+        if (jackpotRewardPanel == null)
+        {
+            jackpotRewardPanel = new GameObject("JackpotReward_HUD");
+            jackpotRewardPanel.transform.SetParent(canvas.transform, false);
+            RectTransform pRT = jackpotRewardPanel.AddComponent<RectTransform>();
+            pRT.anchorMin = new Vector2(0.5f, 0.82f);
+            pRT.anchorMax = new Vector2(0.5f, 0.82f);
+            pRT.pivot = new Vector2(0.5f, 0.5f);
+            pRT.anchoredPosition = Vector2.zero;
+            pRT.sizeDelta = new Vector2(750f, 130f);
+
+            Image pBg = jackpotRewardPanel.AddComponent<Image>();
+            pBg.color = new Color(0.06f, 0.08f, 0.12f, 0.95f); // Şık, koyu arka plan
+
+            GameObject txtObj = new GameObject("RewardText");
+            txtObj.transform.SetParent(jackpotRewardPanel.transform, false);
+            RectTransform tRT = txtObj.AddComponent<RectTransform>();
+            tRT.anchorMin = Vector2.zero;
+            tRT.anchorMax = Vector2.one;
+            tRT.offsetMin = new Vector2(10f, 10f);
+            tRT.offsetMax = new Vector2(-10f, -10f);
+
+            jackpotRewardText = txtObj.AddComponent<TextMeshProUGUI>();
+            jackpotRewardText.alignment = TextAlignmentOptions.Center;
+            jackpotRewardText.fontSize = 24f;
+            jackpotRewardText.color = Color.white;
+
+            jackpotRewardPanel.SetActive(false);
+        }
+        else if (jackpotRewardText == null)
+        {
+            jackpotRewardText = jackpotRewardPanel.GetComponentInChildren<TextMeshProUGUI>(true);
+        }
+    }
+
+    public static void ShowJackpotRewardUI(string symbolName, JackpotRarity rarity)
+    {
+        if (uiInstance == null || uiInstance.jackpotRewardPanel == null) return;
+
+        string colorHex = "#F5ECD7";
+        string rarityName = "SIRADAN";
+        switch (rarity)
+        {
+            case JackpotRarity.Common: colorHex = "#F5ECD7"; rarityName = "SIRADAN"; break;
+            case JackpotRarity.Rare: colorHex = "#4DA6FF"; rarityName = "ENDER"; break;
+            case JackpotRarity.Epic: colorHex = "#C864FF"; rarityName = "NADİR"; break;
+            case JackpotRarity.Legendary: colorHex = "#FFD700"; rarityName = "EFSANEVİ"; break;
+        }
+
+        uiInstance.jackpotRewardText.text = $"<size=75%><b><color={colorHex}>★ {rarityName} JACKPOT KAZANILDI ★</color></b></size>\n<size=115%><b>{symbolName}</b></size>";
+
+        uiInstance.jackpotRewardPanel.SetActive(true);
+        UIJuiceAnimator.AnimatePanelOpen(uiInstance.jackpotRewardPanel); // Senin Bounce animasyonunu kullanıyoruz
+        jackpotRewardTimer = 4.5f; // 4.5 saniye ekranda kalsın
+    }
+
+    private void EnsureJackpotUIExists()
+    {
+        Canvas canvas = GetComponentInParent<Canvas>();
+        if (canvas == null) canvas = FindFirstObjectByType<Canvas>();
+        if (canvas == null) return;
+
+        // 1. [E] KOLU ÇEK Etkileşim Kutusu (Ekranın Alt-Orta Kısmında Çok Net Okunur)
+        if (jackpotInteractPromptPanel == null)
+        {
+            Transform existingPrompt = canvas.transform.Find("JackpotInteractPrompt_HUD");
+            if (existingPrompt != null) jackpotInteractPromptPanel = existingPrompt.gameObject;
+        }
+        if (jackpotInteractPromptPanel == null)
+        {
+            jackpotInteractPromptPanel = new GameObject("JackpotInteractPrompt_HUD");
+            jackpotInteractPromptPanel.transform.SetParent(canvas.transform, false);
+            RectTransform rt = jackpotInteractPromptPanel.AddComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0.5f, 0f);
+            rt.anchorMax = new Vector2(0.5f, 0f);
+            rt.pivot = new Vector2(0.5f, 0f);
+            rt.anchoredPosition = new Vector2(0f, 175f);
+            rt.sizeDelta = new Vector2(600f, 74f);
+
+            Image bg = jackpotInteractPromptPanel.AddComponent<Image>();
+            bg.color = new Color(0.06f, 0.09f, 0.14f, 0.93f);
+            bg.raycastTarget = false;
+
+            GameObject txtObj = new GameObject("PromptText");
+            txtObj.transform.SetParent(jackpotInteractPromptPanel.transform, false);
+            RectTransform tRT = txtObj.AddComponent<RectTransform>();
+            tRT.anchorMin = Vector2.zero;
+            tRT.anchorMax = Vector2.one;
+            tRT.offsetMin = new Vector2(12f, 6f);
+            tRT.offsetMax = new Vector2(-12f, -6f);
+
+            jackpotInteractPromptText = txtObj.AddComponent<TextMeshProUGUI>();
+            LocalizationManager.EnsureFontSupportForText(jackpotInteractPromptText);
+            jackpotInteractPromptText.fontSize = 19f;
+            jackpotInteractPromptText.alignment = TextAlignmentOptions.Center;
+            jackpotInteractPromptText.color = Color.white;
+            jackpotInteractPromptText.raycastTarget = false;
+
+            jackpotInteractPromptPanel.SetActive(false);
+        }
+        else if (jackpotInteractPromptText == null)
+        {
+            jackpotInteractPromptText = jackpotInteractPromptPanel.GetComponentInChildren<TextMeshProUGUI>(true);
+        }
+
+        // 2. Çıkan Özelliği Gösteren Üst-Orta Bildirim Paneli
+        if (jackpotRewardBannerPanel == null)
+        {
+            Transform existingBanner = canvas.transform.Find("JackpotRewardBanner_HUD");
+            if (existingBanner != null) jackpotRewardBannerPanel = existingBanner.gameObject;
+        }
+        if (jackpotRewardBannerPanel == null)
+        {
+            jackpotRewardBannerPanel = new GameObject("JackpotRewardBanner_HUD");
+            jackpotRewardBannerPanel.transform.SetParent(canvas.transform, false);
+            RectTransform rt = jackpotRewardBannerPanel.AddComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0.5f, 1f);
+            rt.anchorMax = new Vector2(0.5f, 1f);
+            rt.pivot = new Vector2(0.5f, 1f);
+            rt.anchoredPosition = new Vector2(0f, -125f);
+            rt.sizeDelta = new Vector2(760f, 112f);
+
+            Image bg = jackpotRewardBannerPanel.AddComponent<Image>();
+            bg.color = new Color(0.07f, 0.10f, 0.16f, 0.95f);
+            bg.raycastTarget = false;
+
+            GameObject txtObj = new GameObject("RewardBannerText");
+            txtObj.transform.SetParent(jackpotRewardBannerPanel.transform, false);
+            RectTransform tRT = txtObj.AddComponent<RectTransform>();
+            tRT.anchorMin = Vector2.zero;
+            tRT.anchorMax = Vector2.one;
+            tRT.offsetMin = new Vector2(16f, 10f);
+            tRT.offsetMax = new Vector2(-16f, -10f);
+
+            jackpotRewardBannerText = txtObj.AddComponent<TextMeshProUGUI>();
+            LocalizationManager.EnsureFontSupportForText(jackpotRewardBannerText);
+            jackpotRewardBannerText.fontSize = 22f;
+            jackpotRewardBannerText.alignment = TextAlignmentOptions.Center;
+            jackpotRewardBannerText.color = Color.white;
+            jackpotRewardBannerText.raycastTarget = false;
+
+            jackpotRewardBannerPanel.SetActive(false);
+        }
+        else if (jackpotRewardBannerText == null)
+        {
+            jackpotRewardBannerText = jackpotRewardBannerPanel.GetComponentInChildren<TextMeshProUGUI>(true);
+        }
+    }
+
+    public static void SetJackpotInteractPrompt(bool show, int cost = 0, int sharedGold = 0, float cPct = 0f, float rPct = 0f, float ePct = 0f, float lPct = 0f, float luck = 0f, string customStatus = "")
+    {
+        if (instanceRef == null) return;
+        instanceRef.EnsureJackpotUIExists();
+        if (instanceRef.jackpotInteractPromptPanel == null) return;
+
+        if (!show || IsGamePausedOrModalOpen)
+        {
+            if (instanceRef.jackpotInteractPromptPanel.activeSelf)
+                instanceRef.jackpotInteractPromptPanel.SetActive(false);
+            return;
+        }
+
+        if (!instanceRef.jackpotInteractPromptPanel.activeSelf)
+            instanceRef.jackpotInteractPromptPanel.SetActive(true);
+
+        if (instanceRef.jackpotInteractPromptText != null)
+        {
+            LocalizationManager.EnsureFontSupportForText(instanceRef.jackpotInteractPromptText);
+            if (!string.IsNullOrEmpty(customStatus))
+            {
+                instanceRef.jackpotInteractPromptText.text = customStatus;
+            }
+            else
+            {
+                string priceCol = sharedGold >= cost ? "#FFE047" : "#FF6B6B";
+                string luckLine = $"<size=72%><color=#F2E8D1>Sıradan %{cPct:0}</color> | <color=#55B8FF>Ender %{rPct:0}</color> | <color=#D46BFF>Nadir %{ePct:0}</color> | <color=#FFD700>Efsanevi %{lPct:0}</color> <color=#6BFF8E>(Şans: +{luck:0})</color></size>";
+                instanceRef.jackpotInteractPromptText.text = $"<b><color=#7CE8FF>[E]</color> <color={priceCol}>JACKPOT KOLUNU ÇEK — {cost} Ortak Altın</color></b>\n{luckLine}";
+            }
+        }
+    }
+
+    public static void ShowJackpotRewardScreenBanner(string symbolName, JackpotRarity rarity, bool isTeamReward, string spinnerPlayerName = "")
+    {
+        if (instanceRef == null) return;
+        instanceRef.EnsureJackpotUIExists();
+        if (instanceRef.jackpotRewardBannerPanel == null || instanceRef.jackpotRewardBannerText == null) return;
+
+        string rarityHex = rarity switch
+        {
+            JackpotRarity.Legendary => "#FFD700",
+            JackpotRarity.Epic => "#C864FF",
+            JackpotRarity.Rare => "#4DA6FF",
+            _ => "#E2E5EA"
+        };
+
+        string rarityTitle = rarity switch
+        {
+            JackpotRarity.Legendary => "EFSANEVİ JACKPOT!",
+            JackpotRarity.Epic => "NADİR JACKPOT!",
+            JackpotRarity.Rare => "ENDER JACKPOT!",
+            _ => "SIRADAN JACKPOT"
+        };
+
+        string scopeBadge = isTeamReward
+            ? "<color=#6BFF8E>[TÜM TAKIMA ETKİ EDER]</color>"
+            : "<color=#FFE047>[SADECE SANA ÖZEL]</color>";
+
+        string whoPulled = !string.IsNullOrEmpty(spinnerPlayerName) ? $" <size=80%><color=#B0C4DE>({spinnerPlayerName})</color></size>" : "";
+
+        LocalizationManager.EnsureFontSupportForText(instanceRef.jackpotRewardBannerText);
+        instanceRef.jackpotRewardBannerText.text =
+            $"<size=78%><b><color={rarityHex}>★ {rarityTitle} ★</color></b>  {scopeBadge}{whoPulled}</size>\n" +
+            $"<size=112%><b><color=#FFFFFF>{symbolName}</color></b></size>";
+
+        instanceRef.jackpotRewardBannerPanel.SetActive(true);
+        UIJuiceAnimator.AnimatePanelOpen(instanceRef.jackpotRewardBannerPanel);
+        instanceRef.jackpotRewardBannerTimer = 4.5f;
+    }
+
+    private void EnsureKillStreakUIExists()
+    {
+        Canvas canvas = GetComponentInParent<Canvas>();
+        if (canvas == null) canvas = FindFirstObjectByType<Canvas>();
+        if (canvas == null) return;
+
+        if (killStreakContainer == null)
+        {
+            Transform existing = canvas.transform.Find("KillStreak_HUD");
+            if (existing != null) killStreakContainer = existing.gameObject;
+        }
+
+        if (killStreakContainer == null)
+        {
+            killStreakContainer = new GameObject("KillStreak_HUD");
+            killStreakContainer.transform.SetParent(canvas.transform, false);
+            RectTransform rt = killStreakContainer.AddComponent<RectTransform>();
+            rt.anchorMin = new Vector2(1f, 1f);
+            rt.anchorMax = new Vector2(1f, 1f);
+            rt.pivot = new Vector2(1f, 1f);
+            rt.anchoredPosition = new Vector2(-24f, -108f);
+            rt.sizeDelta = new Vector2(340f, 64f);
+
+            Image bg = killStreakContainer.AddComponent<Image>();
+            bg.color = new Color(0.10f, 0.06f, 0.08f, 0.90f);
+            bg.raycastTarget = false;
+
+            GameObject txtObj = new GameObject("StreakText");
+            txtObj.transform.SetParent(killStreakContainer.transform, false);
+            RectTransform tRT = txtObj.AddComponent<RectTransform>();
+            tRT.anchorMin = new Vector2(0f, 0.24f);
+            tRT.anchorMax = new Vector2(1f, 0.98f);
+            tRT.offsetMin = new Vector2(10f, 0f);
+            tRT.offsetMax = new Vector2(-10f, 0f);
+
+            killStreakTitleText = txtObj.AddComponent<TextMeshProUGUI>();
+            LocalizationManager.EnsureFontSupportForText(killStreakTitleText);
+            killStreakTitleText.fontSize = 18.5f;
+            killStreakTitleText.fontStyle = FontStyles.Bold;
+            killStreakTitleText.alignment = TextAlignmentOptions.Right;
+            killStreakTitleText.color = Color.white;
+            killStreakTitleText.raycastTarget = false;
+
+            GameObject barObj = new GameObject("StreakTimerBar");
+            barObj.transform.SetParent(killStreakContainer.transform, false);
+            RectTransform bRT = barObj.AddComponent<RectTransform>();
+            bRT.anchorMin = new Vector2(0.04f, 0.08f);
+            bRT.anchorMax = new Vector2(0.96f, 0.20f);
+            bRT.offsetMin = Vector2.zero;
+            bRT.offsetMax = Vector2.zero;
+
+            Image bBg = barObj.AddComponent<Image>();
+            bBg.color = new Color(0.2f, 0.2f, 0.2f, 0.8f);
+
+            GameObject fillObj = new GameObject("Fill");
+            fillObj.transform.SetParent(barObj.transform, false);
+            RectTransform fRT = fillObj.AddComponent<RectTransform>();
+            fRT.anchorMin = Vector2.zero;
+            fRT.anchorMax = Vector2.one;
+            fRT.offsetMin = Vector2.zero;
+            fRT.offsetMax = Vector2.zero;
+
+            killStreakBarFill = fillObj.AddComponent<Image>();
+            killStreakBarFill.color = new Color(1f, 0.55f, 0.1f, 1f);
+
+            killStreakTimerBar = barObj.AddComponent<Slider>();
+            killStreakTimerBar.interactable = false;
+            killStreakTimerBar.fillRect = fRT;
+            killStreakTimerBar.minValue = 0f;
+            killStreakTimerBar.maxValue = 1f;
+
+            killStreakContainer.SetActive(false);
+        }
+        else
+        {
+            if (killStreakTitleText == null) killStreakTitleText = killStreakContainer.GetComponentInChildren<TextMeshProUGUI>(true);
+            if (killStreakTimerBar == null) killStreakTimerBar = killStreakContainer.GetComponentInChildren<Slider>(true);
+            if (killStreakBarFill == null && killStreakTimerBar != null && killStreakTimerBar.fillRect != null)
+                killStreakBarFill = killStreakTimerBar.fillRect.GetComponent<Image>();
+        }
+    }
+
+    public static void NotifyLocalKillStreak(int streakCount, int goldBonusPct)
+    {
+        if (instanceRef == null) return;
+        instanceRef.EnsureKillStreakUIExists();
+        if (streakCount >= 5)
+        {
+            instanceRef.killStreakPunchScale = streakCount >= 50 ? 1.28f : 1.16f;
+        }
+    }
+
+    private void UpdateKillStreakHUD()
+    {
+        if (localPlayer == null) return;
+        EnsureKillStreakUIExists();
+        if (killStreakContainer == null) return;
+
+        int streak = localPlayer.currentKillStreak;
+        bool shouldShow = streak >= 5 && localPlayer.killStreakResetTimer > 0f && !IsGamePausedOrModalOpen;
+
+        if (killStreakContainer.activeSelf != shouldShow)
+            killStreakContainer.SetActive(shouldShow);
+
+        if (!shouldShow) return;
+
+        killStreakPunchScale = Mathf.Lerp(killStreakPunchScale, 1f, Time.unscaledDeltaTime * 10f);
+        killStreakContainer.transform.localScale = Vector3.one * killStreakPunchScale;
+
+        int bonusPct = localPlayer.GetKillStreakGoldBonusPercent();
+        string titleColor = "#FFE047";
+        string rankTitle = "KOMBO";
+
+        if (streak >= 100) { titleColor = "#FF2A2A"; rankTitle = "🔥 KIYAMET!"; }
+        else if (streak >= 50) { titleColor = "#FF6B1A"; rankTitle = "🔥 KATLİAM!"; }
+        else if (streak >= 25) { titleColor = "#FFB81C"; rankTitle = "⚡ SERİ İNFAZ!"; }
+        else if (streak >= 10) { titleColor = "#FFE047"; rankTitle = "⚔️ KOMBO!"; }
+
+        string bonusLine = bonusPct > 0
+            ? $"\n<size=74%><color=#6BFF8E>(+%{bonusPct} Altın Bonusu Aktif!)</color></size>"
+            : "";
+
+        if (killStreakTitleText != null)
+        {
+            killStreakTitleText.text = $"<color={titleColor}><b>x{streak} {rankTitle}</b></color>{bonusLine}";
+        }
+
+        if (killStreakTimerBar != null)
+        {
+            killStreakTimerBar.value = Mathf.Clamp01(localPlayer.killStreakResetTimer / PlayerStats.KILL_STREAK_TIMEOUT);
+        }
+    }
+
+    // =========================================================================================
+    // 2. CAN BARI VE 12 BUFF İKONUNU GERÇEK OBJE OLARAK BAĞLAYAN / OLUŞTURAN METOD
+    // =========================================================================================
+    private void EnsureModernPlayerHudAndBuffsExists()
+    {
+        Canvas canvas = GetComponentInParent<Canvas>();
+        if (canvas == null) canvas = FindFirstObjectByType<Canvas>();
+        if (canvas == null) return;
+
+        // Eski düz kırmızı barı sadece oyun çalışırken gizle
+        if (Application.isPlaying && healthBar != null && healthBar.gameObject.activeSelf)
+        {
+            healthBar.gameObject.SetActive(false);
+        }
+
+        if (modernPlayerHudRoot == null)
+        {
+            Transform existing = canvas.transform.Find("ModernRPG_PlayerHUD");
+            if (existing != null) modernPlayerHudRoot = existing.gameObject;
+        }
+
+        if (modernPlayerHudRoot == null)
+        {
+            modernPlayerHudRoot = new GameObject("ModernRPG_PlayerHUD");
+            modernPlayerHudRoot.transform.SetParent(canvas.transform, false);
+            RectTransform rootRT = modernPlayerHudRoot.AddComponent<RectTransform>();
+            rootRT.anchorMin = new Vector2(1f, 0f);
+            rootRT.anchorMax = new Vector2(1f, 0f);
+            rootRT.pivot = new Vector2(1f, 0f);
+            rootRT.anchoredPosition = new Vector2(-26f, 24f);
+            rootRT.sizeDelta = new Vector2(410f, 82f);
+
+            Image outerBorder = modernPlayerHudRoot.AddComponent<Image>();
+            outerBorder.color = new Color(0.22f, 0.74f, 0.97f, 0.85f);
+            outerBorder.raycastTarget = false;
+
+            GameObject innerBgObj = new GameObject("InnerDarkSlateBg");
+            innerBgObj.transform.SetParent(modernPlayerHudRoot.transform, false);
+            RectTransform innerRT = innerBgObj.AddComponent<RectTransform>();
+            innerRT.anchorMin = Vector2.zero;
+            innerRT.anchorMax = Vector2.one;
+            innerRT.offsetMin = new Vector2(2f, 2f);
+            innerRT.offsetMax = new Vector2(-2f, -2f);
+            Image innerBg = innerBgObj.AddComponent<Image>();
+            innerBg.color = new Color(0.07f, 0.09f, 0.14f, 0.95f);
+            innerBg.raycastTarget = false;
+
+            GameObject portFrameObj = new GameObject("PortraitFrame");
+            portFrameObj.transform.SetParent(innerBgObj.transform, false);
+            RectTransform pfRT = portFrameObj.AddComponent<RectTransform>();
+            pfRT.anchorMin = new Vector2(0f, 0.5f);
+            pfRT.anchorMax = new Vector2(0f, 0.5f);
+            pfRT.pivot = new Vector2(0f, 0.5f);
+            pfRT.anchoredPosition = new Vector2(6f, 0f);
+            pfRT.sizeDelta = new Vector2(68f, 68f);
+            Image pfBg = portFrameObj.AddComponent<Image>();
+            pfBg.color = new Color(0.12f, 0.16f, 0.23f, 1f);
+
+            GameObject portImgObj = new GameObject("PortraitImage");
+            portImgObj.transform.SetParent(portFrameObj.transform, false);
+            RectTransform piRT = portImgObj.AddComponent<RectTransform>();
+            piRT.anchorMin = Vector2.zero;
+            piRT.anchorMax = Vector2.one;
+            piRT.offsetMin = new Vector2(3f, 3f);
+            piRT.offsetMax = new Vector2(-3f, -3f);
+            hudPortraitImage = portImgObj.AddComponent<Image>();
+            hudPortraitImage.preserveAspect = true;
+            hudPortraitImage.color = Color.white;
+
+            GameObject armorBadgeObj = new GameObject("HeaderInfoText");
+            armorBadgeObj.transform.SetParent(innerBgObj.transform, false);
+            RectTransform abRT = armorBadgeObj.AddComponent<RectTransform>();
+            abRT.anchorMin = new Vector2(0f, 0.58f);
+            abRT.anchorMax = new Vector2(1f, 0.94f);
+            abRT.offsetMin = new Vector2(82f, 0f);
+            abRT.offsetMax = new Vector2(-10f, 0f);
+            hudArmorBadgeText = armorBadgeObj.AddComponent<TextMeshProUGUI>();
+            LocalizationManager.EnsureFontSupportForText(hudArmorBadgeText);
+            hudArmorBadgeText.fontSize = 14.5f;
+            hudArmorBadgeText.fontStyle = FontStyles.Bold;
+            hudArmorBadgeText.alignment = TextAlignmentOptions.BottomLeft;
+            hudArmorBadgeText.color = new Color(0.48f, 0.91f, 1f, 1f);
+
+            GameObject barTrackObj = new GameObject("HealthBarTrack");
+            barTrackObj.transform.SetParent(innerBgObj.transform, false);
+            RectTransform btRT = barTrackObj.AddComponent<RectTransform>();
+            btRT.anchorMin = new Vector2(0f, 0.12f);
+            btRT.anchorMax = new Vector2(1f, 0.54f);
+            btRT.offsetMin = new Vector2(82f, 0f);
+            btRT.offsetMax = new Vector2(-10f, 0f);
+            Image btBg = barTrackObj.AddComponent<Image>();
+            btBg.color = new Color(0.04f, 0.05f, 0.08f, 1f);
+
+            GameObject ghostObj = new GameObject("GhostDamageFill");
+            ghostObj.transform.SetParent(barTrackObj.transform, false);
+            RectTransform ghRT = ghostObj.AddComponent<RectTransform>();
+            ghRT.anchorMin = Vector2.zero;
+            ghRT.anchorMax = Vector2.one;
+            ghRT.offsetMin = new Vector2(2f, 2f);
+            ghRT.offsetMax = new Vector2(-2f, -2f);
+            hudGhostHealthFill = ghostObj.AddComponent<Image>();
+            hudGhostHealthFill.sprite = GetOrCreateSolidWhiteSprite();
+            hudGhostHealthFill.type = Image.Type.Filled;
+            hudGhostHealthFill.fillMethod = Image.FillMethod.Horizontal;
+            hudGhostHealthFill.fillOrigin = (int)Image.OriginHorizontal.Left;
+            hudGhostHealthFill.color = new Color(0.99f, 0.88f, 0.28f, 0.92f);
+
+            GameObject mainFillObj = new GameObject("MainHealthFill");
+            mainFillObj.transform.SetParent(barTrackObj.transform, false);
+            RectTransform mfRT = mainFillObj.AddComponent<RectTransform>();
+            mfRT.anchorMin = Vector2.zero;
+            mfRT.anchorMax = Vector2.one;
+            mfRT.offsetMin = new Vector2(2f, 2f);
+            mfRT.offsetMax = new Vector2(-2f, -2f);
+            hudMainHealthFill = mainFillObj.AddComponent<Image>();
+            hudMainHealthFill.sprite = GetOrCreateSolidWhiteSprite();
+            hudMainHealthFill.type = Image.Type.Filled;
+            hudMainHealthFill.fillMethod = Image.FillMethod.Horizontal;
+            hudMainHealthFill.fillOrigin = (int)Image.OriginHorizontal.Left;
+            hudMainHealthFill.color = new Color(0.94f, 0.22f, 0.24f, 1f);
+
+            GameObject hpTxtObj = new GameObject("HealthValueText");
+            hpTxtObj.transform.SetParent(barTrackObj.transform, false);
+            RectTransform htRT = hpTxtObj.AddComponent<RectTransform>();
+            htRT.anchorMin = Vector2.zero;
+            htRT.anchorMax = Vector2.one;
+            htRT.offsetMin = Vector2.zero;
+            htRT.offsetMax = Vector2.zero;
+            hudHealthValueText = hpTxtObj.AddComponent<TextMeshProUGUI>();
+            LocalizationManager.EnsureFontSupportForText(hudHealthValueText);
+            hudHealthValueText.fontSize = 15.5f;
+            hudHealthValueText.fontStyle = FontStyles.Bold;
+            hudHealthValueText.alignment = TextAlignmentOptions.Center;
+            hudHealthValueText.color = Color.white;
+
+            GameObject buffsObj = new GameObject("ActiveBuffIcons_Row");
+            buffsObj.transform.SetParent(modernPlayerHudRoot.transform, false);
+            hudBuffIconsContainer = buffsObj.AddComponent<RectTransform>();
+            hudBuffIconsContainer.anchorMin = new Vector2(1f, 1f);
+            hudBuffIconsContainer.anchorMax = new Vector2(1f, 1f);
+            hudBuffIconsContainer.pivot = new Vector2(1f, 0f);
+            hudBuffIconsContainer.anchoredPosition = new Vector2(0f, 8f);
+            hudBuffIconsContainer.sizeDelta = new Vector2(450f, 44f);
+        }
+        else
+        {
+            // Sahnede zaten varsa tüm alt referansları Inspector'a otomatik bağla (Hiçbiri None kalmasın!)
+            if (hudPortraitImage == null)
+                hudPortraitImage = modernPlayerHudRoot.transform.Find("InnerDarkSlateBg/PortraitFrame/PortraitImage")?.GetComponent<Image>();
+            if (hudArmorBadgeText == null)
+                hudArmorBadgeText = modernPlayerHudRoot.transform.Find("InnerDarkSlateBg/HeaderInfoText")?.GetComponent<TextMeshProUGUI>();
+            if (hudGhostHealthFill == null)
+                hudGhostHealthFill = modernPlayerHudRoot.transform.Find("InnerDarkSlateBg/HealthBarTrack/GhostDamageFill")?.GetComponent<Image>();
+            if (hudMainHealthFill == null)
+                hudMainHealthFill = modernPlayerHudRoot.transform.Find("InnerDarkSlateBg/HealthBarTrack/MainHealthFill")?.GetComponent<Image>();
+            if (hudHealthValueText == null)
+                hudHealthValueText = modernPlayerHudRoot.transform.Find("InnerDarkSlateBg/HealthBarTrack/HealthValueText")?.GetComponent<TextMeshProUGUI>();
+            if (hudBuffIconsContainer == null)
+                hudBuffIconsContainer = modernPlayerHudRoot.transform.Find("ActiveBuffIcons_Row")?.GetComponent<RectTransform>();
+        }
+
+        // 12 Buff İkon Slotunun Tamamını Sahnede Gerçek Obje Olarak Kur / Bağla (Sonradan ikonlarını elinle değiştirebilirsin!)
+        if (hudBuffIconsContainer != null)
+        {
+            activeBuffSlots.Clear();
+            for (int i = 0; i < TrackedStoreUpgrades.Length; i++)
+            {
+                StoreUpgradeType uType = TrackedStoreUpgrades[i];
+                BuffIconSlotUI slot = GetOrCreateSingleBuffIconSlot(hudBuffIconsContainer, uType);
+                activeBuffSlots[uType] = slot;
+            }
+        }
+    }
+
+    private BuffIconSlotUI GetOrCreateSingleBuffIconSlot(RectTransform parent, StoreUpgradeType type)
+    {
+        Transform existing = parent.Find($"BuffSlot_{type}");
+        if (existing != null)
+        {
+            Image border = existing.GetComponent<Image>();
+            Image icon = existing.Find("InnerBg/SymbolIcon")?.GetComponent<Image>();
+            TextMeshProUGUI lvl = existing.Find("InnerBg/LevelText")?.GetComponent<TextMeshProUGUI>();
+            if (icon != null && icon.sprite == null) icon.sprite = GetOrCreateProceduralBuffSprite(type);
+
+            return new BuffIconSlotUI
+            {
+                rootObj = existing.gameObject,
+                iconImg = icon,
+                borderImg = border,
+                levelText = lvl
+            };
+        }
+
+        // KENDİ KENDİNİ ÇAĞIRMAZ. Eğer sahnede henüz ikon yoksa, aşağıdan yeni bir tane üretmesini ister.
+        return CreateSingleBuffIconSlot(parent, type);
+    }
+
+    private BuffIconSlotUI CreateSingleBuffIconSlot(RectTransform parent, StoreUpgradeType type)
+    {
+        GameObject slotObj = new GameObject($"BuffSlot_{type}");
+        slotObj.transform.SetParent(parent, false);
+        RectTransform rt = slotObj.AddComponent<RectTransform>();
+        rt.anchorMin = new Vector2(1f, 0f);
+        rt.anchorMax = new Vector2(1f, 0f);
+        rt.pivot = new Vector2(1f, 0f);
+        rt.sizeDelta = new Vector2(40f, 40f);
+
+        Color themeCol = GetBuffThemeColor(type);
+
+        Image borderImg = slotObj.AddComponent<Image>();
+        borderImg.color = new Color(themeCol.r, themeCol.g, themeCol.b, 0.90f);
+        borderImg.raycastTarget = false;
+
+        GameObject innerObj = new GameObject("InnerBg");
+        innerObj.transform.SetParent(slotObj.transform, false);
+        RectTransform inRT = innerObj.AddComponent<RectTransform>();
+        inRT.anchorMin = Vector2.zero;
+        inRT.anchorMax = Vector2.one;
+        inRT.offsetMin = new Vector2(2f, 2f);
+        inRT.offsetMax = new Vector2(-2f, -2f);
+        Image inBg = innerObj.AddComponent<Image>();
+        inBg.color = new Color(0.07f, 0.09f, 0.14f, 0.96f);
+        inBg.raycastTarget = false;
+
+        GameObject iconObj = new GameObject("SymbolIcon");
+        iconObj.transform.SetParent(innerObj.transform, false);
+        RectTransform icRT = iconObj.AddComponent<RectTransform>();
+        icRT.anchorMin = new Vector2(0.12f, 0.24f);
+        icRT.anchorMax = new Vector2(0.88f, 0.92f);
+        icRT.offsetMin = Vector2.zero;
+        icRT.offsetMax = Vector2.zero;
+        Image icImg = iconObj.AddComponent<Image>();
+        icImg.sprite = GetOrCreateProceduralBuffSprite(type);
+        icImg.color = themeCol;
+        icImg.preserveAspect = true;
+        icImg.raycastTarget = false;
+
+        GameObject lvlObj = new GameObject("LevelText");
+        lvlObj.transform.SetParent(innerObj.transform, false);
+        RectTransform lvRT = lvlObj.AddComponent<RectTransform>();
+        lvRT.anchorMin = new Vector2(0f, 0f);
+        lvRT.anchorMax = new Vector2(1f, 0.34f);
+        lvRT.offsetMin = Vector2.zero;
+        lvRT.offsetMax = Vector2.zero;
+        TextMeshProUGUI lvTmp = lvlObj.AddComponent<TextMeshProUGUI>();
+        lvTmp.fontSize = 11f;
+        lvTmp.fontStyle = FontStyles.Bold;
+        lvTmp.alignment = TextAlignmentOptions.Center;
+        lvTmp.color = Color.white;
+        lvTmp.raycastTarget = false;
+
+        slotObj.SetActive(false);
+
+        return new BuffIconSlotUI
+        {
+            rootObj = slotObj,
+            iconImg = icImg,
+            borderImg = borderImg,
+            levelText = lvTmp
+        };
+    }
+
+    private void UpdateModernPlayerHudAndBuffs()
+    {
+        if (localPlayer == null) return;
+        EnsureModernPlayerHudAndBuffsExists();
+        if (modernPlayerHudRoot == null) return;
+
+        // 1. Karakter Portresi (Kafa + Omuz Üstü Net Kadraj)
+        if (hudPortraitImage != null)
+        {
+            hudPortraitImage.sprite = GetOrGenerateCharacterPortrait(localPlayer, true);
+        }
+
+        // 2. Gecikmeli Eriyen Ghost Bar ve Ana Can Barı Matematiği
+        float maxHp = Mathf.Max(1f, localPlayer.maxHealth);
+        float curHp = Mathf.Clamp(localPlayer.currentHealth, 0f, maxHp);
+        float targetRatio = curHp / maxHp;
+
+        if (lastRecordedPlayerHp < 0f) lastRecordedPlayerHp = curHp;
+
+        // Hasar alındıysa Ghost Bar'ı 0.35sn bekletip sonra erit
+        if (curHp < lastRecordedPlayerHp - 0.5f)
+        {
+            ghostHealthHoldTimer = 0.35f;
+        }
+        lastRecordedPlayerHp = curHp;
+
+        if (hudMainHealthFill != null)
+            hudMainHealthFill.fillAmount = targetRatio;
+
+        if (ghostHealthDisplayRatio < targetRatio)
+        {
+            ghostHealthDisplayRatio = targetRatio;
+        }
+        else if (ghostHealthDisplayRatio > targetRatio)
+        {
+            if (ghostHealthHoldTimer > 0f)
+                ghostHealthHoldTimer -= Time.unscaledDeltaTime;
+            else
+                ghostHealthDisplayRatio = Mathf.MoveTowards(ghostHealthDisplayRatio, targetRatio, Time.unscaledDeltaTime * 0.55f);
+        }
+
+        if (hudGhostHealthFill != null)
+            hudGhostHealthFill.fillAmount = ghostHealthDisplayRatio;
+
+        if (hudHealthValueText != null)
+            hudHealthValueText.text = $"{Mathf.CeilToInt(curHp)} / {Mathf.CeilToInt(maxHp)}";
+
+        if (hudArmorBadgeText != null)
+        {
+            float mitPct = localPlayer.CalculateMitigation() * 100f;
+            string charTitle = localPlayer.GetResolvedCharacterName();
+            string armorUnit = LocalizationManager.Get("TAB_STAT_ARMOR_UNIT");
+             hudArmorBadgeText.text = $"{charTitle}   <size=84%><color=#FFE047>[{armorUnit}: {localPlayer.armor:0} (%{mitPct:0})]</color></size>";
+        }
+
+        // 3. Satın Alınan Mağaza Güçlendirmelerini Can Barının Üstünde Yan Yana Diz
+        int visibleIndex = 0;
+        const int maxPerRow = 8;
+        const float slotStep = 44f;
+
+        for (int i = 0; i < TrackedStoreUpgrades.Length; i++)
+        {
+            StoreUpgradeType type = TrackedStoreUpgrades[i];
+            if (!activeBuffSlots.TryGetValue(type, out BuffIconSlotUI slot) || slot == null) continue;
+
+            int level = GetPlayerSkillLevel(localPlayer, type);
+            if (level <= 0)
+            {
+                if (slot.rootObj.activeSelf) slot.rootObj.SetActive(false);
+                continue;
+            }
+
+            if (!slot.rootObj.activeSelf) slot.rootObj.SetActive(true);
+            slot.levelText.text = $"Lv.{level}";
+
+            int col = visibleIndex % maxPerRow;
+            int row = visibleIndex / maxPerRow;
+            RectTransform rt = slot.rootObj.GetComponent<RectTransform>();
+            rt.anchoredPosition = new Vector2(-col * slotStep, row * slotStep);
+            visibleIndex++;
+        }
+    }
+
+    private static Color GetBuffThemeColor(StoreUpgradeType type)
+    {
+        return type switch
+        {
+            StoreUpgradeType.DamageMultiplier => new Color(1.00f, 0.38f, 0.28f, 1f),      // Kırmızı-Turuncu (Hasar)
+            StoreUpgradeType.CriticalDamage => new Color(1.00f, 0.84f, 0.18f, 1f),        // Altın Sarısı (Kritik)
+            StoreUpgradeType.BonusProjectileCount => new Color(1.00f, 0.72f, 0.15f, 1f),  // Kehribar (Mermi Sayısı)
+            StoreUpgradeType.AttackSpeedMultiplier => new Color(0.35f, 0.92f, 1.00f, 1f), // Elektrik Turkuazı (Atak Hızı)
+            StoreUpgradeType.MoveSpeed => new Color(0.45f, 0.85f, 1.00f, 1f),             // Açık Mavi (Hız)
+            StoreUpgradeType.ProjectileSize => new Color(0.78f, 0.45f, 1.00f, 1f),        // Mor (Mermi Boyutu)
+            StoreUpgradeType.Armor => new Color(0.55f, 0.78f, 0.98f, 1f),                 // Çelik Mavisi (Zırh)
+            StoreUpgradeType.MaxHealthAndHeal => new Color(0.32f, 0.96f, 0.52f, 1f),      // Zümrüt Yeşili (Can)
+            StoreUpgradeType.LifeSteal => new Color(0.96f, 0.18f, 0.38f, 1f),             // Kan Kırmızısı (Can Çalma)
+            StoreUpgradeType.JumpForce => new Color(0.40f, 0.98f, 0.82f, 1f),             // Nane Turkuazı (Zıplama/Sekme)
+            StoreUpgradeType.Luck => new Color(0.55f, 1.00f, 0.35f, 1f),                  // Yonca Yeşili (Şans)
+            StoreUpgradeType.GoldMagnetRange => new Color(1.00f, 0.88f, 0.25f, 1f),       // Altın (Mıknatıs/Krit Şansı)
+            _ => Color.white
+        };
+    }
+
+    private static Sprite solidWhiteSpriteCache;
+    private static Sprite GetOrCreateSolidWhiteSprite()
+    {
+        if (solidWhiteSpriteCache != null) return solidWhiteSpriteCache;
+        Texture2D tex = new Texture2D(4, 4, TextureFormat.RGBA32, false);
+        for (int y = 0; y < 4; y++)
+            for (int x = 0; x < 4; x++)
+                tex.SetPixel(x, y, Color.white);
+        tex.Apply();
+        solidWhiteSpriteCache = Sprite.Create(tex, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f));
+        return solidWhiteSpriteCache;
+    }
+
+    // 12 Mağaza Özelliği İçin Prosedürel Keskin İkon Üretici (Tasarımcısız %100 Temiz Semboller)
+    private static Sprite GetOrCreateProceduralBuffSprite(StoreUpgradeType type)
+    {
+        if (proceduralBuffIcons.TryGetValue(type, out Sprite cached) && cached != null)
+            return cached;
+
+        int res = 64;
+        Texture2D tex = new Texture2D(res, res, TextureFormat.RGBA32, false);
+        tex.filterMode = FilterMode.Bilinear;
+        Color clear = new Color(1f, 1f, 1f, 0f);
+
+        for (int y = 0; y < res; y++)
+        {
+            for (int x = 0; x < res; x++)
+            {
+                float nx = (x - 31.5f) / 26f;
+                float ny = (y - 31.5f) / 26f;
+                float dist = Mathf.Sqrt(nx * nx + ny * ny);
+                bool fill = false;
+
+                switch (type)
+                {
+                    case StoreUpgradeType.DamageMultiplier: // Çapraz Kılıçlar
+                        fill = (Mathf.Abs(nx - ny) < 0.16f && dist < 0.90f) || (Mathf.Abs(nx + ny) < 0.16f && dist < 0.90f);
+                        break;
+                    case StoreUpgradeType.BonusProjectileCount: // 3'lü Mermi Çizgisi
+                        fill = (Mathf.Abs(nx + 0.45f) < 0.13f || Mathf.Abs(nx) < 0.13f || Mathf.Abs(nx - 0.45f) < 0.13f) &&
+                               (ny > -0.65f && ny < 0.65f);
+                        break;
+                    case StoreUpgradeType.AttackSpeedMultiplier: // Yıldırım / Şimşek
+                        fill = Mathf.Abs(nx - (ny * 0.45f) - (ny > 0 ? 0.15f : -0.15f)) < 0.22f && Mathf.Abs(ny) < 0.88f;
+                        break;
+                    case StoreUpgradeType.Armor: // Şövalye Kalkanı
+                        fill = Mathf.Abs(nx) < (0.76f - (ny < 0 ? -ny * 0.62f : 0f)) && ny < 0.72f && ny > -0.86f;
+                        break;
+                    case StoreUpgradeType.MaxHealthAndHeal: // Kalın Şifa Artısı (+)
+                        fill = (Mathf.Abs(nx) < 0.25f && Mathf.Abs(ny) < 0.80f) || (Mathf.Abs(ny) < 0.25f && Mathf.Abs(nx) < 0.80f);
+                        break;
+                    case StoreUpgradeType.LifeSteal: // Vampir Dişi / Kan Damlası
+                        fill = (ny < 0f && dist < 0.62f) || (ny >= 0f && ny < 0.85f && Mathf.Abs(nx) < (0.62f * (1f - (ny / 0.85f))));
+                        break;
+                    case StoreUpgradeType.CriticalDamage: // Keskin Nişangah (Crosshair)
+                        fill = (dist > 0.45f && dist < 0.66f) || (Mathf.Abs(nx) < 0.10f && dist < 0.92f) || (Mathf.Abs(ny) < 0.10f && dist < 0.92f);
+                        break;
+                    case StoreUpgradeType.MoveSpeed: // Çift İleri Hız Çavronu (>>)
+                        fill = (Mathf.Abs(nx - (0.35f - Mathf.Abs(ny) * 0.8f)) < 0.17f || Mathf.Abs(nx - (-0.18f - Mathf.Abs(ny) * 0.8f)) < 0.17f) && Mathf.Abs(ny) < 0.75f;
+                        break;
+                    case StoreUpgradeType.JumpForce: // Çift Yukarı Zıplama Çavronu (^^)
+                        fill = (Mathf.Abs(ny - (0.35f - Mathf.Abs(nx) * 0.8f)) < 0.17f || Mathf.Abs(ny - (-0.18f - Mathf.Abs(nx) * 0.8f)) < 0.17f) && Mathf.Abs(nx) < 0.75f;
+                        break;
+                    case StoreUpgradeType.ProjectileSize: // Büyüyen İç İçe Küre
+                        fill = dist < 0.38f || (dist > 0.62f && dist < 0.84f);
+                        break;
+                    case StoreUpgradeType.Luck: // 4 Yapraklı Yonca / Elmas
+                        fill = Vector2.Distance(new Vector2(nx, ny), new Vector2(0f, 0.38f)) < 0.30f ||
+                               Vector2.Distance(new Vector2(nx, ny), new Vector2(0f, -0.38f)) < 0.30f ||
+                               Vector2.Distance(new Vector2(nx, ny), new Vector2(-0.38f, 0f)) < 0.30f ||
+                               Vector2.Distance(new Vector2(nx, ny), new Vector2(0.38f, 0f)) < 0.30f;
+                        break;
+                    case StoreUpgradeType.GoldMagnetRange: // U-Mıknatıs
+                        fill = (ny < 0.1f && dist > 0.35f && dist < 0.75f) ||
+                               (ny >= 0.1f && ny < 0.75f && Mathf.Abs(Mathf.Abs(nx) - 0.55f) < 0.20f);
+                        break;
+                    default:
+                        fill = (Mathf.Abs(nx) + Mathf.Abs(ny)) < 0.82f;
+                        break;
+                }
+
+                tex.SetPixel(x, y, fill ? Color.white : clear);
+            }
+        }
+
+        tex.Apply();
+        Sprite spr = Sprite.Create(tex, new Rect(0, 0, res, res), new Vector2(0.5f, 0.5f));
+        proceduralBuffIcons[type] = spr;
+        return spr;
     }
 }
 
@@ -1985,7 +2948,7 @@ public class UIManagerEditor : Editor
 
         EditorGUILayout.Space(15);
         GUI.backgroundColor = new Color(0.2f, 0.85f, 0.35f);
-        if (GUILayout.Button("SAHNEYE MODERN 'TAB' PANEL�N� VE BOSS BARINI KALICI OLU�TUR / BA�LA", GUILayout.Height(40)))
+        if (GUILayout.Button("SAHNEYE MODERN 'TAB' PANELİNİ VE BOSS BARINI KALICI OLUŞTUR / BAĞLA", GUILayout.Height(40)))
         {
             ui.BuildOrLinkPersistentTabPanel();
         }

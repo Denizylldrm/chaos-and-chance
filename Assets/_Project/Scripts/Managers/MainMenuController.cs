@@ -330,6 +330,7 @@ public class MainMenuController : MonoBehaviour
         EnsureMultiplayerSubPanelsExist(true);
         AutoBindSceneButtons();
         RefreshAllDynamicTexts();
+        ModernizeCharacterInspectPanelLayout();
 
 #if UNITY_EDITOR
         if (!Application.isPlaying)
@@ -1064,12 +1065,138 @@ public class MainMenuController : MonoBehaviour
 
         if (characterInspectPanel != null)
         {
+            ModernizeCharacterInspectPanelLayout();
             characterInspectPanel.SetActive(true);
             UIJuiceAnimator.AnimatePanelOpen(characterInspectPanel);
         }
 
         SpawnLive3DPreviewModel(chosen);
         UpdateInspectPanelTexts(chosen);
+    }
+
+    [ContextMenu("Karakter İnceleme Panelini Şimdi Modernize Et")]
+    public void ModernizeCharacterInspectPanelLayout()
+    {
+        if (characterInspectPanel == null) return;
+
+        // 1. Ana İnceleme Panelini Ortalanmış Şık Koyu Lacivert Bir Pencere Yap (860 x 520)
+        RectTransform panelRT = characterInspectPanel.GetComponent<RectTransform>();
+        if (panelRT == null) panelRT = characterInspectPanel.AddComponent<RectTransform>();
+        panelRT.anchorMin = new Vector2(0.5f, 0.5f);
+        panelRT.anchorMax = new Vector2(0.5f, 0.5f);
+        panelRT.pivot = new Vector2(0.5f, 0.5f);
+        panelRT.anchoredPosition = new Vector2(0f, 10f);
+        panelRT.sizeDelta = new Vector2(860f, 520f);
+        characterInspectPanel.transform.SetAsLastSibling(); // Her zaman diğer lobi objelerinin en üstünde dursun, arkadakilerle karışmasın!
+
+        Image panelBg = characterInspectPanel.GetComponent<Image>();
+        if (panelBg == null) panelBg = characterInspectPanel.AddComponent<Image>();
+        panelBg.color = new Color(0.06f, 0.09f, 0.14f, 0.98f); // %98 Opak Koyu Antrasit/Lacivert (Arkadaki Jackpot ve portreleri tamamen kapatır!)
+        panelBg.raycastTarget = true;
+
+        Outline panelOutline = characterInspectPanel.GetComponent<Outline>();
+        if (panelOutline == null) panelOutline = characterInspectPanel.AddComponent<Outline>();
+        panelOutline.effectColor = new Color(0.28f, 0.78f, 1f, 0.85f); // Neon Turkuaz Çerçeve
+        panelOutline.effectDistance = new Vector2(2.5f, -2.5f);
+
+        // 2. Sol Bölüm: 3D Karakter Vitrin Ekranı (preview3DRawImage)
+        if (preview3DRawImage != null)
+        {
+            RectTransform rawRT = preview3DRawImage.GetComponent<RectTransform>();
+            rawRT.anchorMin = new Vector2(0.04f, 0.18f);
+            rawRT.anchorMax = new Vector2(0.46f, 0.92f);
+            rawRT.offsetMin = Vector2.zero;
+            rawRT.offsetMax = Vector2.zero;
+
+            Outline rawOutline = preview3DRawImage.GetComponent<Outline>();
+            if (rawOutline == null) rawOutline = preview3DRawImage.gameObject.AddComponent<Outline>();
+            rawOutline.effectColor = new Color(0.20f, 0.32f, 0.48f, 1f);
+            rawOutline.effectDistance = new Vector2(2f, -2f);
+        }
+
+        // 3. Sağ Bölüm: Karakter İstatistik ve Pasif Bilgi Kutusu (Arka Planlı İç Kart)
+        Transform rightInfoBox = characterInspectPanel.transform.Find("Modern_StatsInfoBox");
+        if (rightInfoBox == null)
+        {
+            GameObject boxObj = new GameObject("Modern_StatsInfoBox");
+            boxObj.transform.SetParent(characterInspectPanel.transform, false);
+            RectTransform boxRT = boxObj.AddComponent<RectTransform>();
+            boxRT.anchorMin = new Vector2(0.49f, 0.18f);
+            boxRT.anchorMax = new Vector2(0.96f, 0.92f);
+            boxRT.offsetMin = Vector2.zero;
+            boxRT.offsetMax = Vector2.zero;
+
+            Image boxBg = boxObj.AddComponent<Image>();
+            boxBg.color = new Color(0.10f, 0.14f, 0.21f, 0.95f);
+            boxBg.raycastTarget = false;
+
+            Outline boxOut = boxObj.AddComponent<Outline>();
+            boxOut.effectColor = new Color(0.22f, 0.45f, 0.68f, 0.55f);
+            boxOut.effectDistance = new Vector2(1.5f, -1.5f);
+
+            rightInfoBox = boxObj.transform;
+        }
+
+        if (selectedCharacterText != null)
+        {
+            selectedCharacterText.transform.SetParent(rightInfoBox, false);
+            RectTransform txtRT = selectedCharacterText.GetComponent<RectTransform>();
+            txtRT.anchorMin = Vector2.zero;
+            txtRT.anchorMax = Vector2.one;
+            txtRT.offsetMin = new Vector2(22f, 18f);
+            txtRT.offsetMax = new Vector2(-22f, -18f);
+
+            LocalizationManager.EnsureFontSupportForText(selectedCharacterText);
+            selectedCharacterText.alignment = TextAlignmentOptions.TopLeft;
+            selectedCharacterText.color = Color.white;
+            selectedCharacterText.fontSize = 18.5f;
+            selectedCharacterText.enableAutoSizing = true;
+            selectedCharacterText.fontSizeMin = 13f;
+            selectedCharacterText.fontSizeMax = 20f;
+            selectedCharacterText.textWrappingMode = TextWrappingModes.Normal;
+        }
+
+        // 4. Alt Bölüm: SEÇ (Yeşil) ve KAPAT (Lacivert) Butonlarını Panelin Altına Simetrik Yerleştir
+        Button[] panelBtns = characterInspectPanel.GetComponentsInChildren<Button>(true);
+        Button closeBtn = null;
+        foreach (Button b in panelBtns)
+        {
+            if (b != null && b != confirmCharacterButton)
+            {
+                closeBtn = b;
+                break;
+            }
+        }
+
+        if (confirmCharacterButton != null)
+        {
+            RectTransform cRT = confirmCharacterButton.GetComponent<RectTransform>();
+            cRT.anchorMin = new Vector2(0.5f, 0f);
+            cRT.anchorMax = new Vector2(0.5f, 0f);
+            cRT.pivot = new Vector2(0.5f, 0f);
+            cRT.anchoredPosition = new Vector2(-120f, 22f);
+            cRT.sizeDelta = new Vector2(210f, 46f);
+
+            Image img = confirmCharacterButton.GetComponent<Image>();
+            if (img != null) img.color = new Color(0.18f, 0.75f, 0.38f, 1f);
+            TMP_Text t = confirmCharacterButton.GetComponentInChildren<TMP_Text>(true);
+            if (t != null) { t.color = Color.white; t.fontSize = 17f; }
+        }
+
+        if (closeBtn != null)
+        {
+            RectTransform clRT = closeBtn.GetComponent<RectTransform>();
+            clRT.anchorMin = new Vector2(0.5f, 0f);
+            clRT.anchorMax = new Vector2(0.5f, 0f);
+            clRT.pivot = new Vector2(0.5f, 0f);
+            clRT.anchoredPosition = new Vector2(120f, 22f);
+            clRT.sizeDelta = new Vector2(210f, 46f);
+
+            Image img = closeBtn.GetComponent<Image>();
+            if (img != null) img.color = new Color(0.18f, 0.25f, 0.36f, 1f);
+            TMP_Text t = closeBtn.GetComponentInChildren<TMP_Text>(true);
+            if (t != null) { t.color = Color.white; t.fontSize = 17f; }
+        }
     }
 
     public void SelectCharacter(int index) => OnClickCharacterFrame(index);
@@ -1124,23 +1251,27 @@ public class MainMenuController : MonoBehaviour
 
         LocalizationManager.EnsureFontSupportForText(selectedCharacterText);
 
-        string baseInfo = LocalizationManager.Get(
-            "CHAR_INFO_FORMAT",
-            LocalizationManager.ToUpperLocalized(chosen.GetLocalizedName()),
-            chosen.GetLocalizedDescription(),
-            chosen.baseMaxHealth,
-            chosen.baseMoveSpeed,
-            chosen.baseJumpForce,
-            chosen.baseDamageMultiplier
-        );
-
+        string charTitle = LocalizationManager.ToUpperLocalized(chosen.GetLocalizedName());
+        string charDesc = chosen.GetLocalizedDescription();
         string passiveLine = chosen.GetPassiveAbilitySummary();
+
+        // Siyah okunmayan yazı yerine: Parlak Turkuaz Başlık + Beyaz Açıklama + Renkli İstatistik Rozetleri + Altın Pasif Kutusu!
+        System.Text.StringBuilder sb = new System.Text.StringBuilder(512);
+        sb.AppendLine($"<size=138%><b><color=#48E5FF>{charTitle}</color></b></size>");
+        sb.AppendLine($"<size=92%><color=#D0DCE8>{charDesc}</color></size>");
+        sb.AppendLine("<color=#2A3F5A>────────────────────────────────</color>");
+        sb.AppendLine($"<b><color=#6BFF8E>• {LocalizationManager.Get("TAB_STAT_MAXHP")}:</color></b> <color=#FFFFFF>{chosen.baseMaxHealth}</color>");
+        sb.AppendLine($"<b><color=#7CE8FF>• {LocalizationManager.Get("TAB_STAT_MOVE_SPEED")}:</color></b> <color=#FFFFFF>{chosen.baseMoveSpeed}</color>");
+        sb.AppendLine($"<b><color=#7CE8FF>• {LocalizationManager.Get("STORE_PRI_JUMP", chosen.baseJumpForce)}</color></b>");
+        sb.AppendLine($"<b><color=#FFE047>• {LocalizationManager.Get("TAB_STAT_DMG_MULT")}:</color></b> <color=#FFFFFF>x{chosen.baseDamageMultiplier:0.0#}</color>");
+
         if (!string.IsNullOrEmpty(passiveLine))
         {
-            baseInfo += $"\n<color=#FFE047>★ {passiveLine}</color>";
+            sb.AppendLine("<color=#2A3F5A>────────────────────────────────</color>");
+            sb.AppendLine($"<size=96%><b><color=#FFD700>★ {passiveLine}</color></b></size>");
         }
 
-        selectedCharacterText.text = baseInfo;
+        selectedCharacterText.text = sb.ToString();
     }
 
     public void OnClickConfirmCharacter()

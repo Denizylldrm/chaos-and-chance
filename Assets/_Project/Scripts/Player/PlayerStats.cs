@@ -81,6 +81,10 @@ public class PlayerStats : MonoBehaviour
     [Tooltip("0 ise düþmanlarý geri itmez. Maðazadan geliþtirildikçe düþmanlarý geri savurur.")]
     public float knockbackForce = 0f;
 
+    [Header("Katliam / Kombo Sayacý (Kill Streak)")]
+    public int currentKillStreak = 0;
+    public float killStreakResetTimer = 0f;
+    public const float KILL_STREAK_TIMEOUT = 8.0f;
 
 
     [Header("Elit Düþman ve Risk/Ödül Çarpanlarý")]
@@ -141,12 +145,39 @@ public class PlayerStats : MonoBehaviour
                 }
             }
         }
+
+        if (currentKillStreak > 0)
+        {
+            killStreakResetTimer -= Time.deltaTime;
+            if (killStreakResetTimer <= 0f)
+            {
+                currentKillStreak = 0;
+                killStreakResetTimer = 0f;
+            }
+        }
     }
 
     public void RegisterKill()
     {
         killCount++;
+        currentKillStreak++;
+        killStreakResetTimer = KILL_STREAK_TIMEOUT;
+
+        if(isLocalPlayer)
+        {
+            UIManager.NotifyLocalKillStreak(currentKillStreak, GetKillStreakGoldBonusPercent());
+        }
     }
+
+    public int GetKillStreakGoldBonusPercent()
+    {
+        if (currentKillStreak >= 100) return 30;
+        if (currentKillStreak >= 50) return 20;
+        if (currentKillStreak >= 25) return 10;
+        if (currentKillStreak >= 10) return 5;
+        return 0;
+    }
+
 
     public int GetTotalUpgradePurchasesCount()
     {
@@ -400,6 +431,7 @@ public class PlayerStats : MonoBehaviour
         // Kamera sarsýntýsý SADECE kendi karakterimiz hasar aldýðýnda çalýþýr!
         if (isLocalPlayer)
         {
+            AudioManager.PlayPlayerHurt();
             CameraController.TriggerShake(0.18f, 0.11f);
             UIManager.TriggerDamageTakenFlash();
         }
@@ -600,11 +632,17 @@ public class PlayerStats : MonoBehaviour
         return JackpotRarity.Common;
     }
 
+    public float GetEffectiveGoldMultiplier()
+    {
+        float streakBonus = 1f + (GetKillStreakGoldBonusPercent() * 0.01f);
+        return Mathf.Max(0.1f, goldGainMultiplier) * streakBonus;
+    }
+
     public void AddPersonalGold(int baseAmount)
     {
         if (baseAmount <= 0) return;
 
-        float exactGold = baseAmount * Mathf.Max(0.1f, goldGainMultiplier);
+        float exactGold = baseAmount * GetEffectiveGoldMultiplier();
         fractionalPersonalGold += exactGold;
         int wholeGoldToAdd = Mathf.FloorToInt(fractionalPersonalGold + 0.0001f);
 
@@ -630,7 +668,7 @@ public class PlayerStats : MonoBehaviour
     {
         if (GameManager.Instance != null && baseAmount > 0)
         {
-            int finalGold = Mathf.Max(1, Mathf.RoundToInt(baseAmount * Mathf.Max(0.1f, goldGainMultiplier)));
+            int finalGold = Mathf.Max(1, Mathf.RoundToInt(baseAmount * GetEffectiveGoldMultiplier()));
             GameManager.Instance.AddSharedGold(finalGold);
         }
     }

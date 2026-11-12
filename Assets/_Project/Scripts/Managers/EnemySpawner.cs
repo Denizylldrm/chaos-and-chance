@@ -51,6 +51,12 @@ public class EnemySpawner : MonoBehaviour
     private float cachedActualPowerFactor = 1f;
     private float nextPowerCalcTime = 0f;
 
+    [Header("Hazine Goblini (Altýn Hýrsýzý) & Kalkanlý Tank Ayarlarý")]
+    [Tooltip("Kaç saniyede bir haritada kaçan Altýn Hazine Goblini doðsun? (240sn = 4 Dakika)")]
+    public float treasureGoblinSpawnInterval = 240f;
+    private float nextGoblinSpawnTime = 160f; // Ýlk altýn iskelet en erken 2 dk 40 sn sonra çýkar
+    [Range(0f, 1f)] public float eliteShieldedTankChance = 0.35f;
+
     private void Awake()
     {
         if (baseSpawnInterval > 4.0f || baseSpawnInterval < 1.5f) baseSpawnInterval = 3.2f;
@@ -79,6 +85,12 @@ public class EnemySpawner : MonoBehaviour
             int waveToSpawn = nextBossWaveToSpawn;
             nextBossWaveToSpawn++;
             TrySpawnCycleBoss(waveToSpawn);
+        }
+
+        if (timer >= nextGoblinSpawnTime)
+        {
+            nextGoblinSpawnTime = timer + Random.Range(treasureGoblinSpawnInterval * 0.85f, treasureGoblinSpawnInterval * 1.2f);
+            SpawnTreasureGoblin();
         }
 
         int maxAllowedEnemies = (baseMaxActiveEnemies + (currentDifficultyLevel * extraMaxEnemiesPerLevel)) * alivePlayerCount;
@@ -184,6 +196,7 @@ public class EnemySpawner : MonoBehaviour
         }
 
         Debug.Log($"[BOSS SPAWN] {bossWaveNumber}. Boss Dalgasý (Prefab Index: {cycleIndex}) doðdu! Can: {bossMaxHp:F0} | Hasar: {bossDmg:F0} | Zýrh: {bossArmor:F0}");
+
     }
 
     public void SpawnNetworkBossFromHost(int netEnemyId, int bossPrefabIndex, Vector3 spawnPos, int bossWaveNumber, int diffLevel, float maxHp, float dmg, float armor, float spd)
@@ -362,6 +375,14 @@ public class EnemySpawner : MonoBehaviour
 
             ComputeScaledEnemyBonuses(enemyScript, currentDifficultyLevel, out float extraHealth, out float extraDamage, out float extraArmor, out float extraSpeed);
             enemyScript.InitializeDifficulty(extraHealth, extraDamage, extraArmor, extraSpeed);
+
+            // Elit düþmanlarýn %45'i (veya 1. dakikadan sonra düþük ihtimalle normal düþmanlar) Kalkanlý/Zýrhlý Tank olarak doðar!
+            bool makeShieldTank = (enemyScript.isElite && Random.value <= eliteShieldedTankChance) ||
+                                  (!enemyScript.isElite && timer > 45f && Random.value <= 0.08f);
+            if (makeShieldTank)
+            {
+                enemyScript.SetupAsShieldedTank();
+            }
         }
 
         int netId = NetworkManager.RegisterSpawnedEnemy(enemyScript);
@@ -438,5 +459,37 @@ public class EnemySpawner : MonoBehaviour
                 count++;
         }
         alivePlayerCount = Mathf.Max(1, count);
+    }
+
+    [ContextMenu("Test Ýçin Þimdi Hazine Goblini (Altýn Hýrsýzý) Doður")]
+    public void SpawnTreasureGoblin()
+    {
+        if (!Application.isPlaying || enemyTypes == null || enemyTypes.Length == 0) return;
+
+        // Eðer halihazýrda haritada yaþayan bir Hazine Goblini varsa ikincisini doðurma!
+        for (int i = 0; i < Enemy.ActiveEnemies.Count; i++)
+        {
+            if (Enemy.ActiveEnemies[i] != null && Enemy.ActiveEnemies[i].isTreasureGoblin)
+                return;
+        }
+
+        GameObject basePrefab = enemyTypes[0].enemyPrefab;
+        if (basePrefab == null) return;
+
+        Vector3 centerPos = GetSpawnCenterPosition();
+        Vector2 randCircle = Random.insideUnitCircle.normalized * (spawnRadius * 0.75f);
+        Vector3 spawnPos = FindSafeSpawnPosition(new Vector3(centerPos.x + randCircle.x, 1f, centerPos.z + randCircle.y));
+
+        GameObject goblinObj = Instantiate(basePrefab, spawnPos, Quaternion.identity);
+        goblinObj.name = "Enemy_TreasureGoblin_GoldThief";
+
+        Enemy enemyScript = goblinObj.GetComponentInChildren<Enemy>();
+        if (enemyScript != null)
+        {
+            enemyScript.SetDifficultyLevelContext(currentDifficultyLevel);
+            ComputeScaledEnemyBonuses(enemyScript, currentDifficultyLevel, out float extraHp, out float extraDmg, out float extraArmor, out float extraSpd);
+            enemyScript.InitializeDifficulty(extraHp, extraDmg, extraArmor, extraSpd);
+            enemyScript.SetupAsTreasureGoblin();
+        }
     }
 }

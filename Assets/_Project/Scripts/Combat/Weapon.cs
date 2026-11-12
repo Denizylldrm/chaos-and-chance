@@ -477,7 +477,7 @@ public class Weapon : MonoBehaviour
             ? ObjectPoolManager.Instance.Spawn(projectilePrefab, spawnPos, rot)
             : Instantiate(projectilePrefab, spawnPos, rot);
 
-        Projectile proj = projObj.GetComponent<Projectile>();CameraController.TriggerShake();
+        Projectile proj = projObj.GetComponent<Projectile>();
         if (proj == null) proj = projObj.AddComponent<Projectile>();
 
         float finalDamage = baseDamage * (ownerStats != null ? ownerStats.damageMultiplier : 1f);
@@ -487,15 +487,25 @@ public class Weapon : MonoBehaviour
 
         Enemy targetEnemy = (!isMeleeWeapon && currentTarget != null) ? currentTarget.GetComponentInParent<Enemy>() : null;
 
-        proj.SetOwner(ownerStats, bounces, targetEnemy);
+       proj.SetOwner(ownerStats, bounces, targetEnemy);
         proj.Initialize(finalDamage, projectileSpeed, finalSize, speedMult);
+
+        if (ownerStats == null || ownerStats.isLocalPlayer)
+        {
+            AudioManager.PlayWeaponAttack(characterPreset, isMeleeWeapon);
+        }
 
         if (ownerStats != null && ownerStats.isLocalPlayer && NetworkManager.Instance != null)
         {
             NetworkManager.Instance.BroadcastWeaponFire(ownerStats.playerSlotIndex, spawnPos, direction, finalDamage, projectileSpeed, finalSize, speedMult, bounces);
         }
+   
 
-        // Yerel oyuncu ateþ ettiðinde silahýn aðýrlýðýna göre çok hafif tok geri tepme sarsýntýsý
+        if (ownerStats == null || ownerStats.isLocalPlayer)
+        {
+            AudioManager.PlayWeaponAttack(characterPreset, isMeleeWeapon);
+        }
+
         if (ownerStats != null && ownerStats.isLocalPlayer && NetworkManager.Instance != null)
         {
             NetworkManager.Instance.BroadcastWeaponFire(ownerStats.playerSlotIndex, spawnPos, direction, finalDamage, projectileSpeed, finalSize, speedMult, bounces);

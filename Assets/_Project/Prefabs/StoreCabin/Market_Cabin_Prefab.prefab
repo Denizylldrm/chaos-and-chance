@@ -1223,6 +1223,7 @@ MonoBehaviour:
   secondaryUpgradeAmount: 1
   secondaryIncreasePerPurchase: 0
   projectileFlightSpeedBonus: 0.35
+  critCooldownIsPenalty: 1
   itemName: "+10 \u015Eans & +1 Hava Z\u0131plamas\u0131"
   itemNameKey: 
   cost: 40
@@ -1555,6 +1556,7 @@ MonoBehaviour:
   secondaryUpgradeAmount: 30
   secondaryIncreasePerPurchase: 15
   projectileFlightSpeedBonus: 0.35
+  critCooldownIsPenalty: 1
   itemName: +1 Mermi & +Eksik Can
   itemNameKey: 
   cost: 55
@@ -2901,12 +2903,13 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7cb73077b57de8842b87c80dc541d216, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::InGameStore
-  upgradeType: 12
-  upgradeAmount: 3
-  secondaryUpgradeAmount: 0
+  upgradeType: 13
+  upgradeAmount: 0.35
+  secondaryUpgradeAmount: 0.15
   secondaryIncreasePerPurchase: 0
   projectileFlightSpeedBonus: 0.35
-  itemName: "+3m Alt\u0131n \xC7ekim G\xFCc\xFC"
+  critCooldownIsPenalty: 1
+  itemName: "+%35 Kritik Hasar & +0.15sn At\u0131\u015F S\xFCresi"
   itemNameKey: 
   cost: 35
   costIncreasePerPurchase: 20
@@ -3280,9 +3283,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::InGameStore
   upgradeType: 12
   upgradeAmount: 3
-  secondaryUpgradeAmount: 0
+  secondaryUpgradeAmount: 8
   secondaryIncreasePerPurchase: 0
   projectileFlightSpeedBonus: 0.35
+  critCooldownIsPenalty: 1
   itemName: "+3m Alt\u0131n \xC7ekim G\xFCc\xFC"
   itemNameKey: 
   cost: 35
@@ -4161,6 +4165,7 @@ MonoBehaviour:
   secondaryUpgradeAmount: 0.2
   secondaryIncreasePerPurchase: 0
   projectileFlightSpeedBonus: 0.35
+  critCooldownIsPenalty: 1
   itemName: "+%25 Hasar & +%20 Alt\u0131n"
   itemNameKey: 
   cost: 45
@@ -4312,6 +4317,7 @@ MonoBehaviour:
   secondaryUpgradeAmount: 0.25
   secondaryIncreasePerPurchase: 0
   projectileFlightSpeedBonus: 0.35
+  critCooldownIsPenalty: 1
   itemName: "+15 Z\u0131rh & +%25 Elit Hasar\u0131"
   itemNameKey: 
   cost: 40
@@ -4665,6 +4671,7 @@ MonoBehaviour:
   secondaryUpgradeAmount: 1
   secondaryIncreasePerPurchase: 0
   projectileFlightSpeedBonus: 0.35
+  critCooldownIsPenalty: 1
   itemName: "+Z\u0131plama & +Mermi Sekmesi"
   itemNameKey: 
   cost: 50
@@ -4859,6 +4866,7 @@ MonoBehaviour:
   secondaryUpgradeAmount: 0.1
   secondaryIncreasePerPurchase: 0
   projectileFlightSpeedBonus: 0.35
+  critCooldownIsPenalty: 1
   itemName: "+%25 Atak H\u0131z\u0131 (+%10 D\xFC\u015Fman H\u0131z\u0131)"
   itemNameKey: 
   cost: 40
@@ -5304,6 +5312,7 @@ MonoBehaviour:
   secondaryUpgradeAmount: 10
   secondaryIncreasePerPurchase: 10
   projectileFlightSpeedBonus: 0.35
+  critCooldownIsPenalty: 1
   itemName: "+40 Can Yenile (-10 Z\u0131rh)"
   itemNameKey: 
   cost: 30
@@ -6705,6 +6714,7 @@ MonoBehaviour:
   secondaryUpgradeAmount: 0.3
   secondaryIncreasePerPurchase: 0
   projectileFlightSpeedBonus: 0.35
+  critCooldownIsPenalty: 1
   itemName: "+%5 Can \xC7alma & +Elit Spawn"
   itemNameKey: 
   cost: 50
@@ -7083,6 +7093,7 @@ MonoBehaviour:
   secondaryUpgradeAmount: 0.75
   secondaryIncreasePerPurchase: 0
   projectileFlightSpeedBonus: 0.35
+  critCooldownIsPenalty: 1
   itemName: "+%25 Boyut & -At\u0131\u015F S\xFCresi"
   itemNameKey: 
   cost: 45
@@ -7822,6 +7833,7 @@ MonoBehaviour:
   secondaryUpgradeAmount: 0.15
   secondaryIncreasePerPurchase: 0
   projectileFlightSpeedBonus: 0.35
+  critCooldownIsPenalty: 1
   itemName: "+1.5 H\u0131z (+%15 D\xFC\u015Fman Hasar\u0131)"
   itemNameKey: 
   cost: 35
@@ -7852,6 +7864,7 @@ GameObject:
   - component: {fileID: 25051179957859424}
   - component: {fileID: 3635654995691059204}
   - component: {fileID: 570312559773202537}
+  - component: {fileID: 8793139501910114935}
   m_Layer: 6
   m_Name: cabinInteriorFireplace_01_LOD0
   m_TagString: Untagged
@@ -7954,6 +7967,27 @@ MeshCollider:
   m_Convex: 0
   m_CookingOptions: 30
   m_Mesh: {fileID: 4300000, guid: d503af6a9d8b72948b41985d101b6ed6, type: 3}
+--- !u!65 &8793139501910114935
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8874932703601047247}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 0.03541009, y: 0.087604634, z: 0.17884474}
+  m_Center: {x: 0.010200899, y: 0.000574773, z: 0.0000000054186042}
 --- !u!1 &9153094755744713636
 GameObject:
   m_ObjectHideFlags: 0

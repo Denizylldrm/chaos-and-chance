@@ -227,6 +227,9 @@ public class GoldPickup : MonoBehaviour
 
     private void Collect(PlayerStats collector)
     {
+        // Pavlov Etkisi: Altýn toplandýðýnda her altýnda incelen kombo sesini çal!
+        AudioManager.PlayGoldPickup(pickupType);
+
         if (pickupType == GoldPickupType.PersonalStoreGold)
         {
             PlayerStats recipient = ownerPlayer != null ? ownerPlayer : collector;

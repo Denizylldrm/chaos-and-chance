@@ -7,13 +7,41 @@ public class Enemy : MonoBehaviour
     public static readonly List<Enemy> ActiveEnemies = new List<Enemy>();
     public static readonly List<Enemy> ActiveBosses = new List<Enemy>();
 
-    // Her oyuncunun ardışık şahsi altınsız öldürme sayısını takip eden orantı koruyucu sayaç
     private static readonly Dictionary<PlayerStats, int> playerKillsWithoutPersonalGold = new Dictionary<PlayerStats, int>();
 
-    [Header("Elit ve Boss Düşman Ayarları")]
+    // =========================================================================================
+    // UNREAL TARZI SÜRÜ OPTİMİZASYONU: SPATIAL HASH GRID & SIFIR-GC VFX HAVUZU
+    // =========================================================================================
+    private const float SPATIAL_CELL_SIZE = 2.2f;
+    private static readonly Dictionary<long, List<Enemy>> spatialGrid = new Dictionary<long, List<Enemy>>(256);
+    private static readonly Stack<List<Enemy>> listPool = new Stack<List<Enemy>>(256);
+    private static int lastSpatialGridFrame = -1;
+    private static int globalEnemyCounter = 0;
+
+    private static ParticleSystem sharedBloodNormalPS;
+    private static ParticleSystem sharedBloodCritPS;
+    private static ParticleSystem sharedDeathSmokePS;
+    private static ParticleSystem sharedShieldBlockSparkPS;
+
+    [Header("Elit, Boss, Kalkanlı Tank ve Hazine Goblini Ayarları")]
     public bool isElite = false;
     public bool isBoss = false;
+    public bool isShieldedTank = false;
+    public bool isTreasureGoblin = false;
     [HideInInspector] public int bossWaveNumber = 1;
+
+    [Header("Kalkanlı Tank & Hazine Goblini Parametreleri")]
+    [Tooltip("Kalkanlı Tank önden gelen mermi/kılıç hasarının yüzde kaçını bloklar? (0.65 = %65 Azaltır)")]
+    public float frontShieldBlockMitigation = 0.65f;
+    [Tooltip("Hazine Goblini kaç saniye içinde öldürülmezse toprağa gömülüp kaçar?")]
+    public float goblinEscapeTime = 15f;
+    private float goblinRemainingTimer = 15f;
+    private bool isGoblinBurrowing = false;
+
+    [Header("Sürü Görsel & Fiziksel Varyasyon Ayarları")]
+    public bool enableSwarmVariation = true;
+    public Vector2 scaleVariationRange = new Vector2(0.88f, 1.15f);
+    public Vector2 animSpeedVariationRange = new Vector2(0.86f, 1.16f);
 
     [Header("Enemy Options")]
     [SerializeField] private float moveSpeed = 4f;
@@ -31,17 +59,17 @@ public class Enemy : MonoBehaviour
     [SerializeField] private float attackCooldown = 1f;
     private float nextAttackTime = 0f;
 
-    [Header("Loot ve MegaBonk Tarzı Çift Altın (Ortak Kasa > Şahsi Altın) Ayarları")]
+    [Header("Sürü Merdiveni (Üst Üste Çıkma) & Duvar Tırmanışı Ayarları")]
+    public float stackDetectionRadius = 1.35f;
+    public float baseClimbSpeed = 6.2f;
+    public float ledgeVaultBoost = 1.65f;
+
+    [Header("Loot ve MegaBonk Tarzı Çift Altın Ayarları")]
     [SerializeField] private GameObject gold;
     public GameObject damagePopUpPrefab;
-    [Tooltip("Ortak Kasa (Jackpot) altınının düşme şansı (%85 - Şahsi altından daha çok düşer)")]
     [Range(0.10f, 1f)] public float sharedJackpotDropChance = 0.85f;
-    [Tooltip("Ortak Kasa altınının başlangıç miktarı")]
     public int baseSharedJackpotGoldDrop = 12;
-
-    [Tooltip("Şahsi Mağaza Altınının (MegaBonk XP karşılığı) düşme şansı (%55 - Ortak kasadan biraz daha az)")]
     [Range(0.10f, 1f)] public float personalGoldDropChance = 0.55f;
-    [Tooltip("Şahsi Mağaza Altınının başlangıç miktarı")]
     public int basePersonalGoldDrop = 8;
 
     [Header("Target Player Tags")]
@@ -54,9 +82,12 @@ public class Enemy : MonoBehaviour
     private PlayerStats lastAttacker;
     private float nextTargetSearchTime = 0f;
     private Rigidbody rb;
+    private Collider[] myColliders;
+    private Animator cachedAnimator;
     private bool isDead = false;
     private bool hasInitialized = false;
     private int spawnedDifficultyLevel = 0;
+    private int myTickSlot = 0;
 
     private float accumulatedPopupDamage = 0f;
     private bool accumulatedCritFlag = false;
@@ -65,29 +96,61 @@ public class Enemy : MonoBehaviour
     private Vector3 wanderDirection = Vector3.forward;
     private float nextWanderChangeTime = 0f;
 
+    // Tırmanma ve Kenar Aşma Değişkenleri
+    private float currentVerticalClimbVel = 0f;
+    private float stuckAgainstWallTimer = 0f;
+    private Vector3 lastCheckedPos;
+    private float nextWallCheckTime = 0f;
+    private bool isBlockedByWallInFront = false;
+    private bool wasClimbingWallLastTick = false;
+    private float ledgeVaultTimer = 0f;
+    private Vector3 ledgeVaultDirection = Vector3.zero;
+
     [Header("Vuruş Hissiyatı (Hit Flash & Knockback)")]
     [SerializeField] private float hitFlashDuration = 0.08f;
     private Renderer[] cachedRenderers;
     private Color[] originalBaseColors;
+    private Color assignedVariantEmission = Color.black;
     private MaterialPropertyBlock hitFlashPropBlock;
     private Coroutine hitFlashCoroutine;
     private Vector3 currentKnockbackVelocity = Vector3.zero;
 
+    private static Material sharedVfxMaterial;
+    private static Material sharedEyeGlowMaterial;
+    private static Material sharedTankShieldMaterial;
+
+    // Klon ordusu hissini yok eden 5 farklı kemik tonu paleti
+    private static readonly Color[] BoneColorPalette = new Color[]
+    {
+        new Color(0.92f, 0.90f, 0.84f, 1f), // 1. Klasik Fildişi Kemik
+        new Color(0.76f, 0.64f, 0.52f, 1f), // 2. Paslı / Topraklı Antik Kemik
+        new Color(0.68f, 0.82f, 0.95f, 1f), // 3. Soğuk Buzul Mavisi İskelet
+        new Color(0.55f, 0.56f, 0.60f, 1f), // 4. Koyu Kül / Kömür İskelet
+        new Color(0.88f, 0.66f, 0.64f, 1f)  // 5. Kızıl / Kanlı Kemik
+    };
+
     private void Awake()
     {
+        myTickSlot = (globalEnemyCounter++) & 3;
+
         rb = GetComponent<Rigidbody>();
         rb.constraints = RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ;
+        rb.interpolation = RigidbodyInterpolation.None;
         currentHealth = maxHealth;
         hasInitialized = true;
+        lastCheckedPos = transform.position;
 
-        // Hit Flash için tüm Renderer ve orijinal renkleri önbelleğe al
+        myColliders = GetComponentsInChildren<Collider>(true);
+        cachedAnimator = GetComponentInChildren<Animator>();
         cachedRenderers = GetComponentsInChildren<Renderer>(true);
         originalBaseColors = new Color[cachedRenderers.Length];
+
         for (int i = 0; i < cachedRenderers.Length; i++)
         {
             if (cachedRenderers[i] != null && cachedRenderers[i].sharedMaterial != null)
             {
                 Material mat = cachedRenderers[i].sharedMaterial;
+                mat.enableInstancing = true;
                 if (mat.HasProperty("_BaseColor")) originalBaseColors[i] = mat.GetColor("_BaseColor");
                 else if (mat.HasProperty("_Color")) originalBaseColors[i] = mat.GetColor("_Color");
                 else originalBaseColors[i] = Color.white;
@@ -120,16 +183,159 @@ public class Enemy : MonoBehaviour
             RegisterAsBoss();
         }
 
+        ApplySwarmVisualAndPhysicalVariation();
         PickNewWanderDirection();
+    }
+
+    private void Start()
+    {
+        // Eğer EnemySpawner tarafından sonradan isElite yapıldıysa gözlerini ve rengini oluştur
+        if (isElite && !isTreasureGoblin && !isShieldedTank)
+        {
+            ApplyEliteVisualAuraAndEyes(new Color(0.75f, 0.32f, 0.88f, 1f), new Color(2.5f, 0.1f, 0.4f, 1f));
+        }
+    }
+
+    // =========================================================================================
+    // 1. SÜRÜ VARYASYONU, ELİT PARLAYAN GÖZLER, KALKANLI TANK VE HAZİNE GOBLİNİ KURULUMU
+    // =========================================================================================
+    private void ApplySwarmVisualAndPhysicalVariation()
+    {
+        if (!enableSwarmVariation) return;
+
+        // A) Animasyon hızını ve başlangıç karesini rastgeleleştir (Senkronize robot gibi koşmasınlar!)
+        if (cachedAnimator != null)
+        {
+            float randSpeed = Random.Range(animSpeedVariationRange.x, animSpeedVariationRange.y);
+            cachedAnimator.speed = randSpeed;
+            AnimatorStateInfo st = cachedAnimator.GetCurrentAnimatorStateInfo(0);
+            cachedAnimator.Play(st.fullPathHash, 0, Random.Range(0f, 1f));
+        }
+
+        if (isBoss || isTreasureGoblin || isShieldedTank) return;
+
+        // B) Boyut ve Kemik Rengi Varyasyonu
+        if (isElite)
+        {
+            if (transform.localScale.x < 1.25f)
+                transform.localScale *= Random.Range(1.28f, 1.42f);
+
+            ApplyEliteVisualAuraAndEyes(new Color(0.75f, 0.35f, 0.85f, 1f), new Color(2.5f, 0.1f, 0.3f, 1f));
+        }
+        else
+        {
+            float randScale = Random.Range(scaleVariationRange.x, scaleVariationRange.y);
+            transform.localScale *= randScale;
+            moveSpeed *= Random.Range(0.90f, 1.12f);
+
+            Color chosenBoneTint = BoneColorPalette[Random.Range(0, BoneColorPalette.Length)];
+            ApplyTintToAllRenderers(chosenBoneTint, Color.black);
+        }
+    }
+
+    private void ApplyTintToAllRenderers(Color baseTint, Color emissionTint)
+    {
+        assignedVariantEmission = emissionTint;
+        if (cachedRenderers == null) return;
+        for (int i = 0; i < cachedRenderers.Length; i++)
+        {
+            originalBaseColors[i] = baseTint;
+        }
+        ResetHitFlashVisuals();
+    }
+
+    private void ApplyEliteVisualAuraAndEyes(Color bodyColor, Color eyeGlowColor)
+    {
+        // Kırmızı dış küreler tamamen kaldırıldı; sadece kaliteli gövde rengi ve hafif iç parlama uygulanır
+        ApplyTintToAllRenderers(bodyColor, eyeGlowColor * 0.14f);
+
+        Transform oldEyes = transform.Find("Elite_GlowingEyes");
+        if (oldEyes != null) Destroy(oldEyes.gameObject);
+    }
+
+    // 2. KALKANLI / ZIRHLI TANK KURULUMU (Geniş/Kilolu, Yavaş, Önden %65 Hasar Bloklar)
+    public void SetupAsShieldedTank()
+    {
+        if (isBoss || isTreasureGoblin) return;
+        isShieldedTank = true;
+        isElite = true;
+
+        // Biraz daha geniş ve kilolu/ağır görünüm
+        Vector3 s = transform.localScale;
+        transform.localScale = new Vector3(s.x * 1.38f, s.y * 1.15f, s.z * 1.38f);
+
+        maxHealth *= 2.2f;
+        currentHealth = maxHealth;
+        armor += 45f;
+        moveSpeed = Mathf.Clamp(moveSpeed * 0.72f, 2.3f, 4.5f);
+        UpdateMitingationDisplay();
+
+        // Koyu çelik zırh rengi (Önündeki mavi kutu tamamen kaldırıldı!)
+        ApplyEliteVisualAuraAndEyes(new Color(0.35f, 0.45f, 0.58f, 1f), Color.black);
+
+        Transform oldShield = transform.Find("Tank_FrontShieldVisual");
+        if (oldShield != null) Destroy(oldShield.gameObject);
+    }
+
+    // 3. HAZİNE GOBLİNİ (ALTIN HIRSIZI) KURULUMU (Saf Altın, Çok Hızlı Kaçar, 15sn Ömrü Var)
+    public void SetupAsTreasureGoblin()
+    {
+        isTreasureGoblin = true;
+        isElite = true;
+        isShieldedTank = false;
+        goblinRemainingTimer = goblinEscapeTime;
+        isGoblinBurrowing = false;
+
+        transform.localScale = Vector3.one * 1.12f;
+        maxHealth = Mathf.Max(160f, maxHealth * 2.6f);
+        currentHealth = maxHealth;
+        moveSpeed = 8.2f; // Çok hızlı kaçar!
+        attackDamage = 0f; // Oyuncuya asla saldırmaz
+
+        if (cachedAnimator != null) cachedAnimator.speed = 1.45f;
+
+        // Parlak Saf Altın Renk & Altın Emisyon
+        ApplyTintToAllRenderers(new Color(1.00f, 0.84f, 0.12f, 1f), new Color(1.2f, 0.85f, 0.05f, 1f));
     }
 
     private void OnEnable()
     {
+        isDead = false;
+        currentVerticalClimbVel = 0f;
+        stuckAgainstWallTimer = 0f;
+        ledgeVaultTimer = 0f;
+
+        IgnoreCollisionsWithOtherEnemies();
+
         if (!ActiveEnemies.Contains(this))
             ActiveEnemies.Add(this);
 
         if (isBoss && !ActiveBosses.Contains(this))
             ActiveBosses.Add(this);
+    }
+
+    private void IgnoreCollisionsWithOtherEnemies()
+    {
+        if (myColliders == null || myColliders.Length == 0) return;
+
+        for (int i = 0; i < ActiveEnemies.Count; i++)
+        {
+            Enemy other = ActiveEnemies[i];
+            if (other == null || other == this || other.myColliders == null) continue;
+
+            for (int a = 0; a < myColliders.Length; a++)
+            {
+                Collider colA = myColliders[a];
+                if (colA == null || colA.isTrigger) continue;
+
+                for (int b = 0; b < other.myColliders.Length; b++)
+                {
+                    Collider colB = other.myColliders[b];
+                    if (colB == null || colB.isTrigger) continue;
+                    Physics.IgnoreCollision(colA, colB, true);
+                }
+            }
+        }
     }
 
     private void OnDisable()
@@ -139,6 +345,44 @@ public class Enemy : MonoBehaviour
         NetworkManager.UnregisterEnemy(this);
         ResetHitFlashVisuals();
         currentKnockbackVelocity = Vector3.zero;
+    }
+
+    private static long GetCellKey(int cx, int cz)
+    {
+        return ((long)cx << 32) ^ (uint)cz;
+    }
+
+    private static void RebuildSpatialGridIfNeeded()
+    {
+        int currentFrame = Time.frameCount;
+        if (lastSpatialGridFrame == currentFrame) return;
+        lastSpatialGridFrame = currentFrame;
+
+        foreach (var kvp in spatialGrid)
+        {
+            kvp.Value.Clear();
+            listPool.Push(kvp.Value);
+        }
+        spatialGrid.Clear();
+
+        int count = ActiveEnemies.Count;
+        for (int i = 0; i < count; i++)
+        {
+            Enemy e = ActiveEnemies[i];
+            if (e == null || e.isDead) continue;
+
+            Vector3 p = e.transform.position;
+            int cx = Mathf.FloorToInt(p.x / SPATIAL_CELL_SIZE);
+            int cz = Mathf.FloorToInt(p.z / SPATIAL_CELL_SIZE);
+            long key = GetCellKey(cx, cz);
+
+            if (!spatialGrid.TryGetValue(key, out List<Enemy> cellList))
+            {
+                cellList = listPool.Count > 0 ? listPool.Pop() : new List<Enemy>(12);
+                spatialGrid[key] = cellList;
+            }
+            cellList.Add(e);
+        }
     }
 
     public void RegisterAsBoss()
@@ -207,9 +451,10 @@ public class Enemy : MonoBehaviour
 
     private void FixedUpdate()
     {
-        if (isDead) return;
+        if (isDead || isGoblinBurrowing) return;
 
-        // Geri itilme (Knockback) hızını sönümle
+        RebuildSpatialGridIfNeeded();
+
         if (currentKnockbackVelocity.sqrMagnitude > 0.01f)
         {
             currentKnockbackVelocity = Vector3.Lerp(currentKnockbackVelocity, Vector3.zero, 14f * Time.fixedDeltaTime);
@@ -219,22 +464,336 @@ public class Enemy : MonoBehaviour
             currentKnockbackVelocity = Vector3.zero;
         }
 
+        // Hazine Goblini Süre Kontrolü (15 saniye dolarsa toprağa gömülüp kaçar!)
+        if (isTreasureGoblin)
+        {
+            goblinRemainingTimer -= Time.fixedDeltaTime;
+            if (goblinRemainingTimer <= 0f)
+            {
+                StartCoroutine(GoblinBurrowAndEscapeRoutine());
+                return;
+            }
+        }
+
         if (Time.time >= nextTargetSearchTime ||
             currentTarget == null ||
             (currentTargetStats != null && (currentTargetStats.IsIncapacitated || currentTargetStats.isInSafeZone)))
         {
             UpdateTarget();
-            nextTargetSearchTime = Time.time + 0.15f;
+            nextTargetSearchTime = Time.time + 0.18f + (myTickSlot * 0.03f);
         }
 
         if (currentTarget != null)
         {
-            MoveTorwardsTarget();
-            TryAttackTarget();
+            if (isTreasureGoblin)
+            {
+                FleeFromTargetAsGoblin();
+            }
+            else
+            {
+                MoveTorwardsTarget();
+                TryAttackTarget();
+            }
         }
         else
         {
             WanderWhenNoTarget();
+        }
+    }
+
+    private void FleeFromTargetAsGoblin()
+    {
+        Vector3 myPos = transform.position;
+        Vector3 awayFromPlayer = myPos - currentTarget.position;
+        awayFromPlayer.y = 0f;
+
+        if (awayFromPlayer.sqrMagnitude < 0.01f) awayFromPlayer = transform.forward;
+        awayFromPlayer.Normalize();
+
+        // Harita sınırlarına (-165m / +165m) çok yaklaştıysa merkeze doğru kıvrılarak kaçsın ki köşede sıkışmasın
+        if (Mathf.Abs(myPos.x) > 155f || Mathf.Abs(myPos.z) > 155f)
+        {
+            Vector3 toArenaCenter = new Vector3(-myPos.x, 0f, -myPos.z).normalized;
+            awayFromPlayer = Vector3.Lerp(awayFromPlayer, toArenaCenter, 0.65f).normalized;
+        }
+
+        awayFromPlayer = AvoidSafeZones(awayFromPlayer);
+
+        CheckWallAndLedgeState(myPos, awayFromPlayer, out bool footHit, out bool chestHit, out float ledgeTopY);
+        float finalY = rb.linearVelocity.y;
+
+        if ((footHit || wasClimbingWallLastTick) && !chestHit && ledgeTopY > -900f)
+        {
+            TriggerInstantLedgeMantle(awayFromPlayer, ledgeTopY);
+            finalY = 4.2f;
+        }
+        else if (footHit || chestHit)
+        {
+            finalY = baseClimbSpeed * 1.35f;
+            wasClimbingWallLastTick = true;
+        }
+        else
+        {
+            wasClimbingWallLastTick = false;
+        }
+
+        Vector3 vel = (awayFromPlayer * moveSpeed) + currentKnockbackVelocity;
+        rb.linearVelocity = new Vector3(vel.x, finalY, vel.z);
+
+        if (awayFromPlayer.sqrMagnitude > 0.001f)
+        {
+            transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(awayFromPlayer), 14f * Time.fixedDeltaTime);
+        }
+    }
+
+    private System.Collections.IEnumerator GoblinBurrowAndEscapeRoutine()
+    {
+        isGoblinBurrowing = true;
+        rb.linearVelocity = Vector3.zero;
+        rb.isKinematic = true;
+
+        SpawnDeathExplosionVFX();
+
+        Vector3 startScale = transform.localScale;
+        Vector3 startPos = transform.position;
+        float t = 0f;
+        while (t < 0.65f)
+        {
+            t += Time.deltaTime;
+            float p = Mathf.Clamp01(t / 0.65f);
+            transform.position = startPos + Vector3.down * (p * 1.5f);
+            transform.localScale = Vector3.Lerp(startScale, Vector3.zero, p);
+            transform.Rotate(Vector3.up * (720f * Time.deltaTime));
+            yield return null;
+        }
+
+        ActiveEnemies.Remove(this);
+        Destroy(transform.root.gameObject);
+    }
+
+    // =========================================================================================
+    // KESİNTİSİZ KENAR AŞMA (LEDGE MANTLE) & SÜRÜ TIRMANIŞI
+    // =========================================================================================
+    private void MoveTorwardsTarget()
+    {
+        if (currentTarget == null) return;
+
+        Vector3 myPos = transform.position;
+        Vector3 targetPos = currentTarget.position;
+        Vector3 toTarget = targetPos - myPos;
+        float heightDiffToTarget = targetPos.y - myPos.y;
+
+        Vector3 flatToTarget = new Vector3(toTarget.x, 0f, toTarget.z);
+        float flatDist = flatToTarget.magnitude;
+        Vector3 desiredDir = flatDist > 0.001f ? (flatToTarget / flatDist) : transform.forward;
+        desiredDir = AvoidSafeZones(desiredDir);
+
+        CheckWallAndLedgeState(myPos, desiredDir, out bool footHitWall, out bool chestHitWall, out float ledgeTopY);
+        isBlockedByWallInFront = footHitWall || chestHitWall;
+
+        bool isActivelyClimbingOrVaulting = wasClimbingWallLastTick || ledgeVaultTimer > 0f || isBlockedByWallInFront;
+
+        if (!isActivelyClimbingOrVaulting && flatDist <= attackRange * 0.7f && Mathf.Abs(heightDiffToTarget) < 0.65f && currentKnockbackVelocity.sqrMagnitude < 0.1f)
+        {
+            rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
+            return;
+        }
+
+        CalculateSwarmSeparationAndClimbing(myPos, desiredDir, heightDiffToTarget, out Vector3 separationVec, out float crowdClimbBoostY, out int nearbyCrowdCount);
+
+        if (Time.time >= nextWallCheckTime)
+        {
+            nextWallCheckTime = Time.time + 0.06f + (myTickSlot * 0.01f);
+            float movedHoriz = Vector2.Distance(new Vector2(myPos.x, myPos.z), new Vector2(lastCheckedPos.x, lastCheckedPos.z));
+            lastCheckedPos = myPos;
+
+            if ((heightDiffToTarget > 0.5f || isBlockedByWallInFront) && movedHoriz < 0.15f)
+                stuckAgainstWallTimer += 0.12f;
+            else if (!isBlockedByWallInFront)
+                stuckAgainstWallTimer = Mathf.Max(0f, stuckAgainstWallTimer - 0.15f);
+        }
+
+        bool needsToScaleWall = isBlockedByWallInFront || (stuckAgainstWallTimer >= 0.18f && heightDiffToTarget > 0.4f);
+
+        float effectiveSpeed = moveSpeed * PlayerStats.GetGlobalEnemySpeedMultiplier();
+        float finalVelY = rb.linearVelocity.y;
+
+        if ((wasClimbingWallLastTick || footHitWall) && !chestHitWall && ledgeTopY > -900f)
+        {
+            TriggerInstantLedgeMantle(desiredDir, ledgeTopY);
+            finalVelY = 4.2f;
+            effectiveSpeed *= ledgeVaultBoost * 1.35f;
+        }
+        else if (ledgeVaultTimer > 0f)
+        {
+            ledgeVaultTimer -= Time.fixedDeltaTime;
+            desiredDir = ledgeVaultDirection;
+            effectiveSpeed *= ledgeVaultBoost * 1.25f;
+            finalVelY = Mathf.Max(finalVelY, 1.2f);
+            separationVec = Vector3.zero;
+        }
+        else if (needsToScaleWall)
+        {
+            float swarmMultiplier = 1f + Mathf.Min(6, nearbyCrowdCount) * 0.25f;
+            float targetClimbSpeed = Mathf.Max(baseClimbSpeed * 1.25f, (baseClimbSpeed * swarmMultiplier) + crowdClimbBoostY);
+            currentVerticalClimbVel = Mathf.Lerp(currentVerticalClimbVel, targetClimbSpeed, 18f * Time.fixedDeltaTime);
+            finalVelY = currentVerticalClimbVel;
+
+            effectiveSpeed *= 0.85f;
+            wasClimbingWallLastTick = true;
+        }
+        else if (wasClimbingWallLastTick)
+        {
+            TriggerInstantLedgeMantle(desiredDir, myPos.y + 0.25f);
+            finalVelY = 3.5f;
+            effectiveSpeed *= ledgeVaultBoost * 1.25f;
+        }
+        else if (crowdClimbBoostY > 0.1f)
+        {
+            float maxAllowedStackY = Mathf.Max(targetPos.y + 2.8f, myPos.y);
+            if (myPos.y < maxAllowedStackY)
+            {
+                currentVerticalClimbVel = Mathf.Lerp(currentVerticalClimbVel, crowdClimbBoostY, 14f * Time.fixedDeltaTime);
+                finalVelY = Mathf.Max(finalVelY, currentVerticalClimbVel);
+            }
+        }
+        else
+        {
+            currentVerticalClimbVel = Mathf.Lerp(currentVerticalClimbVel, 0f, 12f * Time.fixedDeltaTime);
+        }
+
+        Vector3 horizontalMove = (desiredDir * effectiveSpeed) + separationVec + currentKnockbackVelocity;
+        rb.linearVelocity = new Vector3(horizontalMove.x, finalVelY, horizontalMove.z);
+
+        Vector3 lookDir = new Vector3(desiredDir.x, 0f, desiredDir.z);
+        if (lookDir.sqrMagnitude > 0.001f)
+        {
+            Quaternion targetRotation = Quaternion.LookRotation(lookDir);
+            transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, 12f * Time.fixedDeltaTime);
+        }
+    }
+
+    private void TriggerInstantLedgeMantle(Vector3 forwardDir, float surfaceY)
+    {
+        wasClimbingWallLastTick = false;
+        stuckAgainstWallTimer = 0f;
+        ledgeVaultTimer = 0.32f;
+        ledgeVaultDirection = forwardDir.normalized;
+
+        Vector3 pos = transform.position;
+        float targetY = Mathf.Max(pos.y + 0.18f, surfaceY + 0.08f);
+        Vector3 mantlePos = new Vector3(pos.x, targetY, pos.z) + (ledgeVaultDirection * 0.42f);
+        transform.position = mantlePos;
+    }
+
+    private void CheckWallAndLedgeState(Vector3 myPos, Vector3 dir, out bool footHit, out bool chestHit, out float ledgeTopY)
+    {
+        footHit = false;
+        chestHit = false;
+        ledgeTopY = -999f;
+
+        float checkDist = isBoss ? 2.2f : (isElite ? 1.65f : 1.25f);
+        Vector3 footOrigin = myPos + Vector3.up * 0.15f;
+        Vector3 chestOrigin = myPos + Vector3.up * 0.95f;
+
+        if (Physics.Raycast(footOrigin, dir, out RaycastHit fHit, checkDist, ~0, QueryTriggerInteraction.Ignore))
+        {
+            if (fHit.collider != null && fHit.normal.y < 0.55f &&
+                fHit.collider.GetComponentInParent<PlayerStats>() == null &&
+                fHit.collider.GetComponentInParent<Enemy>() == null)
+            {
+                footHit = true;
+            }
+        }
+
+        if (Physics.Raycast(chestOrigin, dir, out RaycastHit cHit, checkDist, ~0, QueryTriggerInteraction.Ignore))
+        {
+            if (cHit.collider != null && cHit.normal.y < 0.55f &&
+                cHit.collider.GetComponentInParent<PlayerStats>() == null &&
+                cHit.collider.GetComponentInParent<Enemy>() == null)
+            {
+                chestHit = true;
+            }
+        }
+
+        if ((footHit || wasClimbingWallLastTick) && !chestHit)
+        {
+            Vector3 probeTop = myPos + (dir * 0.75f) + (Vector3.up * 2.2f);
+            if (Physics.Raycast(probeTop, Vector3.down, out RaycastHit groundHit, 3.0f, ~0, QueryTriggerInteraction.Ignore))
+            {
+                if (groundHit.collider != null && groundHit.normal.y > 0.65f &&
+                    groundHit.collider.GetComponentInParent<Enemy>() == null)
+                {
+                    ledgeTopY = groundHit.point.y;
+                }
+            }
+        }
+    }
+
+    private void CalculateSwarmSeparationAndClimbing(Vector3 myPos, Vector3 desiredDir, float heightDiffToTarget, out Vector3 separationForce, out float climbBoostY, out int nearbyCount)
+    {
+        separationForce = Vector3.zero;
+        climbBoostY = 0f;
+        nearbyCount = 0;
+
+        int cx = Mathf.FloorToInt(myPos.x / SPATIAL_CELL_SIZE);
+        int cz = Mathf.FloorToInt(myPos.z / SPATIAL_CELL_SIZE);
+
+        float personalSpace = isBoss ? 1.85f : (isElite ? 1.25f : 0.78f);
+        float stackRadius = isBoss ? 2.4f : stackDetectionRadius;
+        float stackRadiusSqr = stackRadius * stackRadius;
+
+        int enemiesInFrontCount = 0;
+        int checkedNeighbors = 0;
+
+        for (int dx = -1; dx <= 1; dx++)
+        {
+            for (int dz = -1; dz <= 1; dz++)
+            {
+                long key = GetCellKey(cx + dx, cz + dz);
+                if (!spatialGrid.TryGetValue(key, out List<Enemy> cellEnemies)) continue;
+
+                int cellCount = cellEnemies.Count;
+                for (int i = 0; i < cellCount; i++)
+                {
+                    Enemy other = cellEnemies[i];
+                    if (other == null || other == this || other.isDead) continue;
+
+                    Vector3 diff = myPos - other.transform.position;
+                    if (Mathf.Abs(diff.y) > 2.2f) continue;
+
+                    float horizSqr = (diff.x * diff.x) + (diff.z * diff.z);
+                    if (horizSqr > stackRadiusSqr || horizSqr < 0.0001f) continue;
+
+                    nearbyCount++;
+                    float horizDist = Mathf.Sqrt(horizSqr);
+                    Vector3 horizDirFromOther = new Vector3(diff.x, 0f, diff.z) / horizDist;
+
+                    if (horizDist < personalSpace)
+                    {
+                        float pushStrength = (1f - (horizDist / personalSpace)) * 3.2f;
+                        separationForce += horizDirFromOther * pushStrength;
+                    }
+
+                    Vector3 toOtherDir = -horizDirFromOther;
+                    if (Vector3.Dot(desiredDir, toOtherDir) > 0.25f && myPos.y >= other.transform.position.y - 0.35f)
+                    {
+                        enemiesInFrontCount++;
+                    }
+
+                    checkedNeighbors++;
+                    if (checkedNeighbors >= 14) break;
+                }
+                if (checkedNeighbors >= 14) break;
+            }
+            if (checkedNeighbors >= 14) break;
+        }
+
+        if (enemiesInFrontCount > 0 && (nearbyCount >= 2 || heightDiffToTarget > 0.8f || isBlockedByWallInFront))
+        {
+            float baseStepUp = heightDiffToTarget > 0.8f ? 4.8f : 3.2f;
+            climbBoostY = baseStepUp + Mathf.Min(4, enemiesInFrontCount) * 1.15f;
+            separationForce *= 0.35f;
         }
     }
 
@@ -258,20 +817,44 @@ public class Enemy : MonoBehaviour
         if (attacker != null)
             lastAttacker = attacker;
 
+        // KALKANLI TANK ÖNDEN BLOKLAMA KONTROLÜ:
+        bool blockedByFrontShield = false;
+        if (isShieldedTank && attacker != null)
+        {
+            Vector3 toAttacker = attacker.transform.position - transform.position;
+            toAttacker.y = 0f;
+            if (toAttacker.sqrMagnitude > 0.001f)
+            {
+                float dot = Vector3.Dot(transform.forward, toAttacker.normalized);
+                // Saldırı ön 130 derecelik açıdan geliyorsa kalkan bloklar!
+                if (dot > 0.20f)
+                {
+                    blockedByFrontShield = true;
+                    rawDamage *= (1f - Mathf.Clamp(frontShieldBlockMitigation, 0.1f, 0.90f));
+                }
+            }
+        }
+
         float mitigation = CalculateMitigation();
         float finalDamage = rawDamage * (1f - mitigation);
         currentHealth -= finalDamage;
 
-        // 1. MODERN HIT FLASH (0.08sn: Normal Hasar = Parlak Beyaz, Kritik Hasar = Parlak Kırmızı)
         TriggerHitFlash(isCrit);
 
-        // 2. KAN PARTİKÜLÜ (Düşman hasar aldığında kırmızı kan sıçrar, kamera ASLA sallanmaz!)
-        SpawnHitImpactVFX(isCrit);
+        if (attacker == null || attacker.isLocalPlayer)
+        {
+            AudioManager.PlayEnemyHit(isCrit, blockedByFrontShield ? 50f : armor, isElite || isBoss || blockedByFrontShield);
+        }
 
-        // 3. İSTATİSTİK TABANLI GERİ İTME (Sadece oyuncunun knockbackForce değeri > 0 ise iter)
+        if (blockedByFrontShield)
+            SpawnShieldBlockSparksVFX();
+        else
+            SpawnHitImpactVFX(isCrit);
+
         if (attacker != null && attacker.knockbackForce > 0.05f)
         {
-            ApplyKnockbackFromAttacker(attacker.transform.position, attacker.knockbackForce, isCrit);
+            float kbMult = isShieldedTank ? 0.30f : 1.0f;
+            ApplyKnockbackFromAttacker(attacker.transform.position, attacker.knockbackForce * kbMult, isCrit);
         }
 
         accumulatedPopupDamage += finalDamage;
@@ -308,11 +891,13 @@ public class Enemy : MonoBehaviour
         {
             Renderer r = cachedRenderers[i];
             if (r == null) continue;
+            if (r.gameObject.name.Contains("Eye") || r.gameObject.name.Contains("Shield")) continue;
+
             r.GetPropertyBlock(hitFlashPropBlock);
             Color orig = (originalBaseColors != null && i < originalBaseColors.Length) ? originalBaseColors[i] : Color.white;
             hitFlashPropBlock.SetColor("_BaseColor", orig);
             hitFlashPropBlock.SetColor("_Color", orig);
-            hitFlashPropBlock.SetColor("_EmissionColor", Color.black);
+            hitFlashPropBlock.SetColor("_EmissionColor", assignedVariantEmission);
             r.SetPropertyBlock(hitFlashPropBlock);
         }
     }
@@ -325,10 +910,8 @@ public class Enemy : MonoBehaviour
             pushDir = -transform.forward;
         pushDir.Normalize();
 
-        // Güvenli bölgeye doğru itilmesini engelle
         pushDir = AvoidSafeZones(pushDir);
 
-        // Boss'lar %80, Elitler %45 dirençlidir; kritik vuruşlar %25 daha güçlü iter
         float resistance = isBoss ? 0.20f : (isElite ? 0.55f : 1.0f);
         float critBoost = isCrit ? 1.25f : 1.0f;
         float finalPushSpeed = Mathf.Clamp(force * resistance * critBoost, 0f, 18f);
@@ -341,19 +924,13 @@ public class Enemy : MonoBehaviour
         if (hitFlashPropBlock == null)
             hitFlashPropBlock = new MaterialPropertyBlock();
 
-        // Kritik vuruşta parlak neon kırmızı, normal vuruşta parlak saf beyaz
-        Color flashColor = isCrit
-            ? new Color(1f, 0.12f, 0.12f, 1f)
-            : new Color(1f, 1f, 1f, 1f);
-
-        Color emissionFlash = isCrit
-            ? new Color(2.2f, 0.15f, 0.15f, 1f)
-            : new Color(1.6f, 1.6f, 1.6f, 1f);
+        Color flashColor = isCrit ? new Color(1f, 0.12f, 0.12f, 1f) : new Color(1f, 1f, 1f, 1f);
+        Color emissionFlash = isCrit ? new Color(2.2f, 0.15f, 0.15f, 1f) : new Color(1.6f, 1.6f, 1.6f, 1f);
 
         for (int i = 0; i < cachedRenderers.Length; i++)
         {
             Renderer r = cachedRenderers[i];
-            if (r == null) continue;
+            if (r == null || r.gameObject.name.Contains("Eye") || r.gameObject.name.Contains("Shield")) continue;
             r.GetPropertyBlock(hitFlashPropBlock);
             hitFlashPropBlock.SetColor("_BaseColor", flashColor);
             hitFlashPropBlock.SetColor("_Color", flashColor);
@@ -410,7 +987,8 @@ public class Enemy : MonoBehaviour
         DamagePopUp popup = popupObj.GetComponent<DamagePopUp>();
         if (popup != null)
         {
-            popup.Setup(damageValue, isCrit);
+            bool showArmoredColor = isShieldedTank || armor >= 35f;
+            popup.Setup(damageValue, isCrit, showArmoredColor);
         }
     }
 
@@ -430,15 +1008,12 @@ public class Enemy : MonoBehaviour
             killer.RegisterKill();
         }
 
-        // Düşman öldüğünde beyaz/gri duman ("Puf") efekti çıkar (Kamera sallanmaz!)
+        AudioManager.PlayEnemyDeath();
         SpawnDeathExplosionVFX();
-
         SpawnDualCurrencyDrops(killer);
 
         Destroy(transform.root.gameObject);
     }
-
-    private static Material sharedVfxMaterial;
 
     private static Material GetOrCreateParticleMaterial()
     {
@@ -446,103 +1021,181 @@ public class Enemy : MonoBehaviour
         Shader sh = Shader.Find("Sprites/Default");
         if (sh == null) sh = Shader.Find("Universal Render Pipeline/Particles/Unlit");
         sharedVfxMaterial = new Material(sh);
+        sharedVfxMaterial.enableInstancing = true;
         return sharedVfxMaterial;
     }
 
-    // Düşman hasar aldığında çıkan KIRMIZI KAN partikülleri
-    private void SpawnHitImpactVFX(bool isCrit)
+    private static void EnsureSharedParticleSystemsExist()
     {
-        Vector3 hitPos = transform.position + Vector3.up * (isBoss ? 1.6f : 1.05f) + Random.insideUnitSphere * 0.2f;
-        GameObject vfxObj = new GameObject("VFX_BloodHitImpact");
-        vfxObj.transform.position = hitPos;
+        if (sharedBloodNormalPS == null)
+        {
+            GameObject go = new GameObject("Global_SharedBloodNormal_VFX");
+            sharedBloodNormalPS = go.AddComponent<ParticleSystem>();
+            ConfigureSharedBloodPS(sharedBloodNormalPS, false);
+        }
+        if (sharedBloodCritPS == null)
+        {
+            GameObject go = new GameObject("Global_SharedBloodCrit_VFX");
+            sharedBloodCritPS = go.AddComponent<ParticleSystem>();
+            ConfigureSharedBloodPS(sharedBloodCritPS, true);
+        }
+        if (sharedDeathSmokePS == null)
+        {
+            GameObject go = new GameObject("Global_SharedDeathSmoke_VFX");
+            sharedDeathSmokePS = go.AddComponent<ParticleSystem>();
+            ConfigureSharedSmokePS(sharedDeathSmokePS);
+        }
+        if (sharedShieldBlockSparkPS == null)
+        {
+            GameObject go = new GameObject("Global_SharedShieldSpark_VFX");
+            sharedShieldBlockSparkPS = go.AddComponent<ParticleSystem>();
+            ConfigureSharedShieldSparkPS(sharedShieldBlockSparkPS);
+        }
+    }
 
-        ParticleSystem ps = vfxObj.AddComponent<ParticleSystem>();
+    private static void ConfigureSharedBloodPS(ParticleSystem ps, bool isCrit)
+    {
         var main = ps.main;
         main.loop = false;
         main.playOnAwake = false;
+        main.maxParticles = 4000;
         main.startLifetime = new ParticleSystem.MinMaxCurve(0.16f, 0.30f);
         main.startSpeed = new ParticleSystem.MinMaxCurve(isCrit ? 4.8f : 3.4f, isCrit ? 8.2f : 6.0f);
         main.startSize = new ParticleSystem.MinMaxCurve(isCrit ? 0.13f : 0.09f, isCrit ? 0.22f : 0.15f);
         main.gravityModifier = 2.2f;
         main.simulationSpace = ParticleSystemSimulationSpace.World;
-
-        // Koyu ve parlak kan kırmızısı tonları
         main.startColor = new ParticleSystem.MinMaxGradient(
             new Color(0.88f, 0.06f, 0.08f, 1f),
             new Color(0.48f, 0.02f, 0.03f, 1f)
         );
-
-        var emission = ps.emission;
-        emission.rateOverTime = 0f;
-        emission.SetBursts(new ParticleSystem.Burst[] { new ParticleSystem.Burst(0f, isCrit ? (short)15 : (short)9) });
-
-        var shape = ps.shape;
-        shape.shapeType = ParticleSystemShapeType.Sphere;
-        shape.radius = 0.15f;
-
-        var sizeOverLifetime = ps.sizeOverLifetime;
-        sizeOverLifetime.enabled = true;
+        var emission = ps.emission; emission.enabled = false;
+        var shape = ps.shape; shape.shapeType = ParticleSystemShapeType.Sphere; shape.radius = 0.15f;
+        var sizeOverLifetime = ps.sizeOverLifetime; sizeOverLifetime.enabled = true;
         sizeOverLifetime.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 1f, 1f, 0f));
-
-        var renderer = vfxObj.GetComponent<ParticleSystemRenderer>();
+        var renderer = ps.GetComponent<ParticleSystemRenderer>();
         renderer.renderMode = ParticleSystemRenderMode.Billboard;
         renderer.sharedMaterial = GetOrCreateParticleMaterial();
         renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-
-        ps.Play();
-        Destroy(vfxObj, 0.45f);
     }
 
-    // Düşman öldüğünde çıkan BEYAZ / AÇIK GRİ DUMAN ("PUF") efekti
-    private void SpawnDeathExplosionVFX()
+    private static void ConfigureSharedShieldSparkPS(ParticleSystem ps)
     {
-        Vector3 centerPos = transform.position + Vector3.up * (isBoss ? 1.5f : 0.95f);
-        GameObject deathVfxObj = new GameObject("VFX_EnemyDeathSmokePuff");
-        deathVfxObj.transform.position = centerPos;
-
-        float scaleMult = isBoss ? 2.2f : (isElite ? 1.45f : 1.0f);
-
-        ParticleSystem ps = deathVfxObj.AddComponent<ParticleSystem>();
         var main = ps.main;
         main.loop = false;
         main.playOnAwake = false;
-        main.startLifetime = new ParticleSystem.MinMaxCurve(0.35f, 0.62f);
-        main.startSpeed = new ParticleSystem.MinMaxCurve(1.8f * scaleMult, 4.8f * scaleMult);
-        main.startSize = new ParticleSystem.MinMaxCurve(0.26f * scaleMult, 0.52f * scaleMult);
-        main.gravityModifier = -0.20f; // Duman hafifçe yukarı dağılarak puf diye kaybolur
+        main.maxParticles = 2000;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.12f, 0.25f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(5.0f, 9.5f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.08f, 0.16f);
+        main.gravityModifier = 1.5f;
         main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.startColor = new ParticleSystem.MinMaxGradient(
+            new Color(0.35f, 0.85f, 1f, 1f),
+            new Color(0.9f, 0.98f, 1f, 1f)
+        );
+        var emission = ps.emission; emission.enabled = false;
+        var shape = ps.shape; shape.shapeType = ParticleSystemShapeType.Sphere; shape.radius = 0.2f;
+        var renderer = ps.GetComponent<ParticleSystemRenderer>();
+        renderer.renderMode = ParticleSystemRenderMode.Stretch;
+        renderer.lengthScale = 2.0f;
+        renderer.sharedMaterial = GetOrCreateParticleMaterial();
+        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+    }
 
-        // Beyaz ve açık gri duman renkleri
-        Color smokeWhite = new Color(0.95f, 0.95f, 0.96f, 0.85f);
-        Color smokeGrey = new Color(0.70f, 0.72f, 0.75f, 0.75f);
-        main.startColor = new ParticleSystem.MinMaxGradient(smokeWhite, smokeGrey);
-
-        var emission = ps.emission;
-        emission.rateOverTime = 0f;
-        short burstCount = isBoss ? (short)40 : (isElite ? (short)26 : (short)18);
-        emission.SetBursts(new ParticleSystem.Burst[] { new ParticleSystem.Burst(0f, burstCount) });
-
-        var shape = ps.shape;
-        shape.shapeType = ParticleSystemShapeType.Sphere;
-        shape.radius = 0.35f * scaleMult;
-
-        var sizeOverLifetime = ps.sizeOverLifetime;
-        sizeOverLifetime.enabled = true;
+    private static void ConfigureSharedSmokePS(ParticleSystem ps)
+    {
+        var main = ps.main;
+        main.loop = false;
+        main.playOnAwake = false;
+        main.maxParticles = 4000;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.35f, 0.62f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(1.8f, 4.8f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.26f, 0.52f);
+        main.gravityModifier = -0.20f;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.startColor = new ParticleSystem.MinMaxGradient(
+            new Color(0.95f, 0.95f, 0.96f, 0.85f),
+            new Color(0.70f, 0.72f, 0.75f, 0.75f)
+        );
+        var emission = ps.emission; emission.enabled = false;
+        var shape = ps.shape; shape.shapeType = ParticleSystemShapeType.Sphere; shape.radius = 0.35f;
+        var sizeOverLifetime = ps.sizeOverLifetime; sizeOverLifetime.enabled = true;
         AnimationCurve curve = new AnimationCurve(new Keyframe(0f, 0.5f), new Keyframe(0.3f, 1.25f), new Keyframe(1f, 0f));
         sizeOverLifetime.size = new ParticleSystem.MinMaxCurve(1f, curve);
-
-        var renderer = deathVfxObj.GetComponent<ParticleSystemRenderer>();
+        var renderer = ps.GetComponent<ParticleSystemRenderer>();
         renderer.renderMode = ParticleSystemRenderMode.Billboard;
         renderer.sharedMaterial = GetOrCreateParticleMaterial();
         renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+    }
 
-        ps.Play();
-        Destroy(deathVfxObj, 0.85f);
+    private void SpawnHitImpactVFX(bool isCrit)
+    {
+        EnsureSharedParticleSystemsExist();
+        ParticleSystem targetPS = isCrit ? sharedBloodCritPS : sharedBloodNormalPS;
+        if (targetPS == null) return;
+
+        Vector3 hitPos = transform.position + Vector3.up * (isBoss ? 1.6f : 1.05f) + Random.insideUnitSphere * 0.2f;
+        targetPS.transform.position = hitPos;
+        targetPS.Emit(isCrit ? 15 : 9);
+    }
+
+    private void SpawnShieldBlockSparksVFX()
+    {
+        EnsureSharedParticleSystemsExist();
+        if (sharedShieldBlockSparkPS == null) return;
+        sharedShieldBlockSparkPS.transform.position = transform.position + Vector3.up * 1.05f + transform.forward * 0.55f;
+        sharedShieldBlockSparkPS.Emit(12);
+    }
+
+    private void SpawnDeathExplosionVFX()
+    {
+        EnsureSharedParticleSystemsExist();
+        if (sharedDeathSmokePS == null) return;
+
+        Vector3 centerPos = transform.position + Vector3.up * (isBoss ? 1.5f : 0.95f);
+        sharedDeathSmokePS.transform.position = centerPos;
+        int burstCount = isBoss ? 40 : (isElite ? 26 : 18);
+        sharedDeathSmokePS.Emit(burstCount);
     }
 
     private void SpawnDualCurrencyDrops(PlayerStats killer)
     {
-        // 1. BOSS ÖDÜL YAĞMURU (Ortak Kasa Altını > Şahsi Altın)
+        // 0. HAZİNE GOBLİNİ ALTIN YAĞMURU! (Yakalayıp kesersen etrafa 10 Ortak Kasa + 8 Kişisel Altın saçar)
+        if (isTreasureGoblin)
+        {
+            UIManager.ShowJackpotRewardScreenBanner("HAZİNE GOBLİNİ YAKALANDI! (ALTIN YAĞMURU!)", JackpotRarity.Legendary, true);
+
+            int gobSharedVal = 22 + (spawnedDifficultyLevel * 4);
+            for (int i = 0; i < 10; i++)
+            {
+                if (gold != null)
+                {
+                    Vector2 c = Random.insideUnitCircle * 2.4f;
+                    GameObject sObj = Instantiate(gold, transform.position + new Vector3(c.x, 0.35f, c.y), Quaternion.identity);
+                    GoldPickup sPickup = sObj.GetComponentInChildren<GoldPickup>();
+                    if (sPickup == null) sPickup = sObj.AddComponent<GoldPickup>();
+                    sPickup.ConfigureDrop(GoldPickupType.SharedJackpotGold, gobSharedVal, null);
+                }
+                else if (GameManager.Instance != null) GameManager.Instance.AddSharedGold(gobSharedVal);
+            }
+
+            int gobPersonalVal = 16 + (spawnedDifficultyLevel * 3);
+            for (int i = 0; i < 8; i++)
+            {
+                if (gold != null)
+                {
+                    Vector2 c = Random.insideUnitCircle * 2.0f;
+                    GameObject pObj = Instantiate(gold, transform.position + new Vector3(c.x, 0.25f, c.y), Quaternion.identity);
+                    GoldPickup pPickup = pObj.GetComponentInChildren<GoldPickup>();
+                    if (pPickup == null) pPickup = pObj.AddComponent<GoldPickup>();
+                    pPickup.ConfigureDrop(GoldPickupType.PersonalStoreGold, gobPersonalVal, killer);
+                }
+                else if (killer != null) killer.AddPersonalGold(gobPersonalVal);
+            }
+            return;
+        }
+
+        // 1. BOSS ÖDÜL YAĞMURU
         if (isBoss)
         {
             int bossSharedBurstCount = 6 + (bossWaveNumber * 2);
@@ -594,7 +1247,7 @@ public class Enemy : MonoBehaviour
             return;
         }
 
-        // 2. ORTAK KASA (JACKPOT) ALTINI — Daha Yüksek Oranda (%85+) ve Daha Yüksek Miktarda Düşer!
+        // 2. ORTAK KASA (JACKPOT) ALTINI
         float killerLuck = killer != null ? Mathf.Max(0f, killer.luck) : 0f;
         float effectiveSharedChance = isElite ? 1.0f : Mathf.Clamp(sharedJackpotDropChance + (killerLuck * 0.003f), 0.80f, 0.98f);
 
@@ -617,14 +1270,13 @@ public class Enemy : MonoBehaviour
             }
         }
 
-        // 3. ŞAHSİ MAĞAZA ALTINI (MegaBonk XP Karşılığı) — Ortak Kasadan Biraz Daha Az Oranda (%55) ve Doğru Orantılı Düşer!
+        // 3. ŞAHSİ MAĞAZA ALTINI
         bool shouldDropPersonalGold = isElite;
         if (!shouldDropPersonalGold)
         {
             int droughtCount = (killer != null && playerKillsWithoutPersonalGold.TryGetValue(killer, out int c)) ? c : 0;
             float effectivePersonalChance = Mathf.Clamp(personalGoldDropChance + (droughtCount * 0.18f), 0.45f, 0.90f);
 
-            // Üst üste 2 kez düşmediyse 3. düşmanda garanti düşer (Öldürme sayısıyla %100 doğru orantı sağlar)
             if (droughtCount >= 2 || Random.value <= effectivePersonalChance)
             {
                 shouldDropPersonalGold = true;
@@ -683,7 +1335,6 @@ public class Enemy : MonoBehaviour
         for (int i = 0; i < PlayerStats.ActivePlayers.Count; i++)
         {
             PlayerStats stats = PlayerStats.ActivePlayers[i];
-            // Yerde knockdown olan (IsIncapacitated) oyunculara ASLA hedef kilitlenmez ve gidilmez!
             if (stats == null || stats.IsIncapacitated || stats.isInSafeZone)
                 continue;
 
@@ -694,33 +1345,6 @@ public class Enemy : MonoBehaviour
                 currentTarget = stats.transform;
                 currentTargetStats = stats;
             }
-        }
-    }
-
-    private void MoveTorwardsTarget()
-    {
-        if (currentTarget == null) return;
-
-        Vector3 direction = currentTarget.position - transform.position;
-        direction.y = 0f;
-
-        if (direction.magnitude <= attackRange * 0.7f && currentKnockbackVelocity.sqrMagnitude < 0.1f)
-        {
-            rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
-            return;
-        }
-
-        direction.Normalize();
-        direction = AvoidSafeZones(direction);
-
-        float effectiveSpeed = moveSpeed * PlayerStats.GetGlobalEnemySpeedMultiplier();
-        Vector3 velocity = (direction * effectiveSpeed) + currentKnockbackVelocity;
-        rb.linearVelocity = new Vector3(velocity.x, rb.linearVelocity.y, velocity.z);
-
-        if (direction != Vector3.zero)
-        {
-            Quaternion targetRotation = Quaternion.LookRotation(direction);
-            transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, 10f * Time.fixedDeltaTime);
         }
     }
 
@@ -787,13 +1411,12 @@ public class Enemy : MonoBehaviour
 
     private void TryAttackTarget()
     {
-        if (currentTarget == null || Time.time < nextAttackTime) return;
+        if (currentTarget == null || Time.time < nextAttackTime || isTreasureGoblin) return;
 
         float sqrDist = (currentTarget.position - transform.position).sqrMagnitude;
         if (sqrDist <= attackRange * attackRange)
         {
             PlayerStats targetStats = currentTargetStats != null ? currentTargetStats : currentTarget.GetComponentInParent<PlayerStats>();
-            // Yerdeki oyuncuya asla saldırılmaz
             if (targetStats != null && !targetStats.IsIncapacitated && !targetStats.isInSafeZone)
             {
                 float effectiveDamage = attackDamage * PlayerStats.GetGlobalEnemyDamageMultiplier();

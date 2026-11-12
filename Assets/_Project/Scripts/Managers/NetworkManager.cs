@@ -108,6 +108,13 @@ public class NetworkManager : MonoBehaviour
         return PlayerPrefs.GetString("CustomPlayerNickname", $"Player {defaultSlot + 1}");
     }
 
+    public void BroadcastJackpotRewardUI(string symbolName, int rarity, bool isGlobal, int spinnerSlot)
+    {
+        if (!isNetworkActive) return;
+        string msg = $"JPOTUI|{symbolName}|{rarity}|{(isGlobal ? 1 : 0)}|{spinnerSlot}";
+        SendRawPacket(msg);
+    }
+
     public async void StartHostRoom(string roomCode, int maxPlayers, LobbyPrivacy privacy, Action<bool> onComplete = null)
     {
         currentRoomCode = roomCode;
@@ -347,6 +354,15 @@ public class NetworkManager : MonoBehaviour
     {
         if (GameSessionManager.Instance == null || !GameSessionManager.Instance.isMultiplayer) return;
         SendRawPacket($"GOLD|{newSharedGold}");
+    }
+
+    public void BroadcastJackpotResult(int winningSymbolIndex, int spinnerSlot, bool isTeamReward, Vector3 machinePos)
+    {
+        if (GameSessionManager.Instance == null || !GameSessionManager.Instance.isMultiplayer) return;
+        var ic = System.Globalization.CultureInfo.InvariantCulture;
+        string msg = string.Format(ic, "JPOT|{0}|{1}|{2}|{3:F2}|{4:F2}|{5:F2}",
+            winningSymbolIndex, spinnerSlot, isTeamReward ? 1 : 0, machinePos.x, machinePos.y, machinePos.z);
+        SendRawPacket(msg);
     }
 
     public void BroadcastAuraSkillEquipped(int slotIndex)
@@ -668,6 +684,36 @@ public class NetworkManager : MonoBehaviour
                 }
                 break;
 
+            case "JPOT":
+                if (parts.Length >= 7)
+                {
+                    int symIdx = int.Parse(parts[1], ic);
+                    int spinnerSlot = int.Parse(parts[2], ic);
+                    bool isTeam = parts[3] == "1";
+                    Vector3 mPos = new Vector3(float.Parse(parts[4], ic), float.Parse(parts[5], ic), float.Parse(parts[6], ic));
+
+                    JackpotMachine[] machines = FindObjectsByType<JackpotMachine>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+                    JackpotMachine targetMachine = null;
+                    float bestDist = float.MaxValue;
+                    for (int i = 0; i < machines.Length; i++)
+                    {
+                        if (machines[i] == null) continue;
+                        float d = Vector3.Distance(machines[i].transform.position, mPos);
+                        if (d < bestDist)
+                        {
+                            bestDist = d;
+                            targetMachine = machines[i];
+                        }
+                    }
+
+                    if (targetMachine != null)
+                    {
+                        PlayerStats spinnerPlayer = FindPlayerBySlot(spinnerSlot);
+                        targetMachine.ApplyNetworkJackpotResultFromRemote(symIdx, spinnerPlayer, isTeam);
+                    }
+                }
+                break;
+
             case "ESPAWN":
                 if (parts.Length >= 8 && !isRoomHost)
                 {
@@ -738,6 +784,22 @@ public class NetworkManager : MonoBehaviour
                                 enemy.ApplyNetworkSync(syncPos, syncHp);
                             }
                         }
+                    }
+                }
+                break;
+
+            case "JPOTUI":
+                if (parts.Length >= 5)
+                {
+                    string symName = parts[1];
+                    JackpotRarity r = (JackpotRarity)int.Parse(parts[2], ic);
+                    bool isGlob = parts[3] == "1";
+                    int spSlot = int.Parse(parts[4], ic);
+
+                    // Eðer özellik takýma verildiyse VEYA özelliði çeken kiþi yerel oyuncuysa (sadece ona verildiyse) ekranda göster!
+                    if (isGlob || (GameSessionManager.Instance != null && GameSessionManager.Instance.localPlayerSlotIndex == spSlot))
+                    {
+                        UIManager.ShowJackpotRewardUI(symName, r);
                     }
                 }
                 break;

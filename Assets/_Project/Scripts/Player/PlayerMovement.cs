@@ -51,8 +51,11 @@ public class PlayerMovement : MonoBehaviour
     private bool hasCapturedSoldierBlendTree = false;
     private bool wasGroundedLastFrame = true;
     private ParticleSystem footstepDustPS;
-    private float nextFootstepDustTime = 0f;
-    private float[] initialLayerWeights;
+    private bool leftFootWasDown = true;
+    private bool rightFootWasDown = true;
+    private float lastLeftStepTime = 0f;
+    private float lastRightStepTime = 0f;
+    private float fallbackStepTimer = 0f; private float[] initialLayerWeights;
 
     private void Awake()
     {
@@ -396,17 +399,69 @@ public class PlayerMovement : MonoBehaviour
         Vector3 finalMovement = (moveDir.normalized * (inputDir.magnitude >= 0.1f ? stats.moveSpeed : 0f)) + jumpForwardMomentum + new Vector3(0f, velocity.y, 0f);
         controller.Move(finalMovement * Time.deltaTime);
 
-        // Yürürken ve yere inerken ayak tozu (Footstep Dust) çýkart
-        if (footstepDustPS != null)
+        HandleAnimationSyncedFootsteps(inputDir.magnitude, wasGroundedLastFrame, controller.isGrounded);
+    }
+
+    private void HandleAnimationSyncedFootsteps(float inputMagnitude, bool wasGroundedBeforeMove, bool isGroundedNow)
+    {
+        // 1. Zýplayýp yere indiði an: Ýniþ sesi ve tok toz bulutu
+        if (!wasGroundedBeforeMove && isGroundedNow)
         {
-            if (!wasGroundedLastFrame && controller.isGrounded)
+            if (footstepDustPS != null) footstepDustPS.Emit(10);
+            if (stats == null || stats.isLocalPlayer) AudioManager.PlayLand();
+            leftFootWasDown = true;
+            rightFootWasDown = true;
+            return;
+        }
+
+        // Havadaysa veya karakter duruyorsa adým sesi çalma
+        if (!isGroundedNow || inputMagnitude < 0.15f)
+        {
+            leftFootWasDown = false;
+            rightFootWasDown = false;
+            return;
+        }
+
+        // 2. Humanoid Ayak Kemikleri Varsa: Gerçek Sað ve Sol Ayak Yere Basma Anýný Yakala!
+        if (leftFootBone != null && rightFootBone != null && animator != null)
+        {
+            // Ýki ayaðýn birbirine göre dikey yüksekliðini karþýlaþtýr (Hangi ayak aþaðýdaysa o basýyordur)
+            float leftY = leftFootBone.position.y;
+            float rightY = rightFootBone.position.y;
+            float diff = leftY - rightY;
+
+            // Sol ayak sað ayaktan belirgin þekilde aþaðý indiyse -> SOL ADIM!
+            bool isLeftDownNow = diff < -0.025f;
+            // Sað ayak sol ayaktan belirgin þekilde aþaðý indiyse -> SAÐ ADIM!
+            bool isRightDownNow = diff > 0.025f;
+
+            if (isLeftDownNow && !leftFootWasDown && Time.time - lastLeftStepTime > 0.22f)
             {
-                footstepDustPS.Emit(10); // Zýplayýp yere indiðinde tok toz bulutu
+                lastLeftStepTime = Time.time;
+                if (footstepDustPS != null) footstepDustPS.Emit(2);
+                if (stats == null || stats.isLocalPlayer) AudioManager.PlayFootstep(false);
             }
-            else if (controller.isGrounded && inputDir.magnitude >= 0.15f && Time.time >= nextFootstepDustTime)
+
+            if (isRightDownNow && !rightFootWasDown && Time.time - lastRightStepTime > 0.22f)
             {
-                footstepDustPS.Emit(2);
-                nextFootstepDustTime = Time.time + Mathf.Clamp(1.35f / Mathf.Max(6f, stats.moveSpeed), 0.08f, 0.22f);
+                lastRightStepTime = Time.time;
+                if (footstepDustPS != null) footstepDustPS.Emit(2);
+                if (stats == null || stats.isLocalPlayer) AudioManager.PlayFootstep(true);
+            }
+
+            leftFootWasDown = isLeftDownNow;
+            rightFootWasDown = isRightDownNow;
+        }
+        else
+        {
+            // Yedek (Humanoid olmayan model varsa): Doðal koþma ritmi (Saniyede ~2.6 adým)
+            fallbackStepTimer -= Time.deltaTime;
+            if (fallbackStepTimer <= 0f)
+            {
+                rightFootWasDown = !rightFootWasDown;
+                if (footstepDustPS != null) footstepDustPS.Emit(2);
+                if (stats == null || stats.isLocalPlayer) AudioManager.PlayFootstep(rightFootWasDown);
+                fallbackStepTimer = 0.38f;
             }
         }
     }
@@ -460,6 +515,11 @@ public class PlayerMovement : MonoBehaviour
         if (moveDir.magnitude >= 0.1f)
         {
             jumpForwardMomentum = moveDir.normalized * stats.jumpDistance;
+        }
+
+        if (stats == null || stats.isLocalPlayer)
+        {
+            AudioManager.PlayJump();
         }
     }
 

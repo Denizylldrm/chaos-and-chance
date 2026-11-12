@@ -22,12 +22,28 @@ public class DamagePopUp : MonoBehaviour
         initialScale = transform.localScale;
     }
 
-    public void Setup(int damageAmount, bool isCrit = false)
+    public void Setup(int damageAmount, bool isCrit = false, bool isArmoredHit = false)
     {
         if (textMesh == null) textMesh = GetComponentInChildren<TMP_Text>();
 
         textMesh.SetText(isCrit ? $"{damageAmount}!" : damageAmount.ToString());
-        textColor = isCrit ? new Color(1f, 0.78f, 0.15f, 1f) : initialColor;
+
+        if (isCrit)
+        {
+            // Kritik Vuruþ: Parlak Altýn Sarýsý
+            textColor = new Color(1f, 0.78f, 0.15f, 1f);
+        }
+        else if (isArmoredHit)
+        {
+            // Zýrhlý Tank / Kalkanlý Ýskelet Vuruþu: Çelik Mavisi - Turkuaz
+            textColor = new Color(0.35f, 0.82f, 1f, 1f);
+        }
+        else
+        {
+            // Normal Vuruþ: Standart renk
+            textColor = initialColor;
+        }
+
         textColor.a = 1f;
         textMesh.color = textColor;
 

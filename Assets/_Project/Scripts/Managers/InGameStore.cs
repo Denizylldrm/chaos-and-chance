@@ -720,6 +720,7 @@ public class InGameStore : MonoBehaviour
 
         if (buyer.TrySpendPersonalGold(finalCost, transactionReason))
         {
+            AudioManager.PlayStorePurchase();
             ApplyUpgradeToSinglePlayer(buyer, boughtCountBeforeBuy);
             SetPurchaseCount(buyer, boughtCountBeforeBuy + 1);
             lastRenderedBoughtCount = -1;
