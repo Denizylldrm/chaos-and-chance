@@ -175,9 +175,23 @@ public static class LocalizationManager
 
     public static void EnsureFontSupportForText(TMP_Text textComponent)
     {
-        if (textComponent == null || !Application.isPlaying) return;
+        if (textComponent == null) return;
+
+        // 1. SENİN PROJECT SETTINGS -> TEXTMESH PRO -> DEFAULT FONT ASSET'E KOYDUĞUN FONTU OTOMATİK ATA!
+        TMP_FontAsset defaultFont = TMP_Settings.defaultFontAsset;
+        if (defaultFont != null && textComponent.font != defaultFont)
+        {
+            // Eğer üzerindeki font eski LiberationSans ise veya boşsa anında yeni Default Font'a geçir!
+            if (textComponent.font == null || textComponent.font.name.Contains("LiberationSans"))
+            {
+                textComponent.font = defaultFont;
+            }
+        }
+
+        if (!Application.isPlaying) return;
         EnsureGlobalTMPFallbackFonts();
 
+        // 2. Çince/Japonca/Korece/Rusça gibi özel karakterler için yedek (Fallback) tabloyu bağla
         TMP_FontAsset font = textComponent.font;
         if (font != null && runtimeFallbackFonts.Count > 0)
         {
@@ -325,6 +339,30 @@ public static class LocalizationManager
 
     private static void FillLanguageData(string l)
     {
+
+        Reg(l, "PASSIVE_ARCH",
+            "Pasif: +%25 Altın Kazancı, +4m Mıknatıs ve +15 Şans", "Passive: +25% Gold Gain, +4m Magnet & +15 Luck", "Passiva: +25% Oro, +4m Magnete e +15 Fortuna", "Passif : +25% Or, +4m Aimant et +15 Chance", "Passiv: +25% Gold, +4m Magnet & +15 Glück", "Παθητικό: +25% Χρυσός, +4m Μαγνήτης & +15 Τύχη",
+            "Пассив: +25% Золота, +4м Магнит и +15 Удачи", "被动：+25% 金币获取，+4米磁铁 & +15 幸运", "被動：+25% 金幣獲取，+4米磁鐵 & +15 幸運", "Pasiva: +25% Oro, +4m Imán y +15 Suerte", "Passiva: +25% Ouro, +4m Ímã e +15 Sorte", "パッシブ: ゴールド+25%、磁力+4m、運+15", "패시브: 골드 획득 +25%, 자석 +4m & 행운 +15");
+        Reg(l, "PASSIVE_ARCHER",
+            "Pasif: +%20 Kritik Şansı ve +1 Ok Sekmesi", "Passive: +20% Crit Chance & +1 Arrow Ricochet", "Passiva: +20% Critico e +1 Rimbalzo Freccia", "Passif : +20% Critique et +1 Ricochet", "Passiv: +20% Krit-Chance & +1 Pfeil-Abpraller", "Παθητικό: +20% Κρίσιμο & +1 Αναπήδηση",
+            "Пассив: +20% Шанс крита и +1 Рикошет стрел", "被动：+20% 暴击率 & +1 箭矢弹射", "被動：+20% 暴擊率 & +1 箭矢彈射", "Pasiva: +20% Crítico y +1 Rebote de Flecha", "Passiva: +20% Crítico e +1 Ricochete", "パッシブ: 会心率+20% & 矢の跳弾+1", "패시브: 치명타 확률 +20% & 화살 도탄 +1");
+        Reg(l, "PASSIVE_FAST",
+            "Pasif: +1 Havada Zıplama (Çift Zıplama) ve +%15 Atak Hızı", "Passive: +1 Air Jump (Double Jump) & +15% Attack Speed", "Passiva: +1 Salto in Aria e +15% Vel. Attacco", "Passif : +1 Saut Aérien et +15% Vit. d'Attaque", "Passiv: +1 Luftsprung & +15% Angriffstempo", "Παθητικό: +1 Άλμα Αέρα & +15% Ταχ. Επίθεσης",
+            "Пассив: +1 Прыжок в воздухе и +15% Скор. атаки", "被动：+1 空中跳跃（二段跳）& +15% 攻速", "被動：+1 空中跳躍（二段跳）& +15% 攻速", "Pasiva: +1 Salto Aéreo y +15% Vel. Ataque", "Passiva: +1 Salto no Ar e +15% Vel. Ataque", "パッシブ: 空中ジャンプ+1 & 攻撃速度+15%", "패시브: 공중 점프 +1 (이단 점프) & 공격 속도 +15%");
+        Reg(l, "PASSIVE_TANK",
+            "Pasif: +35 Başlangıç Zırhı ve +%5 Can Çalma", "Passive: +35 Starting Armor & +5% Life Steal", "Passiva: +35 Armatura Iniziale e +5% Rubavita", "Passif : +35 Armure et +5% Vol de Vie", "Passiv: +35 Start-Rüstung & +5% Lebensraub", "Παθητικό: +35 Πανοπλία & +5% Αρπαγή Ζωής",
+            "Пассив: +35 Брони и +5% Вампиризма", "被动：+35 初始护甲 & +5% 生命偷取", "被動：+35 初始護甲 & +5% 生命偷取", "Pasiva: +35 Armadura Inicial y +5% Robo de Vida", "Passiva: +35 Armadura Inicial e +5% Roubo de Vida", "パッシブ: 初期アーマー+35 & HP吸収+5%", "패시브: 초기 방어력 +35 & 생명력 흡수 +5%");
+        Reg(l, "PASSIVE_DIVER",
+            "Pasif: +20 Zırh, +%35 Elit/Boss Hasarı ve +%25 Büyük Zıpkın", "Passive: +20 Armor, +35% Elite/Boss Dmg & +25% Projectile Size", "Passiva: +20 Armatura, +35% Danno Elite e +25% Dim. Colpo", "Passif : +20 Armure, +35% Dégâts Élite et +25% Taille", "Passiv: +20 Rüstung, +35% Elite-Schaden & +25% Größe", "Παθητικό: +20 Πανοπλία, +35% Ζημιά Ελίτ & +25% Μέγεθος",
+            "Пассив: +20 Брони, +35% Урон элите и +25% Размер снаряда", "被动：+20 护甲，+35% 精英伤害 & +25% 弹体大小", "被動：+20 護甲，+35% 精英傷害 & +25% 彈體大小", "Pasiva: +20 Armadura, +35% Daño Élite y +25% Tamaño", "Passiva: +20 Armadura, +35% Dano Elite e +25% Tamanho", "パッシブ: アーマー+20、エリート威力+35%、弾サイズ+25%", "패시브: 방어력 +20, 엘리트 피해 +35% & 발사체 크기 +25%");
+        Reg(l, "PASSIVE_MAGE",
+            "Pasif: Doğuştan 2'li Büyü Atışı ve +1 Mermi Sekmesi", "Passive: Innate Dual Spell Shot (+1 Projectile) & +1 Ricochet", "Passiva: Doppio Colpo Magico Iniziale e +1 Rimbalzo", "Passif : Double Tir Magique Inné et +1 Ricochet", "Passiv: Doppelter Zauberschuss & +1 Abpraller", "Παθητικό: Διπλή Μαγεία & +1 Αναπήδηση",
+            "Пассив: Двойной магический выстрел и +1 Рикошет", "被动：初始双重法术发射 & +1 弹射", "被動：初始雙重法術發射 & +1 彈射", "Pasiva: Disparo Mágico Doble y +1 Rebote", "Passiva: Disparo Mágico Duplo e +1 Ricochete", "パッシブ: 初期2連魔法弾 & 跳弾+1", "패시브: 기본 2연발 마법 공격 & 도탄 +1");
+        Reg(l, "PASSIVE_SOLDIER",
+            "Pasif: Ağır Keskin Nişancı (+%15 Kritik Şansı ve x2.0 Kritik Hasar)", "Passive: Heavy Sniper (+15% Crit Chance & x2.0 Crit Damage)", "Passiva: Cecchino Pesante (+15% Critico e Danno Critico x2.0)", "Passif : Sniper Lourd (+15% Critique et Dégâts Crit. x2.0)", "Passiv: Scharfschütze (+15% Krit-Chance & x2.0 Krit-Schaden)", "Παθητικό: Ελεύθερος Σκοπευτής (+15% Κρίσιμο & x2.0 Ζημιά)",
+            "Пассив: Тяжелый снайпер (+15% Шанс крита и x2.0 Крит. урон)", "被动：重型狙击（+15% 暴击率 & x2.0 暴击伤害）", "被動：重型狙擊（+15% 暴擊率 & x2.0 暴擊傷害）", "Pasiva: Francotirador (+15% Crítico y Daño Crítico x2.0)", "Passiva: Sniper Pesado (+15% Crítico e Dano Crítico x2.0)", "パッシブ: 重狙撃兵 (会心率+15% & 会心威力x2.0)", "패시브: 중장비 저격수 (치명타 확률 +15% & 치명타 피해 x2.0)");
+
+
         Reg(l, "LANG_NAME",
             "TÜRKÇE", "ENGLISH", "ITALIANO", "FRANÇAIS", "DEUTSCH", "ΕΛΛΗΝΙΚΑ",
             "РУССКИЙ", "简体中文", "繁體中文", "ESPAÑOL", "PORTUGUÊS", "日本語", "한국어");
@@ -708,6 +746,76 @@ public static class LocalizationManager
         Reg(l, "BTN_RETURN_LOBBY",
             "LOBİYE DÖN", "RETURN TO LOBBY", "TORNA ALLA LOBBY", "RETOUR AU SALON", "ZURÜCK ZUR LOBBY", "ΕΠΙΣΤΡΟΦΗ ΣΤΟ ΛΟΜΠΙ",
             "В ЛОББИ", "返回大厅", "返回大廳", "VOLVER AL SALÓN", "VOLTAR AO LOBBY", "ロビーへ戻る", "로비로 돌아가기");
+
+        // ESC Duraklatma Menüsü, Onay Kutusu ve Profesyonel Ayarlar (13 Dil)
+        Reg(l, "PAUSE_TITLE",
+            "OYUN DURAKLATILDI", "GAME PAUSED", "GIOCO IN PAUSA", "JEU EN PAUSE", "SPIEL PAUSIERT", "ΠΑΥΣΗ ΠΑΙΧΝΙΔΙΟΥ",
+            "ПАУЗА", "游戏暂停", "遊戲暫停", "JUEGO EN PAUSA", "JOGO PAUSADO", "ポーズ", "일시정지");
+        Reg(l, "BTN_RESUME",
+            "DEVAM ET", "RESUME", "RIPRENDI", "REPRENDRE", "WEITER", "ΣΥΝΕΧΕΙΑ",
+            "ПРОДОЛЖИТЬ", "继续游戏", "繼續遊戲", "CONTINUAR", "CONTINUAR", "再開する", "계속하기");
+        Reg(l, "BTN_MAIN_MENU",
+            "ANA MENÜYE DÖN", "MAIN MENU", "MENU PRINCIPALE", "MENU PRINCIPAL", "HAUPTMENÜ", "ΚΥΡΙΩΣ ΜΕΝΟΥ",
+            "ГЛАВНОЕ МЕНЮ", "返回主菜单", "返回主選單", "MENÚ PRINCIPAL", "MENU PRINCIPAL", "メインメニュー", "메인 메뉴");
+        Reg(l, "CONFIRM_LEAVE_TITLE",
+            "ANA MENÜYE DÖNÜLSÜN MÜ?", "RETURN TO MAIN MENU?", "TORNARE AL MENU?", "QUITTER LA PARTIE ?", "ZUM HAUPTMENÜ?", "ΕΠΙΣΤΡΟΦΗ ΣΤΟ ΜΕΝΟΥ;",
+            "ВЫЙТИ В ГЛАВНОЕ МЕНЮ?", "确定返回主菜单吗？", "確定返回主選單嗎？", "¿VOLVER AL MENÚ?", "VOLTAR AO MENU?", "メインメニューに戻りますか？", "메인 메뉴로 돌아가시겠습니까?");
+        Reg(l, "CONFIRM_LEAVE_DESC",
+            "Mevcut oyun ilerlemeniz sona erecek. Emin misiniz?", "Your current match progress will end. Are you sure?", "I progressi attuali andranno persi. Sei sicuro?", "Votre progression actuelle sera perdue. Êtes-vous sûr ?", "Dein aktueller Fortschritt geht verloren. Bist du sicher?", "Η πρόοδός σας θα χαθεί. Είστε σίγουροι;",
+            "Текущий прогресс боя будет потерян. Вы уверены?", "当前对局进度将会结束，确定要退出吗？", "當前對局進度將會結束，確定要退出嗎？", "Tu progreso actual terminará. ¿Estás seguro?", "Seu progresso atual será perdido. Tem certeza?", "現在の進行状況は失われます。よろしいですか？", "현재 게임 진행 상황이 종료됩니다. 확실합니까?");
+        Reg(l, "BTN_YES",
+            "EVET", "YES", "SÌ", "OUI", "JA", "ΝΑΙ",
+            "ДА", "是", "是", "SÍ", "SIM", "はい", "예");
+        Reg(l, "BTN_NO",
+            "HAYIR", "NO", "NO", "NON", "NEIN", "ΟΧΙ",
+            "НЕТ", "否", "否", "NO", "NÃO", "いいえ", "아니요");
+
+        // Ayarlar Satır Başlıkları
+        Reg(l, "SET_RESOLUTION",
+            "Ekran Çözünürlüğü", "Resolution", "Risoluzione", "Résolution", "Auflösung", "Ανάλυση",
+            "Разрешение", "屏幕分辨率", "螢幕解析度", "Resolución", "Resolução", "解像度", "해상도");
+        Reg(l, "SET_HERTZ",
+            "Yenileme Hızı (Hz)", "Refresh Rate (Hz)", "Frequenza (Hz)", "Fréquence (Hz)", "Bildwiederholrate (Hz)", "Ρυθμός Ανανέωσης (Hz)",
+            "Частота (Гц)", "刷新率 (Hz)", "刷新率 (Hz)", "Tasa de Refresco (Hz)", "Taxa de Atualização (Hz)", "リフレッシュレート", "주사율 (Hz)");
+        Reg(l, "SET_MONITOR",
+            "Monitör Seçimi", "Target Monitor", "Monitor", "Écran / Moniteur", "Monitor", "Οθόνη",
+            "Монитор", "显示器选择", "顯示器選擇", "Monitor", "Monitor", "モニター選択", "모니터 선택");
+        Reg(l, "SET_FULLSCREEN",
+            "Ekran Modu", "Display Mode", "Modalità Schermo", "Mode d'Affichage", "Anzeigemodus", "Λειτουργία Οθόνης",
+            "Режим экрана", "显示模式", "顯示模式", "Modo de Pantalla", "Modo de Tela", "画面モード", "화면 모드");
+        Reg(l, "MODE_FULLSCREEN",
+            "Tam Ekran", "Fullscreen", "Schermo Intero", "Plein Écran", "Vollbild", "Πλήρης Οθόνη",
+            "Полный экран", "全屏", "全螢幕", "Pantalla Completa", "Tela Cheia", "フルスクリーン", "전체 화면");
+        Reg(l, "MODE_WINDOWED",
+            "Pencere Modu", "Windowed", "Finestra", "Fenêtré", "Fenstermodus", "Παράθυρο",
+            "В окне", "窗口模式", "視窗模式", "Modo Ventana", "Modo Janela", "ウィンドウ", "창 모드");
+        Reg(l, "SET_MASTER_VOL",
+            "Genel Ses", "Master Volume", "Volume Generale", "Volume Principal", "Gesamtlautstärke", "Γενική Ένταση",
+            "Общая громкость", "主音量", "主音量", "Volumen General", "Volume Geral", "マスター音量", "전체 음량");
+        Reg(l, "SET_MUSIC_VOL",
+            "Müzik Sesi", "Music Volume", "Volume Musica", "Volume Musique", "Musiklautstärke", "Ένταση Μουσικής",
+            "Громкость музыки", "音乐音量", "音樂音量", "Volumen de Música", "Volume da Música", "BGM音量", "배경음 음량");
+        Reg(l, "SET_SFX_VOL",
+            "Efekt Sesi", "SFX Volume", "Volume Effetti", "Volume Effets", "Effektlautstärke", "Ένταση Εφέ",
+            "Громкость эффектов", "音效音量", "音效音量", "Volumen de Efectos", "Volume de Efeitos", "効果音", "효과음 음량");
+        Reg(l, "SET_AIM_MODE",
+            "Nişan Modu", "Aim Mode", "Modalità Mira", "Mode de Visée", "Zielmodus", "Λειτουργία Σκόπευσης",
+            "Режим прицеливания", "瞄准模式", "瞄準模式", "Modo de Apuntado", "Modo de Mira", "エイムモード", "조준 모드");
+        Reg(l, "AIM_AUTO",
+            "OTOMATİK NİŞAN", "AUTO AIM", "MIRA AUTOMATICA", "VISÉE AUTO", "AUTO-ZIELEN", "ΑΥΤΟΜΑΤΗ ΣΚΟΠΕΥΣΗ",
+            "АВТОПРИЦЕЛ", "自动瞄准", "自動瞄準", "APUNTADO AUTO", "MIRA AUTOMÁTICA", "オートエイム", "자동 조준");
+        Reg(l, "AIM_MANUAL",
+            "MANUEL NİŞAN (CROSSHAIR)", "MANUAL AIM (CROSSHAIR)", "MIRA MANUALE", "VISÉE MANUELLE", "MANUELLES ZIELEN", "ΧΕΙΡΟΚΙΝΗΤΗ ΣΚΟΠΕΥΣΗ",
+            "РУЧНОЙ ПРИЦЕЛ", "手动瞄准 (准星)", "手動瞄準 (準星)", "APUNTADO MANUAL", "MIRA MANUAL", "マニュアル (照準)", "수동 조준 (조준점)");
+        Reg(l, "SET_CAM_SENS",
+            "Kamera Hassasiyeti", "Camera Sensitivity", "Sensibilità Fotocamera", "Sensibilité Caméra", "Kamera-Empfindlichkeit", "Ευαισθησία Κάμερας",
+            "Чувствительность камеры", "镜头灵敏度", "鏡頭靈敏度", "Sensibilidad de Cámara", "Sensibilidade da Câmera", "カメラ感度", "카메라 감도");
+        Reg(l, "SET_CAM_DIST",
+            "Kamera Uzaklığı", "Camera Distance", "Distanza Fotocamera", "Distance Caméra", "Kamera-Distanz", "Απόσταση Κάμερας",
+            "Дистанция камеры", "镜头距离", "鏡頭距離", "Distancia de Cámara", "Distância da Câmera", "カメラ距離", "카메라 거리");
+        Reg(l, "BTN_RESET_DEFAULTS",
+            "VARSAYILANLARA SIFIRLA", "RESET TO DEFAULTS", "RIPRISTINA PREDEFINITI", "RÉINITIALISER", "ZURÜCKSETZEN", "ΕΠΑΝΑΦΟΡΑ",
+            "ПО УМОЛЧАНИЮ", "恢复默认设置", "恢復預設設定", "RESTABLECER", "RESTAURAR PADRÕES", "初期設定に戻す", "기본값으로 초기화");
     }
 
     public static string Get(string key)
@@ -723,4 +831,34 @@ public static class LocalizationManager
         try { return string.Format(pattern, args); }
         catch { return pattern; }
     }
+
+#if UNITY_EDITOR
+    [UnityEditor.MenuItem("Tools/ChaosAndChance/2. Sahnedeki Tüm Yazıları Default TMP Fontuna Güncelle", false, 11)]
+    public static void ApplyDefaultFontToAllSceneTexts()
+    {
+        TMP_FontAsset defaultFont = TMP_Settings.defaultFontAsset;
+        if (defaultFont == null)
+        {
+            Debug.LogError("[Font Güncelleyici] Edit > Project Settings > TextMeshPro > Default Font Asset kutusu boş! Lütfen önce .sdf fontunu oraya sürükle.");
+            return;
+        }
+
+        TMP_Text[] allTexts = UnityEngine.Object.FindObjectsByType<TMP_Text>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        int updatedCount = 0;
+
+        foreach (TMP_Text t in allTexts)
+        {
+            if (t == null) continue;
+            UnityEditor.Undo.RecordObject(t, "Update TMP Font");
+            t.font = defaultFont;
+            t.SetAllDirty();
+            UnityEditor.EditorUtility.SetDirty(t);
+            updatedCount++;
+        }
+
+        UnityEditor.SceneManagement.EditorSceneManager.MarkAllScenesDirty();
+        Debug.Log($"[Font Güncelleyici] Harika! Sahnedeki toplam {updatedCount} adet yazı '{defaultFont.name}' fontuna kalıcı olarak geçirildi!");
+    }
+#endif
+
 }

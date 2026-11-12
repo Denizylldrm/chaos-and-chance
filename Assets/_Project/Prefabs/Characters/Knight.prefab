@@ -5067,7 +5067,7 @@ GameObject:
   - component: {fileID: 8970704194040905424}
   - component: {fileID: 4762719964525041997}
   - component: {fileID: 7810063951188280362}
-  - component: {fileID: -7075165433993481644}
+  - component: {fileID: 1011736424757859623}
   m_Layer: 0
   m_Name: Knight
   m_TagString: Player1
@@ -5227,7 +5227,7 @@ Rigidbody:
   m_Interpolate: 0
   m_Constraints: 112
   m_CollisionDetection: 0
---- !u!114 &-7075165433993481644
+--- !u!114 &1011736424757859623
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}

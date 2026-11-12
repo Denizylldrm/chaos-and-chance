@@ -44,7 +44,7 @@ GameObject:
   - component: {fileID: 7985704150999299891}
   - component: {fileID: 991234569588381148}
   - component: {fileID: 2310491120647535920}
-  - component: {fileID: -904265897390444767}
+  - component: {fileID: 6367769549528944031}
   m_Layer: 0
   m_Name: Soldier
   m_TagString: Player1
@@ -204,7 +204,7 @@ Rigidbody:
   m_Interpolate: 0
   m_Constraints: 112
   m_CollisionDetection: 0
---- !u!114 &-904265897390444767
+--- !u!114 &6367769549528944031
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}

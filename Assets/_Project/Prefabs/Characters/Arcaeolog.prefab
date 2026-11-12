@@ -44,7 +44,7 @@ GameObject:
   - component: {fileID: 2391002952451385784}
   - component: {fileID: 7468193742461960724}
   - component: {fileID: 2928038615516667038}
-  - component: {fileID: 4214499063554173395}
+  - component: {fileID: 6848828483618908789}
   m_Layer: 0
   m_Name: Arcaeolog
   m_TagString: Player1
@@ -204,7 +204,7 @@ Rigidbody:
   m_Interpolate: 0
   m_Constraints: 112
   m_CollisionDetection: 0
---- !u!114 &4214499063554173395
+--- !u!114 &6848828483618908789
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}

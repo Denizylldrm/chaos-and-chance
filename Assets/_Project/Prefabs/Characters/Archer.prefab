@@ -13,7 +13,7 @@ GameObject:
   - component: {fileID: 3877765434935338272}
   - component: {fileID: 8233799094074196341}
   - component: {fileID: 8890342381605003234}
-  - component: {fileID: -3578567007521116311}
+  - component: {fileID: 6948161699033646017}
   m_Layer: 0
   m_Name: Archer
   m_TagString: Player1
@@ -173,7 +173,7 @@ Rigidbody:
   m_Interpolate: 0
   m_Constraints: 112
   m_CollisionDetection: 0
---- !u!114 &-3578567007521116311
+--- !u!114 &6948161699033646017
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}

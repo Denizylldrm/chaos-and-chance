@@ -26,9 +26,9 @@ MonoBehaviour:
   characterIcon: {fileID: 0}
   previewPositionOffset: {x: 0, y: 0, z: 0}
   previewScale: 1
-  customLiveHeightRatio: 0.485
-  customLiveDistanceMult: 1.42
-  customLivePitch: -1.8
-  customPortraitHeightRatio: 0.791
-  customPortraitDistanceMult: 1.01
+  customLiveHeightRatio: 0.629
+  customLiveDistanceMult: 1.91
+  customLivePitch: -2
+  customPortraitHeightRatio: 1.051
+  customPortraitDistanceMult: 1.48
   customPortraitPitch: 6

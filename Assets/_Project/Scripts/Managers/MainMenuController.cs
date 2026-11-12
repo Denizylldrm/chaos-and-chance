@@ -1,4 +1,4 @@
-#if UNITY_EDITOR
+ï»¿#if UNITY_EDITOR
 using UnityEditor;
 using UnityEditor.SceneManagement;
 #endif
@@ -8,25 +8,26 @@ using UnityEngine.SceneManagement;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using TMPro;
+using static LocalizationManager;
 
 public class MainMenuController : MonoBehaviour
 {
-    [Header("Sahne Ayarý")]
+    [Header("Sahne AyarÄ±")]
     public string gameSceneName = "Scene_Deniz";
 
-    [Header("Ana Paneller (Sahnedeki Gerçek Objeler)")]
+    [Header("Ana Paneller (Sahnedeki GerÃ§ek Objeler)")]
     public GameObject mainPanel;
     public GameObject lobbyPanel;
     public GameObject settingsPanel;
     public GameObject multiplayerTopBar;
 
-    [Header("Çok Oyunculu Alt Panelleri (Sahnedeki Gerçek Objeler)")]
+    [Header("Ã‡ok Oyunculu Alt Panelleri (Sahnedeki GerÃ§ek Objeler)")]
     public GameObject multiplayerChoicePanel;
     public Button createRoomMenuButton;
     public Button findRoomMenuButton;
     public Button closeChoicePanelButton;
 
-    [Header("Oda Kurulum & Lobi Ýçi Oda Ayarlarý Paneli")]
+    [Header("Oda Kurulum & Lobi Ä°Ã§i Oda AyarlarÄ± Paneli")]
     public GameObject roomSetupModalPanel;
     public Button capacity2Button;
     public Button capacity3Button;
@@ -36,13 +37,13 @@ public class MainMenuController : MonoBehaviour
     public Button confirmRoomSetupButton;
     public Button closeRoomSetupButton;
 
-    [Header("Oda Bul (Kod Ýle Katýlma) Paneli")]
+    [Header("Oda Bul (Kod Ä°le KatÄ±lma) Paneli")]
     public GameObject findRoomModalPanel;
     public TMP_InputField joinRoomCodeInput;
     public Button joinByCodeButton;
     public Button closeFindRoomButton;
 
-    [Header("Lobi Ýçi Oda Kodu & Ayarlar Çubuðu")]
+    [Header("Lobi Ä°Ã§i Oda Kodu & Ayarlar Ã‡ubuÄŸu")]
     public GameObject lobbyRoomCodeBar;
     public TextMeshProUGUI roomCodeValueText;
     public Button showHideCodeButton;
@@ -51,39 +52,39 @@ public class MainMenuController : MonoBehaviour
     public TextMeshProUGUI copyCodeButtonText;
     public Button openRoomSettingsInLobbyButton;
 
-    [Header("Ayarlar - Dil Seçici (< DÝL >)")]
+    [Header("Ayarlar - Dil SeÃ§ici (< DÄ°L >)")]
     public TextMeshProUGUI currentLanguageNameText;
 
     [Header("Karakter Veri Listesi")]
     public CharacterData[] availableCharacters;
 
-    [Header("1. Karakter Seçim Izgarasý (Küçük Kare Çerçeveler)")]
+    [Header("1. Karakter SeÃ§im IzgarasÄ± (KÃ¼Ã§Ã¼k Kare Ã‡erÃ§eveler)")]
     public Button[] characterFrameButtons;
 
-    [Header("2. 3D Karakter Ön Ýnceleme Paneli (Týklanýnca Açýlan Panel)")]
+    [Header("2. 3D Karakter Ã–n Ä°nceleme Paneli (TÄ±klanÄ±nca AÃ§Ä±lan Panel)")]
     public GameObject characterInspectPanel;
     public RawImage preview3DRawImage;
     public TextMeshProUGUI selectedCharacterText;
     public Button confirmCharacterButton;
 
-    [Header("3. Oyuncu Karakter Çerçeveleri, Ýsimleri ve Yeþil Hazýr Çerçeveleri (1-4 Kiþi)")]
+    [Header("3. Oyuncu Karakter Ã‡erÃ§eveleri, Ä°simleri ve YeÅŸil HazÄ±r Ã‡erÃ§eveleri (1-4 KiÅŸi)")]
     public GameObject[] playerSlotContainers;
     public Image[] playerSlotPortraitImages;
     public TextMeshProUGUI[] playerSlotNameTexts;
-    [Tooltip("Oyuncu hazýr verdiðinde çerçevenin etrafýnda beliren yeþil dýþ çerçeve")]
+    [Tooltip("Oyuncu hazÄ±r verdiÄŸinde Ã§erÃ§evenin etrafÄ±nda beliren yeÅŸil dÄ±ÅŸ Ã§erÃ§eve")]
     public GameObject[] playerSlotReadyBorders;
-    [Tooltip("Oyuncu hazýr verdiðinde çerçevenin altýnda beliren yeþil HAZIR yazýsý")]
+    [Tooltip("Oyuncu hazÄ±r verdiÄŸinde Ã§erÃ§evenin altÄ±nda beliren yeÅŸil HAZIR yazÄ±sÄ±")]
     public TextMeshProUGUI[] playerSlotReadyTexts;
 
     [Header("--- KADRAJ AYARLARI (CANLI TEST) ---")]
     public int editingCharacterIndex = 0;
 
-    [Header("Büyük Panel (3D Vitrin) Ayarlarý")]
+    [Header("BÃ¼yÃ¼k Panel (3D Vitrin) AyarlarÄ±")]
     [Range(0.1f, 1.2f)] public float liveHeightRatio = 0.52f;
     [Range(0.4f, 3.0f)] public float liveDistanceMultiplier = 1.35f;
     [Range(-25f, 25f)] public float liveCameraPitch = 4f;
 
-    [Header("Küçük Kare Fotoðraf (2D Portre) Ayarlarý")]
+    [Header("KÃ¼Ã§Ã¼k Kare FotoÄŸraf (2D Portre) AyarlarÄ±")]
     [Range(0.1f, 1.2f)] public float portraitHeightRatio = 0.78f;
     [Range(0.25f, 2.5f)] public float portraitDistanceMultiplier = 0.55f;
     [Range(-25f, 25f)] public float portraitCameraPitch = 6f;
@@ -91,13 +92,13 @@ public class MainMenuController : MonoBehaviour
     [Header("Genel Kontroller")]
     public float previewRotateSpeed = 120f;
 
-    [Header("Çok Oyunculu Oda & Lobi UI")]
+    [Header("Ã‡ok Oyunculu Oda & Lobi UI")]
     public TextMeshProUGUI lobbyStatusText;
     public Button startGameButton;
     public Button readyButton;
     public TextMeshProUGUI readyButtonText;
 
-    [Header("Kapasite Butonu Seçim Vurgusu (Ýsteðe Baðlý)")]
+    [Header("Kapasite Butonu SeÃ§im Vurgusu (Ä°steÄŸe BaÄŸlÄ±)")]
     public bool tintSelectedCapacityButtons = true;
     public Color selectedCapacityColor = new Color(0.55f, 0.95f, 0.65f, 1f);
     public Color normalCapacityColor = Color.white;
@@ -193,6 +194,7 @@ public class MainMenuController : MonoBehaviour
         ShowMainMenu();
         AutoBindSceneButtons();
         RefreshAllDynamicTexts();
+        UIJuiceAnimator.AttachHoverJuiceToAllButtons(gameObject.scene);
     }
 
     private void Update()
@@ -319,21 +321,23 @@ public class MainMenuController : MonoBehaviour
         btn.onClick.AddListener(action);
     }
 
-    [ContextMenu("SAHNEYE GERÇEK UI PANELLERÝNÝ VE ÇERÇEVELERÝ KALICI OLUÞTUR / BAÐLA")]
+    [ContextMenu("SAHNEYE GERÃ‡EK UI PANELLERÄ°NÄ° VE Ã‡ERÃ‡EVELERÄ° KALICI OLUÅžTUR / BAÄžLA")]
     public void BuildOrLinkPersistentSceneUI()
     {
+        if (settingsPanel != null) GameSettingsManager.BuildOrUpdateSettingsPanelUI(settingsPanel, true, ShowMainMenu);
         EnsureFourPlayerSlotFramesExist(true);
         HideLegacyClutteredLobbyButtons();
         EnsureMultiplayerSubPanelsExist(true);
         AutoBindSceneButtons();
         RefreshAllDynamicTexts();
+        ModernizeCharacterInspectPanelLayout();
 
 #if UNITY_EDITOR
         if (!Application.isPlaying)
         {
             EditorUtility.SetDirty(this);
             EditorSceneManager.MarkSceneDirty(gameObject.scene);
-            Debug.Log("[MainMenuController] Tüm gerçek UI Panelleri, Yeþil Hazýr Çerçeveleri ve 13 Dilli Baðlantýlar Hiyerarþiye kalýcý olarak eklendi!");
+            Debug.Log("[MainMenuController] TÃ¼m gerÃ§ek UI Panelleri, YeÅŸil HazÄ±r Ã‡erÃ§eveleri ve 13 Dilli BaÄŸlantÄ±lar HiyerarÅŸiye kalÄ±cÄ± olarak eklendi!");
         }
 #endif
     }
@@ -517,8 +521,8 @@ public class MainMenuController : MonoBehaviour
 
             string clean = txt.text.Trim().ToUpperInvariant();
             if (clean == "2" || clean == "3" || clean == "4" ||
-                clean == "2 KÝÞÝ" || clean == "3 KÝÞÝ" || clean == "4 KÝÞÝ" ||
-                clean == "GÝZLÝLÝK" || clean == "PRIVACY" || clean == "GÝZLÝLÝK DEÐÝÞTÝR")
+                clean == "2 KÄ°ÅžÄ°" || clean == "3 KÄ°ÅžÄ°" || clean == "4 KÄ°ÅžÄ°" ||
+                clean == "GÄ°ZLÄ°LÄ°K" || clean == "PRIVACY" || clean == "GÄ°ZLÄ°LÄ°K DEÄžÄ°ÅžTÄ°R")
             {
                 btn.gameObject.SetActive(false);
             }
@@ -541,7 +545,7 @@ public class MainMenuController : MonoBehaviour
         if (canvas == null) canvas = FindFirstObjectByType<Canvas>();
         if (canvas == null) return;
 
-        // 1. ÇOK OYUNCULU SEÇÝM PANELÝ
+        // 1. Ã‡OK OYUNCULU SEÃ‡Ä°M PANELÄ°
         if (multiplayerChoicePanel == null)
         {
             Transform existing = canvas.transform.Find("MultiplayerChoice_Panel");
@@ -549,7 +553,7 @@ public class MainMenuController : MonoBehaviour
         }
         if (multiplayerChoicePanel == null)
         {
-            multiplayerChoicePanel = CreateModalWindow(canvas.transform, "MultiplayerChoice_Panel", new Vector2(420f, 310f), "ÇOK OYUNCULU");
+            multiplayerChoicePanel = CreateModalWindow(canvas.transform, "MultiplayerChoice_Panel", new Vector2(420f, 310f), "Ã‡OK OYUNCULU");
             createRoomMenuButton = CreateStyledButton(multiplayerChoicePanel.transform, "Btn_CreateRoom", "ODA KUR", new Vector2(0f, 30f), new Vector2(240f, 44f));
             findRoomMenuButton = CreateStyledButton(multiplayerChoicePanel.transform, "Btn_FindRoom", "ODA BUL", new Vector2(0f, -28f), new Vector2(240f, 44f));
             closeChoicePanelButton = CreateStyledButton(multiplayerChoicePanel.transform, "Btn_CloseChoice", "KAPAT", new Vector2(0f, -95f), new Vector2(180f, 38f));
@@ -568,7 +572,7 @@ public class MainMenuController : MonoBehaviour
         AttachLocalizedKey(findRoomMenuButton, "MP_FIND_ROOM");
         AttachLocalizedKey(closeChoicePanelButton, "BTN_CLOSE_PREVIEW");
 
-        // 2. ODA KURULUM & LOBÝ ÝÇÝ ODA AYARLARI PANELÝ
+        // 2. ODA KURULUM & LOBÄ° Ä°Ã‡Ä° ODA AYARLARI PANELÄ°
         if (roomSetupModalPanel == null)
         {
             Transform existing = canvas.transform.Find("RoomSetup_ModalPanel");
@@ -578,13 +582,13 @@ public class MainMenuController : MonoBehaviour
         {
             roomSetupModalPanel = CreateModalWindow(canvas.transform, "RoomSetup_ModalPanel", new Vector2(480f, 360f), "ODA AYARLARI");
 
-            CreateLabel(roomSetupModalPanel.transform, "Lbl_CapacityTitle", "Kiþi Sayýsý:", new Vector2(0f, 72f), 17f);
-            capacity2Button = CreateStyledButton(roomSetupModalPanel.transform, "Btn_Cap2", "2 Kiþi", new Vector2(-115f, 32f), new Vector2(100f, 40f));
-            capacity3Button = CreateStyledButton(roomSetupModalPanel.transform, "Btn_Cap3", "3 Kiþi", new Vector2(0f, 32f), new Vector2(100f, 40f));
-            capacity4Button = CreateStyledButton(roomSetupModalPanel.transform, "Btn_Cap4", "4 Kiþi", new Vector2(115f, 32f), new Vector2(100f, 40f));
+            CreateLabel(roomSetupModalPanel.transform, "Lbl_CapacityTitle", "KiÅŸi SayÄ±sÄ±:", new Vector2(0f, 72f), 17f);
+            capacity2Button = CreateStyledButton(roomSetupModalPanel.transform, "Btn_Cap2", "2 KiÅŸi", new Vector2(-115f, 32f), new Vector2(100f, 40f));
+            capacity3Button = CreateStyledButton(roomSetupModalPanel.transform, "Btn_Cap3", "3 KiÅŸi", new Vector2(0f, 32f), new Vector2(100f, 40f));
+            capacity4Button = CreateStyledButton(roomSetupModalPanel.transform, "Btn_Cap4", "4 KiÅŸi", new Vector2(115f, 32f), new Vector2(100f, 40f));
 
             CreateLabel(roomSetupModalPanel.transform, "Lbl_PrivacyTitle", "Gizlilik:", new Vector2(0f, -22f), 17f);
-            privacyToggleButton = CreateStyledButton(roomSetupModalPanel.transform, "Btn_TogglePrivacy", "HERKESE AÇIK", new Vector2(0f, -62f), new Vector2(260f, 42f));
+            privacyToggleButton = CreateStyledButton(roomSetupModalPanel.transform, "Btn_TogglePrivacy", "HERKESE AÃ‡IK", new Vector2(0f, -62f), new Vector2(260f, 42f));
             privacyToggleBtnText = privacyToggleButton.GetComponentInChildren<TextMeshProUGUI>(true);
 
             confirmRoomSetupButton = CreateStyledButton(roomSetupModalPanel.transform, "Btn_ConfirmRoomSetup", "ONAYLA", new Vector2(-85f, -132f), new Vector2(190f, 42f));
@@ -616,7 +620,7 @@ public class MainMenuController : MonoBehaviour
         AttachLocalizedKey(confirmRoomSetupButton, "MP_CONFIRM_CONTINUE");
         AttachLocalizedKey(closeRoomSetupButton, "BTN_CLOSE_PREVIEW");
 
-        // 3. ODA BUL PANELÝ
+        // 3. ODA BUL PANELÄ°
         if (findRoomModalPanel == null)
         {
             Transform existing = canvas.transform.Find("FindRoom_ModalPanel");
@@ -651,7 +655,7 @@ public class MainMenuController : MonoBehaviour
             joinRoomCodeInput.characterLimit = 6;
 
             joinByCodeButton = CreateStyledButton(findRoomModalPanel.transform, "Btn_JoinByCode", "ODAYA KATIL", new Vector2(-80f, -80f), new Vector2(165f, 42f));
-            closeFindRoomButton = CreateStyledButton(findRoomModalPanel.transform, "Btn_CloseFindRoom", "GERÝ DÖN", new Vector2(95f, -80f), new Vector2(145f, 42f));
+            closeFindRoomButton = CreateStyledButton(findRoomModalPanel.transform, "Btn_CloseFindRoom", "GERÄ° DÃ–N", new Vector2(95f, -80f), new Vector2(145f, 42f));
             findRoomModalPanel.SetActive(false);
         }
         else
@@ -668,7 +672,7 @@ public class MainMenuController : MonoBehaviour
         AttachLocalizedKey(joinByCodeButton, "MP_JOIN_ROOM");
         AttachLocalizedKey(closeFindRoomButton, "BTN_BACK");
 
-        // 4. LOBÝ ÝÇÝNDEKÝ ODA KODU & ODA AYARLARI ÇUBUÐU
+        // 4. LOBÄ° Ä°Ã‡Ä°NDEKÄ° ODA KODU & ODA AYARLARI Ã‡UBUÄžU
         if (lobbyPanel != null)
         {
             if (lobbyRoomCodeBar == null)
@@ -698,7 +702,7 @@ public class MainMenuController : MonoBehaviour
                 roomCodeValueText.fontStyle = FontStyles.Bold;
                 roomCodeValueText.alignment = TextAlignmentOptions.Left;
 
-                showHideCodeButton = CreateStyledButton(lobbyRoomCodeBar.transform, "Btn_ShowRoomCode", "Kodu Göster", new Vector2(15f, 22f), new Vector2(125f, 32f));
+                showHideCodeButton = CreateStyledButton(lobbyRoomCodeBar.transform, "Btn_ShowRoomCode", "Kodu GÃ¶ster", new Vector2(15f, 22f), new Vector2(125f, 32f));
                 showHideCodeButtonText = showHideCodeButton.GetComponentInChildren<TextMeshProUGUI>(true);
 
                 copyCodeButton = CreateStyledButton(lobbyRoomCodeBar.transform, "Btn_CopyRoomCode", "Kopyala", new Vector2(145f, 22f), new Vector2(110f, 32f));
@@ -818,11 +822,23 @@ public class MainMenuController : MonoBehaviour
 
         studioCamera = camObj.AddComponent<Camera>();
         studioCamera.clearFlags = CameraClearFlags.SolidColor;
-        studioCamera.backgroundColor = new Color(0.11f, 0.13f, 0.17f, 1f);
+        studioCamera.backgroundColor = new Color(0.14f, 0.17f, 0.23f, 1f);
         studioCamera.fieldOfView = 40f;
         studioCamera.nearClipPlane = 0.05f;
         studioCamera.farClipPlane = 25f;
+        studioCamera.cullingMask = ~0;
         studioCamera.enabled = false;
+
+        // StÃ¼dyoya Ã¶zel aydÄ±nlatma (Karakterlerin siyah/karanlÄ±k Ã§Ä±kmasÄ±nÄ± %100 Ã¶nler)
+        GameObject lightObj = new GameObject("StudioKeyLight");
+        lightObj.transform.SetParent(studioRoot.transform, false);
+        lightObj.transform.localPosition = new Vector3(1.5f, 3.5f, 3.5f);
+        lightObj.transform.localEulerAngles = new Vector3(25f, -155f, 0f);
+        Light studioLight = lightObj.AddComponent<Light>();
+        studioLight.type = LightType.Directional;
+        studioLight.intensity = 1.35f;
+        studioLight.color = new Color(1f, 0.98f, 0.95f, 1f);
+        studioLight.shadows = LightShadows.None;
 
         livePreviewRT = new RenderTexture(1024, 1024, 24, RenderTextureFormat.ARGB32);
         livePreviewRT.antiAliasing = 4;
@@ -833,27 +849,46 @@ public class MainMenuController : MonoBehaviour
         if (preview3DRawImage != null)
         {
             preview3DRawImage.texture = livePreviewRT;
+            preview3DRawImage.color = Color.white;
         }
     }
 
     private void MeasureCharacterHeight(GameObject modelObj, out float minY, out float height)
     {
         Renderer[] renderers = modelObj.GetComponentsInChildren<Renderer>(true);
-        if (renderers == null || renderers.Length == 0)
+        bool foundMesh = false;
+        Bounds bounds = new Bounds(modelObj.transform.position, Vector3.zero);
+
+        if (renderers != null)
+        {
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Renderer r = renderers[i];
+                // PartikÃ¼l ve TrailRenderer'larÄ± boy Ã¶lÃ§Ã¼mÃ¼ne ASLA katma!
+                if (r == null || r is ParticleSystemRenderer || r is TrailRenderer) continue;
+                if (r is SkinnedMeshRenderer smr) smr.updateWhenOffscreen = true;
+
+                if (!foundMesh)
+                {
+                    bounds = r.bounds;
+                    foundMesh = true;
+                }
+                else
+                {
+                    bounds.Encapsulate(r.bounds);
+                }
+            }
+        }
+
+        if (!foundMesh)
         {
             minY = 0f;
             height = 2f;
             return;
         }
 
-        Bounds bounds = renderers[0].bounds;
-        for (int i = 1; i < renderers.Length; i++)
-        {
-            bounds.Encapsulate(renderers[i].bounds);
-        }
-
         minY = bounds.min.y - previewSpawnPoint.position.y;
-        height = Mathf.Max(0.5f, bounds.size.y);
+        height = Mathf.Clamp(bounds.size.y, 0.8f, 3.5f);
     }
 
     private void ApplyLiveCameraTransform(CharacterData data)
@@ -978,11 +1013,30 @@ public class MainMenuController : MonoBehaviour
     {
         modelObj.tag = "Untagged";
 
+        // PartikÃ¼l ve Trail'leri Ã¶nizleme modelinde kapat ki kamerayÄ± bozmasÄ±n
+        ParticleSystem[] particles = modelObj.GetComponentsInChildren<ParticleSystem>(true);
+        foreach (var ps in particles)
+        {
+            if (ps != null) ps.gameObject.SetActive(false);
+        }
+
+        TrailRenderer[] trails = modelObj.GetComponentsInChildren<TrailRenderer>(true);
+        foreach (var tr in trails)
+        {
+            if (tr != null) tr.enabled = false;
+        }
+
+        SkinnedMeshRenderer[] skinnedMeshes = modelObj.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+        foreach (var smr in skinnedMeshes)
+        {
+            if (smr != null) smr.updateWhenOffscreen = true;
+        }
+
         MonoBehaviour[] scripts = modelObj.GetComponentsInChildren<MonoBehaviour>(true);
         foreach (MonoBehaviour script in scripts)
         {
             if (script == null) continue;
-            if (script is PlayerMovement || script is PlayerStats || script is Weapon || script is PassiveAuraSkill)
+            if (script is PlayerMovement || script is PlayerStats || script is Weapon || script is PassiveAuraSkill || script is ShooterCameraSync)
             {
                 script.enabled = false;
             }
@@ -1011,11 +1065,138 @@ public class MainMenuController : MonoBehaviour
 
         if (characterInspectPanel != null)
         {
+            ModernizeCharacterInspectPanelLayout();
             characterInspectPanel.SetActive(true);
+            UIJuiceAnimator.AnimatePanelOpen(characterInspectPanel);
         }
 
         SpawnLive3DPreviewModel(chosen);
         UpdateInspectPanelTexts(chosen);
+    }
+
+    [ContextMenu("Karakter Ä°nceleme Panelini Åžimdi Modernize Et")]
+    public void ModernizeCharacterInspectPanelLayout()
+    {
+        if (characterInspectPanel == null) return;
+
+        // 1. Ana Ä°nceleme Panelini OrtalanmÄ±ÅŸ ÅžÄ±k Koyu Lacivert Bir Pencere Yap (860 x 520)
+        RectTransform panelRT = characterInspectPanel.GetComponent<RectTransform>();
+        if (panelRT == null) panelRT = characterInspectPanel.AddComponent<RectTransform>();
+        panelRT.anchorMin = new Vector2(0.5f, 0.5f);
+        panelRT.anchorMax = new Vector2(0.5f, 0.5f);
+        panelRT.pivot = new Vector2(0.5f, 0.5f);
+        panelRT.anchoredPosition = new Vector2(0f, 10f);
+        panelRT.sizeDelta = new Vector2(860f, 520f);
+        characterInspectPanel.transform.SetAsLastSibling(); // Her zaman diÄŸer lobi objelerinin en Ã¼stÃ¼nde dursun, arkadakilerle karÄ±ÅŸmasÄ±n!
+
+        Image panelBg = characterInspectPanel.GetComponent<Image>();
+        if (panelBg == null) panelBg = characterInspectPanel.AddComponent<Image>();
+        panelBg.color = new Color(0.06f, 0.09f, 0.14f, 0.98f); // %98 Opak Koyu Antrasit/Lacivert (Arkadaki Jackpot ve portreleri tamamen kapatÄ±r!)
+        panelBg.raycastTarget = true;
+
+        Outline panelOutline = characterInspectPanel.GetComponent<Outline>();
+        if (panelOutline == null) panelOutline = characterInspectPanel.AddComponent<Outline>();
+        panelOutline.effectColor = new Color(0.28f, 0.78f, 1f, 0.85f); // Neon Turkuaz Ã‡erÃ§eve
+        panelOutline.effectDistance = new Vector2(2.5f, -2.5f);
+
+        // 2. Sol BÃ¶lÃ¼m: 3D Karakter Vitrin EkranÄ± (preview3DRawImage)
+        if (preview3DRawImage != null)
+        {
+            RectTransform rawRT = preview3DRawImage.GetComponent<RectTransform>();
+            rawRT.anchorMin = new Vector2(0.04f, 0.18f);
+            rawRT.anchorMax = new Vector2(0.46f, 0.92f);
+            rawRT.offsetMin = Vector2.zero;
+            rawRT.offsetMax = Vector2.zero;
+
+            Outline rawOutline = preview3DRawImage.GetComponent<Outline>();
+            if (rawOutline == null) rawOutline = preview3DRawImage.gameObject.AddComponent<Outline>();
+            rawOutline.effectColor = new Color(0.20f, 0.32f, 0.48f, 1f);
+            rawOutline.effectDistance = new Vector2(2f, -2f);
+        }
+
+        // 3. SaÄŸ BÃ¶lÃ¼m: Karakter Ä°statistik ve Pasif Bilgi Kutusu (Arka PlanlÄ± Ä°Ã§ Kart)
+        Transform rightInfoBox = characterInspectPanel.transform.Find("Modern_StatsInfoBox");
+        if (rightInfoBox == null)
+        {
+            GameObject boxObj = new GameObject("Modern_StatsInfoBox");
+            boxObj.transform.SetParent(characterInspectPanel.transform, false);
+            RectTransform boxRT = boxObj.AddComponent<RectTransform>();
+            boxRT.anchorMin = new Vector2(0.49f, 0.18f);
+            boxRT.anchorMax = new Vector2(0.96f, 0.92f);
+            boxRT.offsetMin = Vector2.zero;
+            boxRT.offsetMax = Vector2.zero;
+
+            Image boxBg = boxObj.AddComponent<Image>();
+            boxBg.color = new Color(0.10f, 0.14f, 0.21f, 0.95f);
+            boxBg.raycastTarget = false;
+
+            Outline boxOut = boxObj.AddComponent<Outline>();
+            boxOut.effectColor = new Color(0.22f, 0.45f, 0.68f, 0.55f);
+            boxOut.effectDistance = new Vector2(1.5f, -1.5f);
+
+            rightInfoBox = boxObj.transform;
+        }
+
+        if (selectedCharacterText != null)
+        {
+            selectedCharacterText.transform.SetParent(rightInfoBox, false);
+            RectTransform txtRT = selectedCharacterText.GetComponent<RectTransform>();
+            txtRT.anchorMin = Vector2.zero;
+            txtRT.anchorMax = Vector2.one;
+            txtRT.offsetMin = new Vector2(22f, 18f);
+            txtRT.offsetMax = new Vector2(-22f, -18f);
+
+            LocalizationManager.EnsureFontSupportForText(selectedCharacterText);
+            selectedCharacterText.alignment = TextAlignmentOptions.TopLeft;
+            selectedCharacterText.color = Color.white;
+            selectedCharacterText.fontSize = 18.5f;
+            selectedCharacterText.enableAutoSizing = true;
+            selectedCharacterText.fontSizeMin = 13f;
+            selectedCharacterText.fontSizeMax = 20f;
+            selectedCharacterText.textWrappingMode = TextWrappingModes.Normal;
+        }
+
+        // 4. Alt BÃ¶lÃ¼m: SEÃ‡ (YeÅŸil) ve KAPAT (Lacivert) ButonlarÄ±nÄ± Panelin AltÄ±na Simetrik YerleÅŸtir
+        Button[] panelBtns = characterInspectPanel.GetComponentsInChildren<Button>(true);
+        Button closeBtn = null;
+        foreach (Button b in panelBtns)
+        {
+            if (b != null && b != confirmCharacterButton)
+            {
+                closeBtn = b;
+                break;
+            }
+        }
+
+        if (confirmCharacterButton != null)
+        {
+            RectTransform cRT = confirmCharacterButton.GetComponent<RectTransform>();
+            cRT.anchorMin = new Vector2(0.5f, 0f);
+            cRT.anchorMax = new Vector2(0.5f, 0f);
+            cRT.pivot = new Vector2(0.5f, 0f);
+            cRT.anchoredPosition = new Vector2(-120f, 22f);
+            cRT.sizeDelta = new Vector2(210f, 46f);
+
+            Image img = confirmCharacterButton.GetComponent<Image>();
+            if (img != null) img.color = new Color(0.18f, 0.75f, 0.38f, 1f);
+            TMP_Text t = confirmCharacterButton.GetComponentInChildren<TMP_Text>(true);
+            if (t != null) { t.color = Color.white; t.fontSize = 17f; }
+        }
+
+        if (closeBtn != null)
+        {
+            RectTransform clRT = closeBtn.GetComponent<RectTransform>();
+            clRT.anchorMin = new Vector2(0.5f, 0f);
+            clRT.anchorMax = new Vector2(0.5f, 0f);
+            clRT.pivot = new Vector2(0.5f, 0f);
+            clRT.anchoredPosition = new Vector2(120f, 22f);
+            clRT.sizeDelta = new Vector2(210f, 46f);
+
+            Image img = closeBtn.GetComponent<Image>();
+            if (img != null) img.color = new Color(0.18f, 0.25f, 0.36f, 1f);
+            TMP_Text t = closeBtn.GetComponentInChildren<TMP_Text>(true);
+            if (t != null) { t.color = Color.white; t.fontSize = 17f; }
+        }
     }
 
     public void SelectCharacter(int index) => OnClickCharacterFrame(index);
@@ -1070,15 +1251,27 @@ public class MainMenuController : MonoBehaviour
 
         LocalizationManager.EnsureFontSupportForText(selectedCharacterText);
 
-        selectedCharacterText.text = LocalizationManager.Get(
-            "CHAR_INFO_FORMAT",
-            LocalizationManager.ToUpperLocalized(chosen.GetLocalizedName()),
-            chosen.GetLocalizedDescription(),
-            chosen.baseMaxHealth,
-            chosen.baseMoveSpeed,
-            chosen.baseJumpForce,
-            chosen.baseDamageMultiplier
-        );
+        string charTitle = LocalizationManager.ToUpperLocalized(chosen.GetLocalizedName());
+        string charDesc = chosen.GetLocalizedDescription();
+        string passiveLine = chosen.GetPassiveAbilitySummary();
+
+        // Siyah okunmayan yazÄ± yerine: Parlak Turkuaz BaÅŸlÄ±k + Beyaz AÃ§Ä±klama + Renkli Ä°statistik Rozetleri + AltÄ±n Pasif Kutusu!
+        System.Text.StringBuilder sb = new System.Text.StringBuilder(512);
+        sb.AppendLine($"<size=138%><b><color=#48E5FF>{charTitle}</color></b></size>");
+        sb.AppendLine($"<size=92%><color=#D0DCE8>{charDesc}</color></size>");
+        sb.AppendLine("<color=#2A3F5A>â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€</color>");
+        sb.AppendLine($"<b><color=#6BFF8E>â€¢ {LocalizationManager.Get("TAB_STAT_MAXHP")}:</color></b> <color=#FFFFFF>{chosen.baseMaxHealth}</color>");
+        sb.AppendLine($"<b><color=#7CE8FF>â€¢ {LocalizationManager.Get("TAB_STAT_MOVE_SPEED")}:</color></b> <color=#FFFFFF>{chosen.baseMoveSpeed}</color>");
+        sb.AppendLine($"<b><color=#7CE8FF>â€¢ {LocalizationManager.Get("STORE_PRI_JUMP", chosen.baseJumpForce)}</color></b>");
+        sb.AppendLine($"<b><color=#FFE047>â€¢ {LocalizationManager.Get("TAB_STAT_DMG_MULT")}:</color></b> <color=#FFFFFF>x{chosen.baseDamageMultiplier:0.0#}</color>");
+
+        if (!string.IsNullOrEmpty(passiveLine))
+        {
+            sb.AppendLine("<color=#2A3F5A>â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€</color>");
+            sb.AppendLine($"<size=96%><b><color=#FFD700>â˜… {passiveLine}</color></b></size>");
+        }
+
+        selectedCharacterText.text = sb.ToString();
     }
 
     public void OnClickConfirmCharacter()
@@ -1225,10 +1418,10 @@ public class MainMenuController : MonoBehaviour
         return singleLine.Trim().ToUpper(new System.Globalization.CultureInfo("tr-TR"));
     }
 
-    // Sahnedeki tüm buton ve baþlýklarý (satýr kaymasý olsa bile) yakalayýp LocalizedText bileþenine baðlar
+    // Sahnedeki tÃ¼m buton ve baÅŸlÄ±klarÄ± (satÄ±r kaymasÄ± olsa bile) yakalayÄ±p LocalizedText bileÅŸenine baÄŸlar
     private void AutoBindSceneButtons()
     {
-        // 1. Doðrudan referansý olan kritik butonlarý garantili baðla
+        // 1. DoÄŸrudan referansÄ± olan kritik butonlarÄ± garantili baÄŸla
         AttachLocalizedKey(startGameButton, "BTN_START_GAME");
         AttachLocalizedKey(confirmCharacterButton, "BTN_CONFIRM_CHAR");
         AttachLocalizedKey(createRoomMenuButton, "MP_CREATE_ROOM");
@@ -1243,44 +1436,44 @@ public class MainMenuController : MonoBehaviour
         AttachLocalizedKey(closeFindRoomButton, "BTN_BACK");
         AttachLocalizedKey(openRoomSettingsInLobbyButton, "MP_LOBBY_SETTINGS_BTN");
 
-        // 2. Sahnedeki tüm metinleri içeriklerine ve obje isimlerine göre eþleþtir
+        // 2. Sahnedeki tÃ¼m metinleri iÃ§eriklerine ve obje isimlerine gÃ¶re eÅŸleÅŸtir
         Dictionary<string, string> textToKeyMap = new Dictionary<string, string>()
         {
             { "TEK OYUNCULU", "BTN_SINGLEPLAYER" },
             { "SINGLEPLAYER", "BTN_SINGLEPLAYER" },
             { "EINZELSPIELER", "BTN_SINGLEPLAYER" },
-            { "ÇOK OYUNCULU", "BTN_MULTIPLAYER" },
+            { "Ã‡OK OYUNCULU", "BTN_MULTIPLAYER" },
             { "MULTIPLAYER", "BTN_MULTIPLAYER" },
             { "MEHRSPIELER", "BTN_MULTIPLAYER" },
             { "AYARLAR", "BTN_SETTINGS" },
             { "SETTINGS", "BTN_SETTINGS" },
             { "EINSTELLUNGEN", "BTN_SETTINGS" },
-            { "DÝL", "LBL_LANGUAGE" },
-            { "DÝLÝ", "LBL_LANGUAGE" },
-            { "DÝL:", "LBL_LANGUAGE" },
+            { "DÄ°L", "LBL_LANGUAGE" },
+            { "DÄ°LÄ°", "LBL_LANGUAGE" },
+            { "DÄ°L:", "LBL_LANGUAGE" },
             { "LANGUAGE", "LBL_LANGUAGE" },
             { "SPRACHE", "LBL_LANGUAGE" },
-            { "ÇIKIÞ", "BTN_QUIT" },
+            { "Ã‡IKIÅž", "BTN_QUIT" },
             { "QUIT", "BTN_QUIT" },
             { "BEENDEN", "BTN_QUIT" },
-            { "+ ARKADAÞ DAVET ET", "BTN_INVITE" },
-            { "ARKADAÞ DAVET ET", "BTN_INVITE" },
+            { "+ ARKADAÅž DAVET ET", "BTN_INVITE" },
+            { "ARKADAÅž DAVET ET", "BTN_INVITE" },
             { "+ INVITE FRIEND", "BTN_INVITE" },
             { "+ FREUND EINLADEN", "BTN_INVITE" },
-            { "HIZLI SEÇ", "BTN_CHAR_FAST" },
-            { "TANK SEÇ", "BTN_CHAR_TANK" },
-            { "SEÇ", "BTN_CONFIRM_CHAR" },
+            { "HIZLI SEÃ‡", "BTN_CHAR_FAST" },
+            { "TANK SEÃ‡", "BTN_CHAR_TANK" },
+            { "SEÃ‡", "BTN_CONFIRM_CHAR" },
             { "SELECT", "BTN_CONFIRM_CHAR" },
-            { "WÄHLEN", "BTN_CONFIRM_CHAR" },
+            { "WÃ„HLEN", "BTN_CONFIRM_CHAR" },
             { "KAPAT", "BTN_CLOSE_PREVIEW" },
             { "CLOSE", "BTN_CLOSE_PREVIEW" },
             { "SCHLIESSEN", "BTN_CLOSE_PREVIEW" },
-            { "OYUNU BAÞLAT", "BTN_START_GAME" },
+            { "OYUNU BAÅžLAT", "BTN_START_GAME" },
             { "START GAME", "BTN_START_GAME" },
             { "SPIEL STARTEN", "BTN_START_GAME" },
-            { "GERÝ DÖN", "BTN_BACK" },
+            { "GERÄ° DÃ–N", "BTN_BACK" },
             { "BACK", "BTN_BACK" },
-            { "ZURÜCK", "BTN_BACK" },
+            { "ZURÃœCK", "BTN_BACK" },
             { "ODA KUR", "MP_CREATE_ROOM" },
             { "CREATE ROOM", "MP_CREATE_ROOM" },
             { "RAUM ERSTELLEN", "MP_CREATE_ROOM" },
@@ -1289,24 +1482,24 @@ public class MainMenuController : MonoBehaviour
             { "RAUM SUCHEN", "MP_FIND_ROOM" },
             { "ODA AYARLARI", "MP_ROOM_SETTINGS" },
             { "ROOM SETTINGS", "MP_ROOM_SETTINGS" },
-            { "ODA AYARLARI (KÝÞÝ / GÝZLÝLÝK)", "MP_LOBBY_SETTINGS_BTN" },
-            { "KÝÞÝ SAYISI (ODA KAPASÝTESÝ):", "MP_CAPACITY_LABEL" },
-            { "KÝÞÝ SAYISI:", "MP_CAPACITY_LABEL" },
+            { "ODA AYARLARI (KÄ°ÅžÄ° / GÄ°ZLÄ°LÄ°K)", "MP_LOBBY_SETTINGS_BTN" },
+            { "KÄ°ÅžÄ° SAYISI (ODA KAPASÄ°TESÄ°):", "MP_CAPACITY_LABEL" },
+            { "KÄ°ÅžÄ° SAYISI:", "MP_CAPACITY_LABEL" },
             { "PLAYER COUNT:", "MP_CAPACITY_LABEL" },
-            { "ODA GÝZLÝLÝÐÝ (TIKLA DEÐÝÞTÝR):", "MP_PRIVACY_LABEL" },
-            { "GÝZLÝLÝK:", "MP_PRIVACY_LABEL" },
+            { "ODA GÄ°ZLÄ°LÄ°ÄžÄ° (TIKLA DEÄžÄ°ÅžTÄ°R):", "MP_PRIVACY_LABEL" },
+            { "GÄ°ZLÄ°LÄ°K:", "MP_PRIVACY_LABEL" },
             { "PRIVACY:", "MP_PRIVACY_LABEL" },
             { "ONAYLA / DEVAM ET", "MP_CONFIRM_CONTINUE" },
             { "ONAYLA", "MP_CONFIRM_CONTINUE" },
             { "CONFIRM", "MP_CONFIRM_CONTINUE" },
-            { "ARKADAÞININ 6 HANELÝ ODA KODUNU GÝR:", "MP_ENTER_CODE_LABEL" },
-            { "6 HANELÝ ODA KODU:", "MP_ENTER_CODE_LABEL" },
+            { "ARKADAÅžININ 6 HANELÄ° ODA KODUNU GÄ°R:", "MP_ENTER_CODE_LABEL" },
+            { "6 HANELÄ° ODA KODU:", "MP_ENTER_CODE_LABEL" },
             { "6-DIGIT ROOM CODE:", "MP_ENTER_CODE_LABEL" },
             { "ODAYA KATIL", "MP_JOIN_ROOM" },
             { "JOIN ROOM", "MP_JOIN_ROOM" },
-            { "2 KÝÞÝ", "BTN_2PLAYERS" },
-            { "3 KÝÞÝ", "BTN_3PLAYERS" },
-            { "4 KÝÞÝ", "BTN_4PLAYERS" }
+            { "2 KÄ°ÅžÄ°", "BTN_2PLAYERS" },
+            { "3 KÄ°ÅžÄ°", "BTN_3PLAYERS" },
+            { "4 KÄ°ÅžÄ°", "BTN_4PLAYERS" }
         };
 
         TMP_Text[] allTexts = FindObjectsByType<TMP_Text>(FindObjectsInactive.Include, FindObjectsSortMode.None);
@@ -1319,7 +1512,7 @@ public class MainMenuController : MonoBehaviour
                 tmp == showHideCodeButtonText || tmp == copyCodeButtonText)
                 continue;
 
-            // Oyuncu slot isimlerini ve hazýr yazýlarýný atla
+            // Oyuncu slot isimlerini ve hazÄ±r yazÄ±larÄ±nÄ± atla
             if (tmp.gameObject.name == "SlotPlayerNameText" || tmp.gameObject.name == "SlotReadyStatusText")
                 continue;
 
@@ -1338,7 +1531,7 @@ public class MainMenuController : MonoBehaviour
                 continue;
             }
 
-            // Obje veya üst buton adýna göre yedek eþleþtirme
+            // Obje veya Ã¼st buton adÄ±na gÃ¶re yedek eÅŸleÅŸtirme
             string parentName = tmp.transform.parent != null ? tmp.transform.parent.name.ToLowerInvariant() : "";
             string selfName = tmp.gameObject.name.ToLowerInvariant();
             string combinedName = selfName + " " + parentName;
@@ -1395,7 +1588,11 @@ public class MainMenuController : MonoBehaviour
         CloseAllMultiplayerModals();
         if (mainPanel != null) mainPanel.SetActive(false);
         if (lobbyPanel != null) lobbyPanel.SetActive(false);
-        if (settingsPanel != null) settingsPanel.SetActive(true);
+        if (settingsPanel != null)
+        {
+            settingsPanel.SetActive(true);
+            GameSettingsManager.BuildOrUpdateSettingsPanelUI(settingsPanel, true, ShowMainMenu);
+        }
         AutoBindSceneButtons();
         UpdateLanguageSelectorUI();
     }
@@ -1509,7 +1706,7 @@ public class MainMenuController : MonoBehaviour
                     GameSessionManager.Instance.maxPlayers,
                     GameSessionManager.Instance.privacy,
                     (success) => {
-                        if (success) Debug.Log("[LOBÝ] Photon Bulut Odasý baþarýyla açýldý!");
+                        if (success) Debug.Log("[LOBÄ°] Photon Bulut OdasÄ± baÅŸarÄ±yla aÃ§Ä±ldÄ±!");
                     }
                 );
             }
@@ -1867,7 +2064,7 @@ public class MainMenuController : MonoBehaviour
                 : LocalizationManager.Get("BTN_READY");
         }
 
-        // Editör modunda (Play'e basýlmamýþken) GameSessionManager yoksa burada güvenle dur
+        // EditÃ¶r modunda (Play'e basÄ±lmamÄ±ÅŸken) GameSessionManager yoksa burada gÃ¼venle dur
         if (GameSessionManager.Instance == null) return;
 
         int localSlot = GameSessionManager.Instance.localPlayerSlotIndex;
@@ -1936,11 +2133,12 @@ public class MainMenuControllerEditor : Editor
         MainMenuController ctrl = (MainMenuController)target;
         EditorGUILayout.Space(15);
         GUI.backgroundColor = new Color(0.2f, 0.85f, 0.35f);
-        if (GUILayout.Button("SAHNEYE GERÇEK UI PANELLERÝNÝ & ÇERÇEVELERÝ KALICI OLUÞTUR / BAÐLA", GUILayout.Height(40)))
+        if (GUILayout.Button("SAHNEYE GERÃ‡EK UI PANELLERÄ°NÄ° & Ã‡ERÃ‡EVELERÄ° KALICI OLUÅžTUR / BAÄžLA", GUILayout.Height(40)))
         {
             ctrl.BuildOrLinkPersistentSceneUI();
         }
         GUI.backgroundColor = Color.white;
     }
+
 }
 #endif

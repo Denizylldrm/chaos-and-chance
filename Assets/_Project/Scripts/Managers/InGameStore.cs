@@ -466,7 +466,7 @@ public class InGameStore : MonoBehaviour
                 int boughtCount = GetPurchaseCount(localPlayer);
                 int currentCostForPlayer = GetCurrentCostForPlayer(boughtCount);
 
-                if (Input.GetKeyDown(KeyCode.E))
+                if (Input.GetKeyDown(KeyCode.E) && !UIManager.IsGamePausedOrModalOpen)
                 {
                     TryBuyUpgradeForPlayer(localPlayer, currentCostForPlayer, boughtCount);
                     boughtCount = GetPurchaseCount(localPlayer);
@@ -720,6 +720,7 @@ public class InGameStore : MonoBehaviour
 
         if (buyer.TrySpendPersonalGold(finalCost, transactionReason))
         {
+            AudioManager.PlayStorePurchase();
             ApplyUpgradeToSinglePlayer(buyer, boughtCountBeforeBuy);
             SetPurchaseCount(buyer, boughtCountBeforeBuy + 1);
             lastRenderedBoughtCount = -1;
@@ -760,6 +761,7 @@ public class InGameStore : MonoBehaviour
                 buyer.projectileSizeMultiplier = Mathf.Min(3.5f, buyer.projectileSizeMultiplier + (upgradeAmount * physicalScaleDamping));
                 buyer.fireCooldownReduction += currentSecondaryVal;
                 buyer.projectileSpeedMultiplier += projectileFlightSpeedBonus * physicalScaleDamping;
+                buyer.knockbackForce = Mathf.Min(16f, buyer.knockbackForce + (1.8f * physicalScaleDamping));
                 break;
             case StoreUpgradeType.Luck:
                 buyer.luck += upgradeAmount;
@@ -781,6 +783,7 @@ public class InGameStore : MonoBehaviour
             case StoreUpgradeType.DamageMultiplier:
                 buyer.damageMultiplier += upgradeAmount;
                 buyer.goldGainMultiplier += currentSecondaryVal;
+                buyer.knockbackForce = Mathf.Min(16f, buyer.knockbackForce + (0.85f * physicalScaleDamping));
                 break;
             case StoreUpgradeType.AttackSpeedMultiplier:
                 buyer.attackSpeedMultiplier += upgradeAmount;

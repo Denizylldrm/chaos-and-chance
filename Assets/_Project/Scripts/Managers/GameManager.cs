@@ -1,3 +1,4 @@
+ï»¿using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -5,28 +6,27 @@ public class GameManager : MonoBehaviour
 {
     public static GameManager Instance;
 
-    [Header("Ortak Kasa (Tüm Oyuncular Ýçin)")]
+    [Header("Ortak Kasa (TÃ¼m Oyuncular Ä°Ã§in)")]
     public int sharedGold = 0;
 
-    [Header("Oyun Sayacý")]
+    [Header("Oyun SayacÄ±")]
     public float survivalTime = 0f;
     public bool isTimerRunning = true;
 
-    [Header("Spawn Noktalarý (Haritada Ýstediðin Yere Koy)")]
-    [Tooltip("Sahnede karakterlerin doðacaðý noktalar. Boþ býrakýrsan otomatik oluþturulur.")]
+    [Header("Spawn NoktalarÄ± (Haritada Ä°stediÄŸin Yere Koy)")]
+    [Tooltip("Sahnede karakterlerin doÄŸacaÄŸÄ± noktalar. BoÅŸ bÄ±rakÄ±rsan otomatik oluÅŸturulur.")]
     public Transform[] spawnPoints = new Transform[4];
     public float defaultSpawnSpacing = 3.5f;
 
-    [Header("Test / Çoklu Oyuncu Yedek Karakter Listesi")]
-    [Tooltip("Lobide diðer oyuncularýn karakteri seçilmediyse test için buradan sýrayla karakter atanýr.")]
+    [Header("Test / Ã‡oklu Oyuncu Yedek Karakter Listesi")]
+    [Tooltip("Lobide diÄŸer oyuncularÄ±n karakteri seÃ§ilmediyse test iÃ§in buradan sÄ±rayla karakter atanÄ±r.")]
     public CharacterData[] fallbackCharacters;
 
-    [Header("Kamera ve Kontrol Testi (Play Modunda Deðiþtirilebilir)")]
-    [Tooltip("0 = Player1, 1 = Player2, 2 = Player3, 3 = Player4 kamerasý ve kontrolü")]
+    [Header("Kamera ve Kontrol Testi (Play Modunda DeÄŸiÅŸtirilebilir)")]
+    [Tooltip("0 = Player1, 1 = Player2, 2 = Player3, 3 = Player4 kamerasÄ± ve kontrolÃ¼")]
     [Range(0, 3)] public int activeLocalPlayerSlot = 0;
     private int lastActiveSlot = -1;
 
-    // Sahnede doðan oyuncular ve kendilerine ait kameralarý
     private readonly List<PlayerStats> spawnedPlayers = new List<PlayerStats>();
     private readonly List<CameraController> playerCameras = new List<CameraController>();
 
@@ -46,6 +46,104 @@ public class GameManager : MonoBehaviour
         SpawnSessionPlayers();
     }
 
+    private IEnumerator Start()
+    {
+        // ArenaGenerator.Start() haritayÄ± oluÅŸturduktan hemen sonra SADECE 1 KEZ
+        // oyuncularÄ± doÄŸduklarÄ± ÐºÐ°ronun (Kat 0, 1, 2, 3) zemin yÃ¼zeyine oturtur.
+        // Oyun baÅŸladÄ±ktan sonra karakterin hareketine veya fiziÄŸine ASLA mÃ¼dahale etmez!
+        yield return new WaitForFixedUpdate();
+        Physics.SyncTransforms();
+        PlacePlayersOnInitialGroundOnce();
+    }
+
+    private void PlacePlayersOnInitialGroundOnce()
+    {
+        for (int i = 0; i < spawnedPlayers.Count; i++)
+        {
+            PlayerStats p = spawnedPlayers[i];
+            if (p == null) continue;
+
+            Vector3 pos = p.transform.position;
+            if (TryFindInitialFloorPosition(pos, out Vector3 safeFloorPos))
+            {
+                CharacterController cc = p.GetComponent<CharacterController>();
+                if (cc != null) cc.enabled = false;
+                p.transform.position = safeFloorPos;
+                if (cc != null) cc.enabled = true;
+
+                if (spawnPoints != null && i < spawnPoints.Length && spawnPoints[i] != null)
+                {
+                    spawnPoints[i].position = safeFloorPos;
+                }
+            }
+        }
+    }
+
+    private bool TryFindInitialFloorPosition(Vector3 origin, out Vector3 safeFloorPos)
+    {
+        safeFloorPos = origin;
+
+        for (int attempt = 0; attempt < 16; attempt++)
+        {
+            float tx = origin.x;
+            float tz = origin.z;
+
+            if (attempt > 0)
+            {
+                float angle = attempt * 45f * Mathf.Deg2Rad;
+                float dist = 1.5f + (attempt * 1.2f);
+                tx += Mathf.Cos(angle) * dist;
+                tz += Mathf.Sin(angle) * dist;
+            }
+
+            // En Ã¼st kat 12m olduÄŸu iÃ§in 22m'den aÅŸaÄŸÄ±ya sadece dÃ¼z zemin/rampa arÄ±yoruz
+            RaycastHit[] hits = Physics.RaycastAll(new Vector3(tx, 22f, tz), Vector3.down, 30f, ~0, QueryTriggerInteraction.Ignore);
+            float bestFloorY = -999f;
+            Collider floorCol = null;
+
+            for (int h = 0; h < hits.Length; h++)
+            {
+                Collider c = hits[h].collider;
+                if (c == null || c.isTrigger) continue;
+                if (c.GetComponentInParent<PlayerStats>() != null) continue;
+                if (c.GetComponentInParent<Enemy>() != null) continue;
+                if (c.GetComponentInParent<MountainWallGenerator>() != null) continue;
+
+                // Sadece dÃ¼z yÃ¼rÃ¼nebilir zemin ve rampalarÄ± kabul et (duvar ve Ã§itleri reddet)
+                if (hits[h].normal.y >= 0.78f && hits[h].point.y > bestFloorY && hits[h].point.y <= 13.5f)
+                {
+                    bestFloorY = hits[h].point.y;
+                    floorCol = c;
+                }
+            }
+
+            if (floorCol == null) continue;
+
+            Vector3 candidatePos = new Vector3(tx, bestFloorY + 0.08f, tz);
+
+            // DoÄŸacaÄŸÄ± noktada aÄŸaÃ§, kaya veya duvar var mÄ± kontrol et
+            Collider[] overlaps = Physics.OverlapSphere(candidatePos + Vector3.up * 1.0f, 0.55f, ~0, QueryTriggerInteraction.Ignore);
+            bool blockedByWallOrProp = false;
+            for (int k = 0; k < overlaps.Length; k++)
+            {
+                Collider c = overlaps[k];
+                if (c == null || c == floorCol || c.isTrigger) continue;
+                if (c.GetComponentInParent<PlayerStats>() != null) continue;
+                if (c.GetComponentInParent<Enemy>() != null) continue;
+                blockedByWallOrProp = true;
+                break;
+            }
+
+            if (!blockedByWallOrProp)
+            {
+                safeFloorPos = candidatePos;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private void Update()
     {
         if (isTimerRunning)
@@ -53,14 +151,13 @@ public class GameManager : MonoBehaviour
             survivalTime += Time.deltaTime;
         }
 
-        // Play modunda Inspector'dan baþka bir oyuncunun kamerasýna/kontrolüne geçilirse anýnda uygula
         if (lastActiveSlot != activeLocalPlayerSlot && spawnedPlayers.Count > 0)
         {
             SetActiveLocalPlayer(Mathf.Clamp(activeLocalPlayerSlot, 0, spawnedPlayers.Count - 1));
         }
     }
 
-    [ContextMenu("Sahneye 4 Spawn Noktasý Oluþtur")]
+    [ContextMenu("Sahneye 4 Spawn NoktasÄ± OluÅŸtur")]
     public void EnsureSpawnPointsExist()
     {
         Transform container = transform.Find("SpawnPoints_Container");
@@ -116,18 +213,16 @@ public class GameManager : MonoBehaviour
     {
         if (GameSessionManager.Instance == null || GameSessionManager.Instance.selectedCharacter == null)
         {
-            Debug.LogWarning("[GameManager] Seçili karakter verisi yok! Sahnedeki mevcut karakter kullanýlýyor.");
+            Debug.LogWarning("[GameManager] SeÃ§ili karakter verisi yok! Sahnedeki mevcut karakter kullanÄ±lÄ±yor.");
             return;
         }
 
-        // 1. Odada kaç oyuncu olacaðýný belirle (Tek oyunculuysa 1, Çok oyunculuysa seçilen oda kapasitesi kadar: 2, 3 veya 4)
         int playerCountToSpawn = GameSessionManager.Instance.isMultiplayer
             ? Mathf.Clamp(GameSessionManager.Instance.maxPlayers, 1, 4)
             : 1;
 
         activeLocalPlayerSlot = Mathf.Clamp(GameSessionManager.Instance.localPlayerSlotIndex, 0, playerCountToSpawn - 1);
 
-        // 2. Sadece odadaki oyuncu sayýsý kadar Spawn Noktasýný aktif tut, fazlalýklarý kapat!
         for (int i = 0; i < spawnPoints.Length; i++)
         {
             if (spawnPoints[i] != null)
@@ -136,10 +231,8 @@ public class GameManager : MonoBehaviour
             }
         }
 
-        // Sahnedeki ana kamerayý þablon olarak al
         CameraController sceneMainCam = FindFirstObjectByType<CameraController>();
 
-        // 3. Her oyuncuyu kendi Spawn Noktasýnda doður ve kendi kamerasýný baðla
         for (int i = 0; i < playerCountToSpawn; i++)
         {
             CharacterData charData = GetCharacterDataForSlot(i);
@@ -159,7 +252,6 @@ public class GameManager : MonoBehaviour
             stats.InitializeForSlot(charData, i, isLocal);
             spawnedPlayers.Add(stats);
 
-            // Bu oyuncuya özel kamera oluþtur / ata
             CameraController playerCam = CreateOrAssignCameraForPlayer(spawnedPlayerObj, i, sceneMainCam);
             playerCameras.Add(playerCam);
         }
@@ -248,7 +340,6 @@ public class GameManager : MonoBehaviour
                 Camera cam = playerCameras[i].GetComponent<Camera>();
                 AudioListener listener = playerCameras[i].GetComponent<AudioListener>();
 
-                // Sadece bu bilgisayardaki yerel oyuncunun kamerasý ekrana görüntü verir
                 if (cam != null) cam.enabled = isLocal;
                 if (listener != null) listener.enabled = isLocal;
                 playerCameras[i].enabled = isLocal;
@@ -264,14 +355,14 @@ public class GameManager : MonoBehaviour
             NetworkManager.Instance.BroadcastSharedGold(sharedGold);
     }
 
-    public bool TrySpendSharedGold(int amount, string reason = "Bilinmeyen Ýþlem")
+    public bool TrySpendSharedGold(int amount, string reason = "Bilinmeyen Ä°ÅŸlem")
     {
         if (sharedGold >= amount)
         {
             sharedGold -= amount;
             if (NetworkManager.Instance != null)
                 NetworkManager.Instance.BroadcastSharedGold(sharedGold);
-            Debug.Log($"[ORTAK KASA] '{reason}' iþlemi için {amount} altýn harcandý! Kalan: {sharedGold}");
+            Debug.Log($"[ORTAK KASA] '{reason}' iÅŸlemi iÃ§in {amount} altÄ±n harcandÄ±! Kalan: {sharedGold}");
             return true;
         }
         return false;
@@ -341,8 +432,6 @@ public class GameManager : MonoBehaviour
         return true;
     }
 
-
-    // Scene ekranýnda Spawn Noktalarýný renkli küreler olarak gösterir
     private void OnDrawGizmos()
     {
         if (spawnPoints == null) return;

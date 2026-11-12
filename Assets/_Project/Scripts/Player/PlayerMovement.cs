@@ -50,7 +50,12 @@ public class PlayerMovement : MonoBehaviour
     private int soldierGroundedBlendTreeHash = 0;
     private bool hasCapturedSoldierBlendTree = false;
     private bool wasGroundedLastFrame = true;
-    private float[] initialLayerWeights;
+    private ParticleSystem footstepDustPS;
+    private bool leftFootWasDown = true;
+    private bool rightFootWasDown = true;
+    private float lastLeftStepTime = 0f;
+    private float lastRightStepTime = 0f;
+    private float fallbackStepTimer = 0f; private float[] initialLayerWeights;
 
     private void Awake()
     {
@@ -86,6 +91,7 @@ public class PlayerMovement : MonoBehaviour
         {
             cameraTransform = Camera.main.transform;
         }
+        SetupFootstepDustVFX();
     }
 
     private void Start()
@@ -313,8 +319,23 @@ public class PlayerMovement : MonoBehaviour
             cameraTransform = Camera.main.transform;
         }
 
-        float horizontal = Input.GetAxis("Horizontal");
-        float vertical = Input.GetAxis("Vertical");
+        if (cameraTransform == null && Camera.main != null)
+        {
+            cameraTransform = Camera.main.transform;
+        }
+
+        // --- DEÐÝÞEN KISIM BAÞLANGICI ---
+        float horizontal = 0f;
+        float vertical = 0f;
+        bool jumpPressed = false;
+
+        // SADECE ESC menüsü, Ayarlar veya Game Over paneli KAPALIYSA oyuncu girdilerini (WASD, Zýplama) oku!
+        if (!UIManager.IsGamePausedOrModalOpen)
+        {
+            horizontal = Input.GetAxis("Horizontal");
+            vertical = Input.GetAxis("Vertical");
+            jumpPressed = Input.GetButtonDown("Jump");
+        }
 
         Vector3 inputDir = new Vector3(horizontal, 0f, vertical);
         if (inputDir.sqrMagnitude > 1f) inputDir.Normalize();
@@ -347,7 +368,8 @@ public class PlayerMovement : MonoBehaviour
             transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, rotationSpeed * Time.deltaTime);
         }
 
-        if (Input.GetButtonDown("Jump"))
+        // Zýplama kontrolünü Input.GetButtonDown yerine bizim kilitli jumpPressed deðiþkenine baðladýk
+        if (jumpPressed)
         {
             if (isGrounded)
             {
@@ -361,6 +383,9 @@ public class PlayerMovement : MonoBehaviour
                 isGrounded = false;
             }
         }
+        // --- DEÐÝÞEN KISIM BÝTÝÞÝ ---
+
+        UpdateCharacterAnimatorGroundedState(isGrounded);
 
         UpdateCharacterAnimatorGroundedState(isGrounded);
 
@@ -373,6 +398,114 @@ public class PlayerMovement : MonoBehaviour
 
         Vector3 finalMovement = (moveDir.normalized * (inputDir.magnitude >= 0.1f ? stats.moveSpeed : 0f)) + jumpForwardMomentum + new Vector3(0f, velocity.y, 0f);
         controller.Move(finalMovement * Time.deltaTime);
+
+        HandleAnimationSyncedFootsteps(inputDir.magnitude, wasGroundedLastFrame, controller.isGrounded);
+    }
+
+    private void HandleAnimationSyncedFootsteps(float inputMagnitude, bool wasGroundedBeforeMove, bool isGroundedNow)
+    {
+        // 1. Zýplayýp yere indiði an: Ýniþ sesi ve tok toz bulutu
+        if (!wasGroundedBeforeMove && isGroundedNow)
+        {
+            if (footstepDustPS != null) footstepDustPS.Emit(10);
+            if (stats == null || stats.isLocalPlayer) AudioManager.PlayLand();
+            leftFootWasDown = true;
+            rightFootWasDown = true;
+            return;
+        }
+
+        // Havadaysa veya karakter duruyorsa adým sesi çalma
+        if (!isGroundedNow || inputMagnitude < 0.15f)
+        {
+            leftFootWasDown = false;
+            rightFootWasDown = false;
+            return;
+        }
+
+        // 2. Humanoid Ayak Kemikleri Varsa: Gerçek Sað ve Sol Ayak Yere Basma Anýný Yakala!
+        if (leftFootBone != null && rightFootBone != null && animator != null)
+        {
+            // Ýki ayaðýn birbirine göre dikey yüksekliðini karþýlaþtýr (Hangi ayak aþaðýdaysa o basýyordur)
+            float leftY = leftFootBone.position.y;
+            float rightY = rightFootBone.position.y;
+            float diff = leftY - rightY;
+
+            // Sol ayak sað ayaktan belirgin þekilde aþaðý indiyse -> SOL ADIM!
+            bool isLeftDownNow = diff < -0.025f;
+            // Sað ayak sol ayaktan belirgin þekilde aþaðý indiyse -> SAÐ ADIM!
+            bool isRightDownNow = diff > 0.025f;
+
+            if (isLeftDownNow && !leftFootWasDown && Time.time - lastLeftStepTime > 0.22f)
+            {
+                lastLeftStepTime = Time.time;
+                if (footstepDustPS != null) footstepDustPS.Emit(2);
+                if (stats == null || stats.isLocalPlayer) AudioManager.PlayFootstep(false);
+            }
+
+            if (isRightDownNow && !rightFootWasDown && Time.time - lastRightStepTime > 0.22f)
+            {
+                lastRightStepTime = Time.time;
+                if (footstepDustPS != null) footstepDustPS.Emit(2);
+                if (stats == null || stats.isLocalPlayer) AudioManager.PlayFootstep(true);
+            }
+
+            leftFootWasDown = isLeftDownNow;
+            rightFootWasDown = isRightDownNow;
+        }
+        else
+        {
+            // Yedek (Humanoid olmayan model varsa): Doðal koþma ritmi (Saniyede ~2.6 adým)
+            fallbackStepTimer -= Time.deltaTime;
+            if (fallbackStepTimer <= 0f)
+            {
+                rightFootWasDown = !rightFootWasDown;
+                if (footstepDustPS != null) footstepDustPS.Emit(2);
+                if (stats == null || stats.isLocalPlayer) AudioManager.PlayFootstep(rightFootWasDown);
+                fallbackStepTimer = 0.38f;
+            }
+        }
+    }
+
+    private void SetupFootstepDustVFX()
+    {
+        Transform existing = transform.Find("VFX_FootstepDust");
+        if (existing != null)
+        {
+            footstepDustPS = existing.GetComponent<ParticleSystem>();
+            return;
+        }
+
+        GameObject dustObj = new GameObject("VFX_FootstepDust");
+        dustObj.transform.SetParent(transform, false);
+        dustObj.transform.localPosition = new Vector3(0f, 0.08f, 0f);
+
+        footstepDustPS = dustObj.AddComponent<ParticleSystem>();
+        var main = footstepDustPS.main;
+        main.loop = false;
+        main.playOnAwake = false;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.28f, 0.45f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(0.4f, 1.3f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.16f, 0.32f);
+        main.gravityModifier = -0.15f;
+        main.startColor = new Color(0.88f, 0.86f, 0.82f, 0.55f);
+
+        var emission = footstepDustPS.emission;
+        emission.rateOverTime = 0f;
+
+        var shape = footstepDustPS.shape;
+        shape.shapeType = ParticleSystemShapeType.Circle;
+        shape.radius = 0.25f;
+
+        var sizeOverLifetime = footstepDustPS.sizeOverLifetime;
+        sizeOverLifetime.enabled = true;
+        sizeOverLifetime.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 0.8f, 1f, 0f));
+
+        var renderer = dustObj.GetComponent<ParticleSystemRenderer>();
+        Shader sh = Shader.Find("Sprites/Default");
+        if (sh == null) sh = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+        renderer.sharedMaterial = new Material(sh);
+        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
     }
 
     private void PerformJump(Vector3 moveDir)
@@ -382,6 +515,11 @@ public class PlayerMovement : MonoBehaviour
         if (moveDir.magnitude >= 0.1f)
         {
             jumpForwardMomentum = moveDir.normalized * stats.jumpDistance;
+        }
+
+        if (stats == null || stats.isLocalPlayer)
+        {
+            AudioManager.PlayJump();
         }
     }
 

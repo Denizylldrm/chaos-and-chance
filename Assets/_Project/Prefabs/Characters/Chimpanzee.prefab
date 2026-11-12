@@ -13,7 +13,7 @@ GameObject:
   - component: {fileID: 3422801421752039128}
   - component: {fileID: 8657996590423570044}
   - component: {fileID: 5245883510152707381}
-  - component: {fileID: -8001598346472412476}
+  - component: {fileID: 1788461232395943713}
   m_Layer: 0
   m_Name: Chimpanzee
   m_TagString: Player1
@@ -173,7 +173,7 @@ Rigidbody:
   m_Interpolate: 0
   m_Constraints: 112
   m_CollisionDetection: 0
---- !u!114 &-8001598346472412476
+--- !u!114 &1788461232395943713
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}

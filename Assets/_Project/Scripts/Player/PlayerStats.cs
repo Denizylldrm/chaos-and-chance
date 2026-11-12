@@ -78,6 +78,14 @@ public class PlayerStats : MonoBehaviour
     public float projectileSizeMultiplier = 1f;
     public float projectileSpeedMultiplier = 1f;
     public int ricochetUpgradeCount = 0;
+    [Tooltip("0 ise düþmanlarý geri itmez. Maðazadan geliþtirildikçe düþmanlarý geri savurur.")]
+    public float knockbackForce = 0f;
+
+    [Header("Katliam / Kombo Sayacý (Kill Streak)")]
+    public int currentKillStreak = 0;
+    public float killStreakResetTimer = 0f;
+    public const float KILL_STREAK_TIMEOUT = 8.0f;
+
 
     [Header("Elit Düþman ve Risk/Ödül Çarpanlarý")]
     public float eliteDamageMultiplier = 1f;
@@ -96,6 +104,7 @@ public class PlayerStats : MonoBehaviour
         if (!initializedExternally)
         {
             ApplySelectedCharacter();
+            ApplyCharacterInnatePassives();
             currentHealth = maxHealth;
             AssignPlayerTag();
         }
@@ -136,12 +145,39 @@ public class PlayerStats : MonoBehaviour
                 }
             }
         }
+
+        if (currentKillStreak > 0)
+        {
+            killStreakResetTimer -= Time.deltaTime;
+            if (killStreakResetTimer <= 0f)
+            {
+                currentKillStreak = 0;
+                killStreakResetTimer = 0f;
+            }
+        }
     }
 
     public void RegisterKill()
     {
         killCount++;
+        currentKillStreak++;
+        killStreakResetTimer = KILL_STREAK_TIMEOUT;
+
+        if(isLocalPlayer)
+        {
+            UIManager.NotifyLocalKillStreak(currentKillStreak, GetKillStreakGoldBonusPercent());
+        }
     }
+
+    public int GetKillStreakGoldBonusPercent()
+    {
+        if (currentKillStreak >= 100) return 30;
+        if (currentKillStreak >= 50) return 20;
+        if (currentKillStreak >= 25) return 10;
+        if (currentKillStreak >= 10) return 5;
+        return 0;
+    }
+
 
     public int GetTotalUpgradePurchasesCount()
     {
@@ -301,6 +337,9 @@ public class PlayerStats : MonoBehaviour
             characterDisplayName = data.GetLocalizedName();
         }
 
+        // Karakterin doðuþtan gelen özel istatistik ve pasif yeteneklerini uygula
+        ApplyCharacterInnatePassives();
+
         playerDisplayName = GameSessionManager.Instance != null
             ? GameSessionManager.Instance.GetPlayerName(playerSlotIndex)
             : $"Player {playerSlotIndex + 1}";
@@ -385,11 +424,66 @@ public class PlayerStats : MonoBehaviour
         float finalDamage = rawDamage * (1f - mitigation);
 
         currentHealth -= finalDamage;
+
+        // Karakter hasar aldýðýnda kan partikülü çýkart!
+        SpawnPlayerBloodVFX();
+
+        // Kamera sarsýntýsý SADECE kendi karakterimiz hasar aldýðýnda çalýþýr!
+        if (isLocalPlayer)
+        {
+            AudioManager.PlayPlayerHurt();
+            CameraController.TriggerShake(0.18f, 0.11f);
+            UIManager.TriggerDamageTakenFlash();
+        }
+
         if (currentHealth <= 0f)
         {
             currentHealth = 0f;
             EnterKnockdownOrDie();
         }
+    }
+
+    private void SpawnPlayerBloodVFX()
+    {
+        Vector3 bloodPos = transform.position + Vector3.up * 1.15f + Random.insideUnitSphere * 0.15f;
+        GameObject bloodObj = new GameObject("VFX_PlayerBlood");
+        bloodObj.transform.position = bloodPos;
+
+        ParticleSystem ps = bloodObj.AddComponent<ParticleSystem>();
+        var main = ps.main;
+        main.loop = false;
+        main.playOnAwake = false;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.18f, 0.32f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(3.5f, 6.5f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.10f, 0.18f);
+        main.gravityModifier = 2.2f;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.startColor = new ParticleSystem.MinMaxGradient(
+            new Color(0.90f, 0.05f, 0.07f, 1f),
+            new Color(0.50f, 0.02f, 0.03f, 1f)
+        );
+
+        var emission = ps.emission;
+        emission.rateOverTime = 0f;
+        emission.SetBursts(new ParticleSystem.Burst[] { new ParticleSystem.Burst(0f, 12) });
+
+        var shape = ps.shape;
+        shape.shapeType = ParticleSystemShapeType.Sphere;
+        shape.radius = 0.18f;
+
+        var sizeOverLifetime = ps.sizeOverLifetime;
+        sizeOverLifetime.enabled = true;
+        sizeOverLifetime.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 1f, 1f, 0f));
+
+        var renderer = bloodObj.GetComponent<ParticleSystemRenderer>();
+        renderer.renderMode = ParticleSystemRenderMode.Billboard;
+        Shader sh = Shader.Find("Sprites/Default");
+        if (sh == null) sh = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+        renderer.sharedMaterial = new Material(sh);
+        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+        ps.Play();
+        Destroy(bloodObj, 0.45f);
     }
 
     public void TakeSafeZonePenaltyDamage(float penaltyDamage)
@@ -538,11 +632,17 @@ public class PlayerStats : MonoBehaviour
         return JackpotRarity.Common;
     }
 
+    public float GetEffectiveGoldMultiplier()
+    {
+        float streakBonus = 1f + (GetKillStreakGoldBonusPercent() * 0.01f);
+        return Mathf.Max(0.1f, goldGainMultiplier) * streakBonus;
+    }
+
     public void AddPersonalGold(int baseAmount)
     {
         if (baseAmount <= 0) return;
 
-        float exactGold = baseAmount * Mathf.Max(0.1f, goldGainMultiplier);
+        float exactGold = baseAmount * GetEffectiveGoldMultiplier();
         fractionalPersonalGold += exactGold;
         int wholeGoldToAdd = Mathf.FloorToInt(fractionalPersonalGold + 0.0001f);
 
@@ -568,7 +668,7 @@ public class PlayerStats : MonoBehaviour
     {
         if (GameManager.Instance != null && baseAmount > 0)
         {
-            int finalGold = Mathf.Max(1, Mathf.RoundToInt(baseAmount * Mathf.Max(0.1f, goldGainMultiplier)));
+            int finalGold = Mathf.Max(1, Mathf.RoundToInt(baseAmount * GetEffectiveGoldMultiplier()));
             GameManager.Instance.AddSharedGold(finalGold);
         }
     }
@@ -576,5 +676,84 @@ public class PlayerStats : MonoBehaviour
     public void AddGold(int amount)
     {
         AddPersonalGold(amount);
+    }
+
+    private bool innatePassivesApplied = false;
+
+    public void ApplyCharacterInnatePassives()
+    {
+        if (innatePassivesApplied) return;
+        innatePassivesApplied = true;
+
+        string check = gameObject.name.ToLowerInvariant();
+        if (assignedCharacterData != null)
+        {
+            check += " " + assignedCharacterData.name.ToLowerInvariant() + " " + assignedCharacterData.characterName.ToLowerInvariant();
+        }
+
+        if (check.Contains("archer") || check.Contains("okcu") || check.Contains("okçu") || check.Contains("bow"))
+        {
+            maxHealth = 90f;
+            moveSpeed = 11.2f;
+            critChance += 20f;
+            critDamageMultiplier = 1.65f;
+            ricochetUpgradeCount += 1;
+            projectileSpeedMultiplier += 0.20f;
+        }
+        else if (check.Contains("chimp") || check.Contains("monkey") || check.Contains("maymun") || check.Contains("muz") || check.Contains("fast"))
+        {
+            maxHealth = 95f;
+            moveSpeed = 13.5f;
+            jumpForce = 5.2f;
+            jumpDistance = 10.5f;
+            bonusAirJumps += 1;
+            attackSpeedMultiplier += 0.15f;
+        }
+        else if (check.Contains("knight") || check.Contains("sovalye") || check.Contains("þövalye") || check.Contains("tank"))
+        {
+            maxHealth = 160f;
+            moveSpeed = 9.2f;
+            armor += 35f;
+            lifeStealPercent += 5f;
+            damageMultiplier = 1.15f;
+            knockbackForce += 2.5f; // Þövalye aðýr kýlýcýyla hafif geri itmeyle baþlar
+        }
+        else if (check.Contains("diver") || check.Contains("dalgic") || check.Contains("dalgýç"))
+        {
+            maxHealth = 130f;
+            moveSpeed = 9.5f;
+            armor += 20f;
+            eliteDamageMultiplier += 0.35f;
+            projectileSizeMultiplier += 0.25f;
+            knockbackForce += 1.5f; // Aðýr zýpkýn hafif geri itme verir
+        }
+        else if (check.Contains("magic") || check.Contains("mage") || check.Contains("buyucu") || check.Contains("büyücü") || check.Contains("wizard"))
+        {
+            maxHealth = 85f;
+            moveSpeed = 10.2f;
+            damageMultiplier = 1.15f;
+            ricochetUpgradeCount += 1;
+            projectileSizeMultiplier += 0.15f;
+        }
+        else if (check.Contains("soldier") || check.Contains("asker"))
+        {
+            maxHealth = 110f;
+            moveSpeed = 10.0f;
+            damageMultiplier = 1.20f;
+            critChance += 15f;
+            critDamageMultiplier = 2.0f;
+        }
+        else if (check.Contains("arch") || check.Contains("arkeolog") || check.Contains("arcaeolog"))
+        {
+            maxHealth = 105f;
+            moveSpeed = 10.5f;
+            goldGainMultiplier += 0.25f;
+            bonusGoldMagnetRange += 4f;
+            luck += 15f;
+        }
+
+        baseMoveSpeedRef = Mathf.Max(1f, moveSpeed);
+        baseJumpForceRef = Mathf.Max(1f, jumpForce);
+        UpdateMitigationDisplay();
     }
 }

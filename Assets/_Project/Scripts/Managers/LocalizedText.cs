@@ -35,9 +35,13 @@ public class LocalizedText : MonoBehaviour
     {
         if (textComponent == null) textComponent = GetComponent<TMP_Text>();
 
-        if (textComponent != null && !string.IsNullOrEmpty(translationKey))
+        if (textComponent != null)
         {
-            textComponent.text = LocalizationManager.Get(translationKey);
+            LocalizationManager.EnsureFontSupportForText(textComponent);
+            if (!string.IsNullOrEmpty(translationKey))
+            {
+                textComponent.text = LocalizationManager.Get(translationKey);
+            }
         }
     }
 }

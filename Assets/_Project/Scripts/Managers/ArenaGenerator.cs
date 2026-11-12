@@ -474,16 +474,29 @@ public class ArenaGenerator : MonoBehaviour
                 Vector3 spawnPos = new Vector3(posX, posY, posZ);
                 Quaternion spawnRot = Quaternion.Euler(0f, cell.rotationY, 0f);
 
+
                 // Bu karonun katına göre hangi zemin materyalini kullanacağını seç
                 Material targetSurfaceMat = (baseLevel >= highMaterialStartLevel && highGroundMaterial != null)
                     ? highGroundMaterial
                     : lowGroundMaterial;
 
+
                 if (cell.type == TileType.Jackpot && jackpotTilePrefab != null)
                 {
+                    // Jackpot g�ky�z�nden para��tle inece�i i�in alt�na sabit zemin karosunu da koy
+                    if (flatTilePrefab != null && jackpotTilePrefab.GetComponentInChildren<JackpotMachine>() != null)
+                    {
+                        GameObject baseFlat = Instantiate(flatTilePrefab, spawnPos, Quaternion.identity, transform);
+                        if (baseLevel > 0) CreateSupportToGround(spawnPos, posY, baseFlat.transform);
+                    }
+
                     GameObject jackpotTile = Instantiate(jackpotTilePrefab, spawnPos, Quaternion.identity, transform);
+
+                    if (baseLevel > 0 && flatTilePrefab == null) CreateSupportToGround(spawnPos, posY, jackpotTile.transform);
+
                     ApplySurfaceMaterial(jackpotTile, targetSurfaceMat);
                     if (baseLevel > 0) CreateSupportToGround(spawnPos, posY, jackpotTile.transform);
+
                 }
                 else if (cell.type == TileType.Market && flatTilePrefab != null && marketCabinPrefab != null)
                 {

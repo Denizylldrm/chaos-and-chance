@@ -75,7 +75,7 @@ GameObject:
   - component: {fileID: 1891435277291941365}
   - component: {fileID: 5436154278824377276}
   - component: {fileID: 6521585004928291554}
-  - component: {fileID: -1223026883401431880}
+  - component: {fileID: 7021511035563730576}
   m_Layer: 0
   m_Name: Magician
   m_TagString: Player1
@@ -235,7 +235,7 @@ Rigidbody:
   m_Interpolate: 0
   m_Constraints: 112
   m_CollisionDetection: 0
---- !u!114 &-1223026883401431880
+--- !u!114 &7021511035563730576
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}

@@ -13,7 +13,7 @@ GameObject:
   - component: {fileID: 6604797844861604278}
   - component: {fileID: 4302818066583132143}
   - component: {fileID: 7765288142662341827}
-  - component: {fileID: -7509661150484281741}
+  - component: {fileID: 2084830864769459079}
   m_Layer: 0
   m_Name: Diver
   m_TagString: Player1
@@ -173,7 +173,7 @@ Rigidbody:
   m_Interpolate: 0
   m_Constraints: 112
   m_CollisionDetection: 0
---- !u!114 &-7509661150484281741
+--- !u!114 &2084830864769459079
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
