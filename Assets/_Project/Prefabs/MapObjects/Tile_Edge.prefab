@@ -68,8 +68,8 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 0c35f872b7fd6924697d9d607afb0166, type: 2}
-  - {fileID: 2100000, guid: 3ab9415d09165e145ad9be98470a9177, type: 2}
+  - {fileID: 2100000, guid: 5b8758636235c8640b8f726d45bca79b, type: 2}
+  - {fileID: 2100000, guid: 5116d62d13cd1be4bb5b9f85ab987089, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -132,9 +132,12 @@ MonoBehaviour:
   mountainStartOffset: -2
   minPeakHeight: 32
   maxPeakHeight: 46
+  frontSlopeLength: 9
   snowStartHeight: 18
-  rockMaterial: {fileID: 2100000, guid: 0c35f872b7fd6924697d9d607afb0166, type: 2}
-  snowMaterial: {fileID: 2100000, guid: 3ab9415d09165e145ad9be98470a9177, type: 2}
+  snowWaveAmplitude: 9.5
+  snowLobeChance: 0.6
+  rockMaterial: {fileID: 2100000, guid: 5b8758636235c8640b8f726d45bca79b, type: 2}
+  snowMaterial: {fileID: 2100000, guid: 5116d62d13cd1be4bb5b9f85ab987089, type: 2}
   resolution: 20
   noiseScale: 0.035
   barrierHeight: 500

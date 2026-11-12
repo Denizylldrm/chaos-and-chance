@@ -22,7 +22,12 @@ public class MountainWallGenerator : MonoBehaviour
 
     [Header("Kar ve kayalýk ayarlarý")]
     [Tooltip("Dünya yüksekliðine göre kar baþlangýç sýnýrý")]
-    [SerializeField] private float snowStartHeight = 18f;
+    [SerializeField] private float snowStartHeight = 19f;
+    [Tooltip("Kar sarkýtlarýnýn maksimum inip-çýkma boyutu (metre)")]
+    [SerializeField] private float snowWaveAmplitude = 9.5f;
+    [Range(0f, 1f)]
+    [Tooltip("Oval kar sarkýtlarýnýn çýkma yüzdesi (Örn: 0.45 = %45 alanda çýkar, kalan yerler sakin/düz geçer)")]
+    [SerializeField] private float snowLobeChance = 0.45f;
     [SerializeField] private Material rockMaterial;
     [SerializeField] private Material snowMaterial;
 
@@ -58,16 +63,18 @@ public class MountainWallGenerator : MonoBehaviour
 
     public void GenerateMountain()
     {
-        if (transform.localPosition != Vector3.zero) transform.localPosition = Vector3.zero;
-        if (transform.localRotation != Quaternion.identity) transform.localRotation = Quaternion.identity;
-        if (transform.localScale != Vector3.one) transform.localScale = Vector3.one;
+        // Sadece alt obje (child) ise sýfýrla, ana karo objesiyse sahnedeki gerçek konumunu bozma!
+        if (transform.parent != null && transform.parent.GetComponent<ArenaGenerator>() == null)
+        {
+            if (transform.localPosition != Vector3.zero) transform.localPosition = Vector3.zero;
+            if (transform.localRotation != Quaternion.identity) transform.localRotation = Quaternion.identity;
+        }
 
         Mesh mesh = new Mesh();
         mesh.name = isCornerTile ? "ProceduralCornerMountain" : "ProceduralEdgeMountain";
 
-        // Hem Köþe hem Kenar karolarýnda BÝREBÝR AYNI 24x24 simetrik ýzgara kullanýlýr!
-        // Böylece köþe ve kenar birleþtiðinde her bir üçgen köþesi (vertex) milimetrik olarak üst üste oturur.
-        int gridSteps = 24;
+        // Oval kývrýmlarýn çok daha yuvarlak ve pürüzsüz dönmesi için 36x36 ýzgara
+        int gridSteps = 36;
         float halfSize = tileSize * 0.5f;
         float tileWorldY = transform.position.y;
 
@@ -75,6 +82,7 @@ public class MountainWallGenerator : MonoBehaviour
         float rightY = (rightNeighborWorldY < 0f) ? tileWorldY : rightNeighborWorldY;
 
         Vector3[,] gridVerts = new Vector3[gridSteps + 1, gridSteps + 1];
+        float[,] snowDeltaGrid = new float[gridSteps + 1, gridSteps + 1];
 
         for (int zIndex = 0; zIndex <= gridSteps; zIndex++)
         {
@@ -84,7 +92,14 @@ public class MountainWallGenerator : MonoBehaviour
             {
                 float localX = GetUnifiedGridCoord(xIndex, halfSize);
                 float localHeight = CalculateMountainHeight(localX, localZ, halfSize, tileWorldY, leftY, rightY);
-                gridVerts[xIndex, zIndex] = new Vector3(localX, localHeight, localZ);
+                Vector3 localPt = new Vector3(localX, localHeight, localZ);
+                gridVerts[xIndex, zIndex] = localPt;
+
+                // Her bir köþe noktasýnýn (vertex) oval kar sýnýrýna olan mesafesini hesapla:
+                // Pozitif (+) ise Kar bölgesinde, Negatif (-) ise Kaya bölgesindedir.
+                Vector3 wPos = transform.TransformPoint(localPt);
+                float snowLineY = GetSmoothOvalSnowHeight(wPos);
+                snowDeltaGrid[xIndex, zIndex] = wPos.y - snowLineY;
             }
         }
 
@@ -106,26 +121,21 @@ public class MountainWallGenerator : MonoBehaviour
                 if (v00.y <= 0.02f && v10.y <= 0.02f && v01.y <= 0.02f && v11.y <= 0.02f)
                     continue;
 
-                float worldAvgHeight1 = tileWorldY + ((v00.y + v01.y + v10.y) / 3f);
-                float worldAvgHeight2 = tileWorldY + ((v10.y + v01.y + v11.y) / 3f);
+                float d00 = snowDeltaGrid[x, z];
+                float d10 = snowDeltaGrid[x + 1, z];
+                float d01 = snowDeltaGrid[x, z + 1];
+                float d11 = snowDeltaGrid[x + 1, z + 1];
 
-                Vector3 wPos = transform.TransformPoint(v00);
-                float snowLineVariation = (Mathf.PerlinNoise((wPos.x + 500f) * 0.12f, (wPos.z + 500f) * 0.12f) - 0.5f) * 3f;
-                float effectiveSnowHeight = snowStartHeight + snowLineVariation;
-
-                List<int> targetList1 = (worldAvgHeight1 >= effectiveSnowHeight) ? snowTris : rockTris;
-                List<int> targetList2 = (worldAvgHeight2 >= effectiveSnowHeight) ? snowTris : rockTris;
-
-                AddFlatTriangle(verts, uvs, targetList1, v00, v01, v10);
-                AddFlatTriangle(verts, uvs, targetList2, v10, v01, v11);
+                // Sivri üçgen diþlerini yok etmek için üçgenleri tam oval kar çizgisinden pürüzsüzce keserek ekle!
+                AddClippedSnowRockTriangle(verts, uvs, rockTris, snowTris, v00, v01, v10, d00, d01, d10);
+                AddClippedSnowRockTriangle(verts, uvs, rockTris, snowTris, v10, v01, v11, d10, d01, d11);
             }
         }
 
-        // Arka Dýþ Kapaklar ve Yan Birleþim Etekleri (Yarým milimetre bile ýþýk sýzmasýný önleyen iç etek)
+        // Arka Dýþ Kapaklar ve Yan Birleþim Etekleri
         float skirtBottomY = -tileWorldY - 2f;
         for (int i = 0; i < gridSteps; i++)
         {
-            // Kuzey (+Z) Arka Duvar
             Vector3 n0 = gridVerts[i, gridSteps];
             Vector3 n1 = gridVerts[i + 1, gridSteps];
             AddFlatQuad(verts, uvs, rockTris,
@@ -133,7 +143,6 @@ public class MountainWallGenerator : MonoBehaviour
 
             if (isCornerTile)
             {
-                // Doðu (+X) Arka Duvar
                 Vector3 e0 = gridVerts[gridSteps, i];
                 Vector3 e1 = gridVerts[gridSteps, i + 1];
                 AddFlatQuad(verts, uvs, rockTris,
@@ -166,14 +175,127 @@ public class MountainWallGenerator : MonoBehaviour
         GetComponent<MeshCollider>().sharedMesh = mesh;
     }
 
-    // HEM X HEM Z EKSENÝNDE, HEM KENAR HEM KÖÞE KAROLARINDA %100 AYNI NOKTALARI ÜRETÝR!
-    // 0..4   -> -20m ile -5.5m arasý (Düz zemin)
-    // 4..8   -> -5.5m ile -2m arasý (3.5m'lik Eðimli Ön Yamaç)
-    // 8..24  -> -2m ile +20m arasý (16 dilimlik Ana Dað Gövdesi)
+    // Kar sýnýrýný keskin gürültü yerine geniþ, yumuþak ve oval dalgalar halinde hesaplar
+    // Kar sýnýrýný düz çizgi yerine belirgin þekilde aþaðý-yukarý inip çýkan OVAL dalgalar halinde hesaplar
+    // Kar sýnýrýný tamamen rastgele geniþliklerde, sadece belirli yüzdedeki alanlarda çýkan doðal ovaller halinde hesaplar
+    // Kar sýnýrýný gerçek yüzde kontrollü, birbirini sýfýrlamayan belirgin ve doðal ovaller halinde hesaplar
+    private float GetSmoothOvalSnowHeight(Vector3 worldPos)
+    {
+        // Dað duvarý boyunca kesintisiz ilerleyen tekil mesafe koordinatý
+        float along = worldPos.x + worldPos.z;
+        float warp = (Mathf.PerlinNoise((worldPos.x + 300f) * 0.03f, (worldPos.z + 300f) * 0.03f) - 0.5f) * 14f;
+        float pos = along + warp;
+
+        // 1. Hücre Bazlý Gerçek Olasýlýk (Her ~22 metrelik dað dilimi için 0..1 arasý eþit daðýlýmlý zar)
+        float segmentSize = 22f;
+        float segPos = pos / segmentSize;
+        int segIndex = Mathf.FloorToInt(segPos);
+        float localT = segPos - segIndex; // Dilim içindeki konum (0..1)
+
+        // Komþu dilimlerin þanslarýný hesapla ve aralarýnda yumuþak geçiþ yap
+        float maskCurr = GetSegmentSpawnWeight(segIndex, snowLobeChance);
+        float maskNext = GetSegmentSpawnWeight(segIndex + 1, snowLobeChance);
+        float spawnMask = Mathf.Lerp(maskCurr, maskNext, Mathf.SmoothStep(0f, 1f, localT));
+
+        // 2. Belirgin Oval Dalga Üretimi (Kontrastý artýrýlmýþ Perlin -> Tam yuvarlak oval tepeler ve çukurlar)
+        float n1 = Mathf.PerlinNoise(pos * 0.055f + 113.7f, 42.1f);
+        float n2 = Mathf.PerlinNoise(pos * 0.11f + 541.2f, 89.3f);
+
+        // Perlin'in 0.3..0.7 arasýna sýkýþmasýný açýp tam -1..+1 oval kubbelere dönüþtürüyoruz
+        float centered1 = Mathf.Clamp((n1 - 0.48f) * 2.8f, -1f, 1f);
+        float centered2 = Mathf.Clamp((n2 - 0.48f) * 2.5f, -1f, 1f);
+
+        // Kubbe/Çukur uçlarýný yuvarlat (Oval form)
+        float oval1 = Mathf.Sign(centered1) * Mathf.SmoothStep(0f, 1f, Mathf.Abs(centered1));
+        float oval2 = Mathf.Sign(centered2) * Mathf.SmoothStep(0f, 1f, Mathf.Abs(centered2));
+
+        // Ana ovallik (6.5m - 8m arasý tatlý iniþ çýkýþlar verir, ne dümdüz kalýr ne aþýrý abartýlý olur)
+        float amp = (snowWaveAmplitude > 1f) ? snowWaveAmplitude : 7.5f;
+        float combinedOval = (oval1 * 0.75f + oval2 * 0.25f) * amp * spawnMask;
+
+        // 3. Sakin kalan bölgelerde bile cetvel gibi düz durmamasý için hafif doðal salýným
+        float gentleBase = (Mathf.PerlinNoise(pos * 0.018f + 900f, 15.5f) - 0.5f) * 2.2f;
+
+        return snowStartHeight + gentleBase + combinedOval;
+    }
+
+    // Her dilim için 0..1 arasýnda gerçek homojen rastgele deðer üretir ve snowLobeChance ile karþýlaþtýrýr
+    private float GetSegmentSpawnWeight(int index, float chance)
+    {
+        float hash = Mathf.Sin(index * 127.1f + 311.7f) * 43758.5453f;
+        float rand01 = hash - Mathf.Floor(hash); // 0.0 ile 1.0 arasý tam eþit daðýlým
+
+        // Eþik geçiþini yumuþat ki ovaller aniden kesilmesin
+        return Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((chance - rand01 + 0.1f) / 0.2f));
+    }
+
+    // Bir üçgen kar sýnýrýnýn üzerinden geçiyorsa, üçgeni tam sýnýr çizgisinden kesip
+    // alt kýsmýný Kaya (rockTris), üst kýsmýný Kar (snowTris) olarak pürüzsüzce böler!
+    private void AddClippedSnowRockTriangle(
+        List<Vector3> verts, List<Vector2> uvs, List<int> rockTris, List<int> snowTris,
+        Vector3 a, Vector3 b, Vector3 c, float dA, float dB, float dC)
+    {
+        bool sA = dA >= 0f;
+        bool sB = dB >= 0f;
+        bool sC = dC >= 0f;
+
+        // 1. Üç köþe de tamamen Kar bölgesindeyse:
+        if (sA && sB && sC)
+        {
+            AddFlatTriangle(verts, uvs, snowTris, a, b, c);
+            return;
+        }
+
+        // 2. Üç köþe de tamamen Kaya bölgesindeyse:
+        if (!sA && !sB && !sC)
+        {
+            AddFlatTriangle(verts, uvs, rockTris, a, b, c);
+            return;
+        }
+
+        // 3. Üçgen kar sýnýr çizgisi tarafýndan kesiliyorsa:
+        // Tek baþýna farklý tarafta kalan köþeyi (Alone Vertex) bulup üçgeni tam sýnýr noktasýndan ikiye kesiyoruz
+        if (sA != sB && sA != sC)
+        {
+            SplitTriangleAtSnowLine(verts, uvs, rockTris, snowTris, a, b, c, dA, dB, dC, sA);
+        }
+        else if (sB != sA && sB != sC)
+        {
+            SplitTriangleAtSnowLine(verts, uvs, rockTris, snowTris, b, c, a, dB, dC, dA, sB);
+        }
+        else
+        {
+            SplitTriangleAtSnowLine(verts, uvs, rockTris, snowTris, c, a, b, dC, dA, dB, sC);
+        }
+    }
+
+    private void SplitTriangleAtSnowLine(
+        List<Vector3> verts, List<Vector2> uvs, List<int> rockTris, List<int> snowTris,
+        Vector3 alone, Vector3 other1, Vector3 other2,
+        float dAlone, float dOther1, float dOther2, bool aloneIsSnow)
+    {
+        float t1 = Mathf.Clamp01(dAlone / (dAlone - dOther1));
+        float t2 = Mathf.Clamp01(dAlone / (dAlone - dOther2));
+
+        // Kar çizgisinin kenarlarý kestiði tam ara noktalar
+        Vector3 cut1 = Vector3.Lerp(alone, other1, t1);
+        Vector3 cut2 = Vector3.Lerp(alone, other2, t2);
+
+        List<int> aloneList = aloneIsSnow ? snowTris : rockTris;
+        List<int> otherList = aloneIsSnow ? rockTris : snowTris;
+
+        // Tek kalan köþenin küçük üçgeni
+        AddFlatTriangle(verts, uvs, aloneList, alone, cut1, cut2);
+
+        // Diðer iki köþenin oluþturduðu dörtgen (2 üçgen)
+        AddFlatTriangle(verts, uvs, otherList, cut1, other1, other2);
+        AddFlatTriangle(verts, uvs, otherList, cut1, other2, cut2);
+    }
+
     private float GetUnifiedGridCoord(int index, float halfSize)
     {
         float actualSlopeLen = Mathf.Min(frontSlopeLength, 3.5f);
-        float frontZ = mountainStartOffset - actualSlopeLen; // -5.5m
+        float frontZ = mountainStartOffset - actualSlopeLen;
 
         if (index <= 4)
         {
@@ -192,16 +314,12 @@ public class MountainWallGenerator : MonoBehaviour
     private float CalculateMountainHeight(float localX, float localZ, float halfSize, float tileWorldY, float leftY, float rightY)
     {
         float actualSlopeLen = Mathf.Min(frontSlopeLength, 3.5f);
-        float frontZ = mountainStartOffset - actualSlopeLen; // -5.5m
+        float frontZ = mountainStartOffset - actualSlopeLen;
         float sideBlendWidth = 7.5f;
 
-        // 1. Ana Dað Profili:
-        // Köþe karosu Sol sýnýrda (localX == -20) tEast = 0 olduðu için tProfile = tNorth olur (Kenar karosuyla %100 EÞÝT!)
-        // Köþe karosu Güney sýnýrda (localZ == -20) tNorth = 0 olduðu için tProfile = tEast olur (Diðer Kenar karosuyla %100 EÞÝT!)
         float tNorth = Mathf.Clamp01((localZ - mountainStartOffset) / (halfSize - mountainStartOffset));
         float tProfile = tNorth;
 
-        // 2. Ön Yamaç (Apron) Profili:
         float tApron = Mathf.Clamp01(Mathf.InverseLerp(frontZ, mountainStartOffset, localZ));
 
         if (isCornerTile)
@@ -213,7 +331,6 @@ public class MountainWallGenerator : MonoBehaviour
             tApron = 1f - (1f - tApron) * (1f - tApronEast);
         }
 
-        // 3. Komþu Karolarla Ortak Yamaç Yüksekliði (sharedBaseWorldY)
         float sharedBaseWorldY = tileWorldY;
 
         if (!isCornerTile)
@@ -252,7 +369,6 @@ public class MountainWallGenerator : MonoBehaviour
             sharedBaseWorldY = Mathf.Max(leftBlend, rightBlend);
         }
 
-        // Dünya Koordinatlý Perlin Gürültüsü (Sýnýr çizgisinde iki karonun ayný deðeri okumasý için yuvarlatýlmýþ)
         Vector3 worldPos = transform.TransformPoint(new Vector3(localX, 0f, localZ));
         float wx = Mathf.Round(worldPos.x * 20f) * 0.05f;
         float wz = Mathf.Round(worldPos.z * 20f) * 0.05f;
@@ -270,9 +386,6 @@ public class MountainWallGenerator : MonoBehaviour
         float combinedNoise = Mathf.Clamp01(ridge1 * 0.75f + ridge2 * 0.25f);
         float targetWorldPeak = Mathf.Lerp(minPeakHeight, maxPeakHeight, combinedNoise);
 
-        // Tek Birleþik Yükseklik Denklemi:
-        // Ön Yamaç (tApron: 0 -> 1) zeminden (-0.2m) sharedBaseWorldY yüksekliðine çýkar.
-        // Ana Dað (tProfile: 0 -> 1) sharedBaseWorldY yüksekliðinden targetWorldPeak zirvesine çýkar!
         float smoothApron = Mathf.SmoothStep(0f, 1f, tApron);
         float apronWorldY = Mathf.Lerp(tileWorldY - 0.2f, sharedBaseWorldY - 0.05f, smoothApron);
 
@@ -317,7 +430,17 @@ public class MountainWallGenerator : MonoBehaviour
     {
         int s = verts.Count;
         verts.Add(a); verts.Add(b); verts.Add(c);
-        uvs.Add(new Vector2(0, 0)); uvs.Add(new Vector2(0, 1)); uvs.Add(new Vector2(1, 0));
+
+        // Dünya koordinatlý kesintisiz UV (Yan yana dað karolarý arasýnda doku kesintisi olmaz)
+        Vector3 wA = transform.TransformPoint(a);
+        Vector3 wB = transform.TransformPoint(b);
+        Vector3 wC = transform.TransformPoint(c);
+
+        float uvScale = 0.025f; // Her 40 metrede 1 tam doku döngüsü
+        uvs.Add(new Vector2((wA.x + wA.z) * uvScale, wA.y * uvScale));
+        uvs.Add(new Vector2((wB.x + wB.z) * uvScale, wB.y * uvScale));
+        uvs.Add(new Vector2((wC.x + wC.z) * uvScale, wC.y * uvScale));
+
         tris.Add(s); tris.Add(s + 1); tris.Add(s + 2);
     }
 

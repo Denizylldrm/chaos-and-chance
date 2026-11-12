@@ -3342,11 +3342,18 @@ MonoBehaviour:
   edgeTilePrefab: {fileID: 8729189339695362428, guid: 6804cb73cd869fd468bcbdb21383344c, type: 3}
   cornerTilePrefab: {fileID: 7346985691316322266, guid: 8f6ecbcc38091124f95301869a4f4df1, type: 3}
   decorativePrefabs:
+  - {fileID: 9141205977595146340, guid: c5acccd5f1f28974ebb21808f4c78705, type: 3}
+  decorationChance: 0.2
+  treePrefabs:
   - {fileID: 1990800178541837824, guid: 12b8d4ba51b5a744c888c7a5c4dbcfa5, type: 3}
   - {fileID: 8372571505964458542, guid: 092dfac0e6d93b743b121842aa61ecba, type: 3}
   - {fileID: 2550314268172275520, guid: 1b5457c10bd5ba74cab8734ac012cd8e, type: 3}
   - {fileID: 7951839671885115039, guid: b0e290c29d396e24c91bfe4d85f4cc78, type: 3}
   - {fileID: 891547870360247808, guid: f10a3cdd260d0054c90f2deb492916f3, type: 3}
+  treeSpawnChance: 0.45
+  minTreesPerTile: 1
+  maxTreesPerTile: 2
+  foliagePrefabs:
   - {fileID: 8852562978341083883, guid: 700608791c13771489346b46d069213f, type: 3}
   - {fileID: 3960838985158645431, guid: 07316dad7a33b5641835f7ff6e94869e, type: 3}
   - {fileID: 2374820519883145371, guid: 1976a9648ad6aa94f8a26b03d786be9c, type: 3}
@@ -3356,7 +3363,9 @@ MonoBehaviour:
   - {fileID: 5335192942864088864, guid: 0e31c5d590e8ea446ad9762326cd6373, type: 3}
   - {fileID: 686788264856526901, guid: 8dfa6070bb2f83549a785180d3122c07, type: 3}
   - {fileID: 8393833031611860015, guid: a79946de67d4f7a4f9854a6b3994d427, type: 3}
-  decorationChance: 0.2
+  foliageSpawnChance: 0.85
+  minFoliagePerTile: 3
+  maxFoliagePerTile: 7
   mapSeed: 0
 --- !u!1 &1139282827
 GameObject:
