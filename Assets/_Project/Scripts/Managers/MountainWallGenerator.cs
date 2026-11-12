@@ -1,3 +1,6 @@
+#if UNITY_EDITOR
+using UnityEditor;
+#endif
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -43,16 +46,105 @@ public class MountainWallGenerator : MonoBehaviour
     private float leftNeighborWorldY = -1f;
     private float rightNeighborWorldY = -1f;
 
+    private static Material fallbackRockMat;
+    private static Material fallbackSnowMat;
+
     private void OnValidate()
     {
+        EnsureValidMaterials();
         GenerateMountain();
+    }
+
+    private void Awake()
+    {
+        EnsureValidMaterials();
     }
 
     private void Start()
     {
+        EnsureValidMaterials();
         GenerateMountain();
         SetupInvisibleBarrier();
     }
+
+    public void SetMaterialsExplicitly(Material rockMat, Material snowMat)
+    {
+        if (rockMat != null) rockMaterial = rockMat;
+        if (snowMat != null) snowMaterial = snowMat;
+        EnsureValidMaterials();
+        GenerateMountain();
+    }
+
+    // Daðlarýn asla pembe/mor (Missing Shader/Material) görünmemesi için projedeki gerçek materyalleri bulur veya URP materyali üretir
+    private void EnsureValidMaterials()
+    {
+#if UNITY_EDITOR
+        if (rockMaterial == null || rockMaterial.shader == null || !rockMaterial.shader.isSupported)
+        {
+            rockMaterial = FindProjectMaterialByKeywords("rock", "ground", "terrain", "cliff", "stone");
+        }
+        if (snowMaterial == null || snowMaterial.shader == null || !snowMaterial.shader.isSupported)
+        {
+            snowMaterial = FindProjectMaterialByKeywords("snow", "kar", "ice", "white", "high");
+        }
+#endif
+
+        Shader urpLit = Shader.Find("Universal Render Pipeline/Lit");
+        if (urpLit == null) urpLit = Shader.Find("Standard");
+        if (urpLit == null) urpLit = Shader.Find("Sprites/Default");
+
+        if (rockMaterial == null || rockMaterial.shader == null || !rockMaterial.shader.isSupported || rockMaterial.shader.name.Contains("InternalError"))
+        {
+            if (fallbackRockMat == null && urpLit != null)
+            {
+                fallbackRockMat = new Material(urpLit);
+                fallbackRockMat.name = "Runtime_MountainRock_URP";
+                Color rockCol = new Color(0.24f, 0.23f, 0.21f, 1f);
+                fallbackRockMat.color = rockCol;
+                if (fallbackRockMat.HasProperty("_BaseColor")) fallbackRockMat.SetColor("_BaseColor", rockCol);
+                if (fallbackRockMat.HasProperty("_Smoothness")) fallbackRockMat.SetFloat("_Smoothness", 0.12f);
+            }
+            rockMaterial = fallbackRockMat;
+        }
+
+        if (snowMaterial == null || snowMaterial.shader == null || !snowMaterial.shader.isSupported || snowMaterial.shader.name.Contains("InternalError"))
+        {
+            if (fallbackSnowMat == null && urpLit != null)
+            {
+                fallbackSnowMat = new Material(urpLit);
+                fallbackSnowMat.name = "Runtime_MountainSnow_URP";
+                Color snowCol = new Color(0.90f, 0.93f, 0.96f, 1f);
+                fallbackSnowMat.color = snowCol;
+                if (fallbackSnowMat.HasProperty("_BaseColor")) fallbackSnowMat.SetColor("_BaseColor", snowCol);
+                if (fallbackSnowMat.HasProperty("_Smoothness")) fallbackSnowMat.SetFloat("_Smoothness", 0.35f);
+            }
+            snowMaterial = fallbackSnowMat;
+        }
+    }
+
+#if UNITY_EDITOR
+    private static Material FindProjectMaterialByKeywords(params string[] keywords)
+    {
+        string[] guids = AssetDatabase.FindAssets("t:Material");
+        foreach (string kw in keywords)
+        {
+            foreach (string g in guids)
+            {
+                string path = AssetDatabase.GUIDToAssetPath(g);
+                string fileName = System.IO.Path.GetFileNameWithoutExtension(path).ToLowerInvariant();
+                if (fileName.Contains(kw.ToLowerInvariant()))
+                {
+                    Material m = AssetDatabase.LoadAssetAtPath<Material>(path);
+                    if (m != null && m.shader != null && m.shader.isSupported && !m.shader.name.Contains("InternalError"))
+                    {
+                        return m;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+#endif
 
     public void SetNeighborBaseHeights(float leftY, float rightY)
     {
@@ -63,7 +155,8 @@ public class MountainWallGenerator : MonoBehaviour
 
     public void GenerateMountain()
     {
-        // Sadece alt obje (child) ise sýfýrla, ana karo objesiyse sahnedeki gerçek konumunu bozma!
+        EnsureValidMaterials();
+
         if (transform.parent != null && transform.parent.GetComponent<ArenaGenerator>() == null)
         {
             if (transform.localPosition != Vector3.zero) transform.localPosition = Vector3.zero;
@@ -73,7 +166,6 @@ public class MountainWallGenerator : MonoBehaviour
         Mesh mesh = new Mesh();
         mesh.name = isCornerTile ? "ProceduralCornerMountain" : "ProceduralEdgeMountain";
 
-        // Oval kývrýmlarýn çok daha yuvarlak ve pürüzsüz dönmesi için 36x36 ýzgara
         int gridSteps = 36;
         float halfSize = tileSize * 0.5f;
         float tileWorldY = transform.position.y;
@@ -95,8 +187,6 @@ public class MountainWallGenerator : MonoBehaviour
                 Vector3 localPt = new Vector3(localX, localHeight, localZ);
                 gridVerts[xIndex, zIndex] = localPt;
 
-                // Her bir köþe noktasýnýn (vertex) oval kar sýnýrýna olan mesafesini hesapla:
-                // Pozitif (+) ise Kar bölgesinde, Negatif (-) ise Kaya bölgesindedir.
                 Vector3 wPos = transform.TransformPoint(localPt);
                 float snowLineY = GetSmoothOvalSnowHeight(wPos);
                 snowDeltaGrid[xIndex, zIndex] = wPos.y - snowLineY;
@@ -117,7 +207,6 @@ public class MountainWallGenerator : MonoBehaviour
                 Vector3 v01 = gridVerts[x, z + 1];
                 Vector3 v11 = gridVerts[x + 1, z + 1];
 
-                // Düz zeminin altýnda kalan üçgenleri çizme
                 if (v00.y <= 0.02f && v10.y <= 0.02f && v01.y <= 0.02f && v11.y <= 0.02f)
                     continue;
 
@@ -126,13 +215,11 @@ public class MountainWallGenerator : MonoBehaviour
                 float d01 = snowDeltaGrid[x, z + 1];
                 float d11 = snowDeltaGrid[x + 1, z + 1];
 
-                // Sivri üçgen diþlerini yok etmek için üçgenleri tam oval kar çizgisinden pürüzsüzce keserek ekle!
                 AddClippedSnowRockTriangle(verts, uvs, rockTris, snowTris, v00, v01, v10, d00, d01, d10);
                 AddClippedSnowRockTriangle(verts, uvs, rockTris, snowTris, v10, v01, v11, d10, d01, d11);
             }
         }
 
-        // Arka Dýþ Kapaklar ve Yan Birleþim Etekleri
         float skirtBottomY = -tileWorldY - 2f;
         for (int i = 0; i < gridSteps; i++)
         {
@@ -166,6 +253,8 @@ public class MountainWallGenerator : MonoBehaviour
             rockTris.AddRange(snowTris);
             mesh.subMeshCount = 1;
             mesh.SetTriangles(rockTris, 0);
+            if (rockMaterial != null) mr.sharedMaterial = rockMaterial;
+            else if (snowMaterial != null) mr.sharedMaterial = snowMaterial;
         }
 
         mesh.RecalculateNormals();
@@ -175,62 +264,45 @@ public class MountainWallGenerator : MonoBehaviour
         GetComponent<MeshCollider>().sharedMesh = mesh;
     }
 
-    // Kar sýnýrýný keskin gürültü yerine geniþ, yumuþak ve oval dalgalar halinde hesaplar
-    // Kar sýnýrýný düz çizgi yerine belirgin þekilde aþaðý-yukarý inip çýkan OVAL dalgalar halinde hesaplar
-    // Kar sýnýrýný tamamen rastgele geniþliklerde, sadece belirli yüzdedeki alanlarda çýkan doðal ovaller halinde hesaplar
-    // Kar sýnýrýný gerçek yüzde kontrollü, birbirini sýfýrlamayan belirgin ve doðal ovaller halinde hesaplar
     private float GetSmoothOvalSnowHeight(Vector3 worldPos)
     {
-        // Dað duvarý boyunca kesintisiz ilerleyen tekil mesafe koordinatý
         float along = worldPos.x + worldPos.z;
         float warp = (Mathf.PerlinNoise((worldPos.x + 300f) * 0.03f, (worldPos.z + 300f) * 0.03f) - 0.5f) * 14f;
         float pos = along + warp;
 
-        // 1. Hücre Bazlý Gerçek Olasýlýk (Her ~22 metrelik dað dilimi için 0..1 arasý eþit daðýlýmlý zar)
         float segmentSize = 22f;
         float segPos = pos / segmentSize;
         int segIndex = Mathf.FloorToInt(segPos);
-        float localT = segPos - segIndex; // Dilim içindeki konum (0..1)
+        float localT = segPos - segIndex;
 
-        // Komþu dilimlerin þanslarýný hesapla ve aralarýnda yumuþak geçiþ yap
         float maskCurr = GetSegmentSpawnWeight(segIndex, snowLobeChance);
         float maskNext = GetSegmentSpawnWeight(segIndex + 1, snowLobeChance);
         float spawnMask = Mathf.Lerp(maskCurr, maskNext, Mathf.SmoothStep(0f, 1f, localT));
 
-        // 2. Belirgin Oval Dalga Üretimi (Kontrastý artýrýlmýþ Perlin -> Tam yuvarlak oval tepeler ve çukurlar)
         float n1 = Mathf.PerlinNoise(pos * 0.055f + 113.7f, 42.1f);
         float n2 = Mathf.PerlinNoise(pos * 0.11f + 541.2f, 89.3f);
 
-        // Perlin'in 0.3..0.7 arasýna sýkýþmasýný açýp tam -1..+1 oval kubbelere dönüþtürüyoruz
         float centered1 = Mathf.Clamp((n1 - 0.48f) * 2.8f, -1f, 1f);
         float centered2 = Mathf.Clamp((n2 - 0.48f) * 2.5f, -1f, 1f);
 
-        // Kubbe/Çukur uçlarýný yuvarlat (Oval form)
         float oval1 = Mathf.Sign(centered1) * Mathf.SmoothStep(0f, 1f, Mathf.Abs(centered1));
         float oval2 = Mathf.Sign(centered2) * Mathf.SmoothStep(0f, 1f, Mathf.Abs(centered2));
 
-        // Ana ovallik (6.5m - 8m arasý tatlý iniþ çýkýþlar verir, ne dümdüz kalýr ne aþýrý abartýlý olur)
         float amp = (snowWaveAmplitude > 1f) ? snowWaveAmplitude : 7.5f;
         float combinedOval = (oval1 * 0.75f + oval2 * 0.25f) * amp * spawnMask;
 
-        // 3. Sakin kalan bölgelerde bile cetvel gibi düz durmamasý için hafif doðal salýným
         float gentleBase = (Mathf.PerlinNoise(pos * 0.018f + 900f, 15.5f) - 0.5f) * 2.2f;
 
         return snowStartHeight + gentleBase + combinedOval;
     }
 
-    // Her dilim için 0..1 arasýnda gerçek homojen rastgele deðer üretir ve snowLobeChance ile karþýlaþtýrýr
     private float GetSegmentSpawnWeight(int index, float chance)
     {
         float hash = Mathf.Sin(index * 127.1f + 311.7f) * 43758.5453f;
-        float rand01 = hash - Mathf.Floor(hash); // 0.0 ile 1.0 arasý tam eþit daðýlým
-
-        // Eþik geçiþini yumuþat ki ovaller aniden kesilmesin
+        float rand01 = hash - Mathf.Floor(hash);
         return Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((chance - rand01 + 0.1f) / 0.2f));
     }
 
-    // Bir üçgen kar sýnýrýnýn üzerinden geçiyorsa, üçgeni tam sýnýr çizgisinden kesip
-    // alt kýsmýný Kaya (rockTris), üst kýsmýný Kar (snowTris) olarak pürüzsüzce böler!
     private void AddClippedSnowRockTriangle(
         List<Vector3> verts, List<Vector2> uvs, List<int> rockTris, List<int> snowTris,
         Vector3 a, Vector3 b, Vector3 c, float dA, float dB, float dC)
@@ -239,22 +311,18 @@ public class MountainWallGenerator : MonoBehaviour
         bool sB = dB >= 0f;
         bool sC = dC >= 0f;
 
-        // 1. Üç köþe de tamamen Kar bölgesindeyse:
         if (sA && sB && sC)
         {
             AddFlatTriangle(verts, uvs, snowTris, a, b, c);
             return;
         }
 
-        // 2. Üç köþe de tamamen Kaya bölgesindeyse:
         if (!sA && !sB && !sC)
         {
             AddFlatTriangle(verts, uvs, rockTris, a, b, c);
             return;
         }
 
-        // 3. Üçgen kar sýnýr çizgisi tarafýndan kesiliyorsa:
-        // Tek baþýna farklý tarafta kalan köþeyi (Alone Vertex) bulup üçgeni tam sýnýr noktasýndan ikiye kesiyoruz
         if (sA != sB && sA != sC)
         {
             SplitTriangleAtSnowLine(verts, uvs, rockTris, snowTris, a, b, c, dA, dB, dC, sA);
@@ -277,17 +345,13 @@ public class MountainWallGenerator : MonoBehaviour
         float t1 = Mathf.Clamp01(dAlone / (dAlone - dOther1));
         float t2 = Mathf.Clamp01(dAlone / (dAlone - dOther2));
 
-        // Kar çizgisinin kenarlarý kestiði tam ara noktalar
         Vector3 cut1 = Vector3.Lerp(alone, other1, t1);
         Vector3 cut2 = Vector3.Lerp(alone, other2, t2);
 
         List<int> aloneList = aloneIsSnow ? snowTris : rockTris;
         List<int> otherList = aloneIsSnow ? rockTris : snowTris;
 
-        // Tek kalan köþenin küçük üçgeni
         AddFlatTriangle(verts, uvs, aloneList, alone, cut1, cut2);
-
-        // Diðer iki köþenin oluþturduðu dörtgen (2 üçgen)
         AddFlatTriangle(verts, uvs, otherList, cut1, other1, other2);
         AddFlatTriangle(verts, uvs, otherList, cut1, other2, cut2);
     }
@@ -431,12 +495,11 @@ public class MountainWallGenerator : MonoBehaviour
         int s = verts.Count;
         verts.Add(a); verts.Add(b); verts.Add(c);
 
-        // Dünya koordinatlý kesintisiz UV (Yan yana dað karolarý arasýnda doku kesintisi olmaz)
         Vector3 wA = transform.TransformPoint(a);
         Vector3 wB = transform.TransformPoint(b);
         Vector3 wC = transform.TransformPoint(c);
 
-        float uvScale = 0.025f; // Her 40 metrede 1 tam doku döngüsü
+        float uvScale = 0.025f;
         uvs.Add(new Vector2((wA.x + wA.z) * uvScale, wA.y * uvScale));
         uvs.Add(new Vector2((wB.x + wB.z) * uvScale, wB.y * uvScale));
         uvs.Add(new Vector2((wC.x + wC.z) * uvScale, wC.y * uvScale));

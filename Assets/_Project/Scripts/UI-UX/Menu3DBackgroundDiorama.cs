@@ -28,10 +28,16 @@ public class Menu3DBackgroundDiorama : MonoBehaviour
     public Transform jackpotSpot;
     public Transform[] characterSpots = new Transform[4];
 
-    [Header("3. Otomatik Sahne Kurulum Prefablarý")]
+    [Header("3. Otomatik Sahne Kurulum Prefablarý ve Oyun Ýçi Zemin/Dað Materyalleri")]
     public GameObject flatGroundPrefab;
     public GameObject mountainEdgePrefab;
     public GameObject jackpotMachinePrefab;
+    [Tooltip("Oyun içindeki ArenaGenerator'da kullanýlan zemin materyali (Örn: rocky_terrain_02)")]
+    public Material groundSurfaceMaterial;
+    [Tooltip("Daðlarýn kaya materyali")]
+    public Material mountainRockMaterial;
+    [Tooltip("Daðlarýn kar materyali")]
+    public Material mountainSnowMaterial;
 
     [Header("4. Panel Alfa (Saydamlýk) Ayarlarý (0-255 Cinsinden)")]
     [Tooltip("Açýksa LobbyPanel'in senin Inspector'da ayarladýðýn Image alfasýný ASLA ezmez!")]
@@ -51,6 +57,7 @@ public class Menu3DBackgroundDiorama : MonoBehaviour
     {
         Instance = this;
         SetupCamerasForMenu();
+        ApplyInGameGroundAndMountainMaterials();
         ApplyPanelBackdropAlphas();
         if (styleAllButtonsLikeSettings)
         {
@@ -61,7 +68,7 @@ public class Menu3DBackgroundDiorama : MonoBehaviour
 
     private void Start()
     {
-        // MainMenuController Start() içinde butonlarý oluþturduktan hemen sonra stilleri bir kez daha garantile
+        ApplyInGameGroundAndMountainMaterials();
         ApplyPanelBackdropAlphas();
         if (styleAllButtonsLikeSettings)
         {
@@ -99,6 +106,79 @@ public class Menu3DBackgroundDiorama : MonoBehaviour
         }
     }
 
+    // Ana menüdeki zeminin düz gri kalmasýný ve daðlarýn mor görünmesini %100 çözen metod!
+    [ContextMenu("Zemin ve Dað Materyallerini Oyun Ýçi Materyallerle Þimdi Eþitle")]
+    public void ApplyInGameGroundAndMountainMaterials()
+    {
+#if UNITY_EDITOR
+        if (groundSurfaceMaterial == null)
+            groundSurfaceMaterial = FindMaterialByKeyword("rocky_terrain", "terrain", "ground", "floor", "grass");
+        if (mountainRockMaterial == null)
+            mountainRockMaterial = FindMaterialByKeyword("rocks_ground", "rock", "cliff", "stone") ?? groundSurfaceMaterial;
+        if (mountainSnowMaterial == null)
+            mountainSnowMaterial = FindMaterialByKeyword("snow", "kar", "ice", "white");
+#endif
+
+        if (stageEnvironmentRoot == null)
+        {
+            GameObject existingStage = GameObject.Find("Menu_3D_Background_Stage");
+            if (existingStage != null) stageEnvironmentRoot = existingStage.transform;
+        }
+
+        if (stageEnvironmentRoot == null) return;
+
+        // 1. Sahnedeki tüm daðlara kaya ve kar materyallerini ata ve mesh'lerini yenile
+        MountainWallGenerator[] mountains = stageEnvironmentRoot.GetComponentsInChildren<MountainWallGenerator>(true);
+        foreach (MountainWallGenerator mGen in mountains)
+        {
+            if (mGen == null) continue;
+            mGen.SetMaterialsExplicitly(mountainRockMaterial, mountainSnowMaterial);
+        }
+
+        // 2. Zemin karosuna ve daðlarýn düz tabanlarýna oyun içindeki gerçek zemin materyalini (groundSurfaceMaterial) uygula!
+        if (groundSurfaceMaterial != null)
+        {
+            Transform envRoot = stageEnvironmentRoot.Find("Environment_GroundAndMountains");
+            Transform searchRoot = envRoot != null ? envRoot : stageEnvironmentRoot;
+
+            MeshRenderer[] renderers = searchRoot.GetComponentsInChildren<MeshRenderer>(true);
+            foreach (MeshRenderer mr in renderers)
+            {
+                if (mr == null) continue;
+                // Dað duvarýnýn kendisine, karakterlere ve Jackpot makinesine dokunma
+                if (mr.GetComponent<MountainWallGenerator>() != null) continue;
+                if (mr.GetComponentInParent<JackpotMachine>() != null) continue;
+                if (mr.GetComponentInParent<Animator>() != null) continue;
+
+                string n = mr.gameObject.name.ToLowerInvariant();
+                if (n.Contains("plane010") || n.Contains("slot") || n.Contains("lever") ||
+                    n.Contains("parachute") || n.Contains("psphere") || n.Contains("untitled"))
+                    continue;
+
+                mr.sharedMaterials = new Material[] { groundSurfaceMaterial };
+            }
+        }
+
+        // 3. Ana menüdeki Jackpot prop'unun altýnda ekstra zemin karosu varsa gizle (Zaten Diorama_Ground var)
+        if (jackpotSpot != null)
+        {
+            MeshRenderer[] jpRends = jackpotSpot.GetComponentsInChildren<MeshRenderer>(true);
+            foreach (MeshRenderer mr in jpRends)
+            {
+                if (mr == null) continue;
+                string n = mr.gameObject.name.ToLowerInvariant();
+                if (n.Contains("plane010") || n.Contains("slot") || n.Contains("lever") ||
+                    n.Contains("jackpotreels") || n.Contains("parachute") || n.Contains("psphere") || n.Contains("untitled"))
+                    continue;
+
+                if (mr.bounds.size.x > 12f || mr.bounds.size.z > 12f || n.Contains("tile") || n.Contains("ground") || n.Contains("cube"))
+                {
+                    mr.enabled = false;
+                }
+            }
+        }
+    }
+
     private void SetupCamerasForMenu()
     {
         if (backgroundCamera == null) backgroundCamera = Camera.main;
@@ -131,15 +211,11 @@ public class Menu3DBackgroundDiorama : MonoBehaviour
         }
     }
 
-    // =========================================================================================
-    // LOBBY PANEL ALFA (46'YA DÖNME) SORUNUNU ÇÖZEN VE OKUNURLUÐU ARTIRAN METOD
-    // =========================================================================================
     public void ApplyPanelBackdropAlphas()
     {
         MainMenuController menuCtrl = FindFirstObjectByType<MainMenuController>();
         if (menuCtrl == null) return;
 
-        // 1. MainPanel (Ýlk Ekran): Tam þeffaf (veya mainPanelAlpha255 neyse o)
         if (menuCtrl.mainPanel != null)
         {
             Image mainImg = menuCtrl.mainPanel.GetComponent<Image>();
@@ -150,8 +226,6 @@ public class Menu3DBackgroundDiorama : MonoBehaviour
             }
         }
 
-        // 2. LobbyPanel (Karakter Seçim & Co-op Lobi):
-        // Artýk 46'ya dönmez! Koyu lacivert/antrasit tonunda 185 alfa ile arkadaki 3D sahneyi tatlýca karartýr.
         if (menuCtrl.lobbyPanel != null)
         {
             Image lobbyImg = menuCtrl.lobbyPanel.GetComponent<Image>();
@@ -164,23 +238,21 @@ public class Menu3DBackgroundDiorama : MonoBehaviour
             }
             else if (lobbyImg.color.r > 0.5f && lobbyImg.color.g > 0.5f)
             {
-                // Eðer Inspector'da rengi bembeyaz kalmýþsa sadece alfasýný koruyup rengini þýk koyu lacivert yap
                 float manualAlpha = lobbyImg.color.a;
                 lobbyImg.color = new Color(0.06f, 0.09f, 0.14f, manualAlpha);
             }
         }
     }
 
-    // =========================================================================================
-    // TÜM MENÜ VE LOBÝ BUTONLARINI "AYARLAR" MENÜSÜNDEKÝ ÞIK STÝLE DÖNÜÞTÜREN METOD
-    // =========================================================================================
     [ContextMenu("Tüm Butonlarý Ayarlar Butonu Stiline Þimdi Çevir")]
     public void UpgradeAllMenuButtonsToSettingsStyle()
     {
+        // Eðer sahnede ChaosChanceUIThemeInstaller varsa, Figma buton spritelarýný ezmemek için çýk
+        if (FindFirstObjectByType<ChaosChanceUIThemeInstaller>() != null) return;
+
         MainMenuController menuCtrl = FindFirstObjectByType<MainMenuController>();
         if (menuCtrl == null) return;
 
-        // Karakter seçim ýzgarasýndaki kare portre butonlarýný koruma listesine al (Onlarýn çerçevesi bozulmasýn)
         HashSet<Button> characterGridButtons = new HashSet<Button>();
         if (menuCtrl.characterFrameButtons != null)
         {
@@ -190,10 +262,9 @@ public class Menu3DBackgroundDiorama : MonoBehaviour
             }
         }
 
-        // Ayarlar menüsündeki modern renk paleti
-        Color settingsBlueBg = new Color(0.16f, 0.23f, 0.34f, 0.96f);   // Standart Buton: Koyu Modern Lacivert
-        Color actionGreenBg = new Color(0.18f, 0.72f, 0.38f, 0.98f);    // Baþlat / Hazýr / Onayla: Zümrüt Yeþili
-        Color dangerRedBg = new Color(0.68f, 0.20f, 0.24f, 0.96f);      // Çýkýþ / Kapat: Koyu Kýzýl
+        Color settingsBlueBg = new Color(0.16f, 0.23f, 0.34f, 0.96f);
+        Color actionGreenBg = new Color(0.18f, 0.72f, 0.38f, 0.98f);
+        Color dangerRedBg = new Color(0.68f, 0.20f, 0.24f, 0.96f);
 
         Canvas rootCanvas = menuCtrl.GetComponentInParent<Canvas>();
         if (rootCanvas == null) rootCanvas = FindFirstObjectByType<Canvas>();
@@ -203,8 +274,6 @@ public class Menu3DBackgroundDiorama : MonoBehaviour
         foreach (Button btn in allButtons)
         {
             if (btn == null || characterGridButtons.Contains(btn)) continue;
-
-            // Ayarlar panelinin kendi içindeki butonlara dokunma (Onlar zaten hazýr)
             if (menuCtrl.settingsPanel != null && btn.transform.IsChildOf(menuCtrl.settingsPanel.transform))
                 continue;
 
@@ -215,7 +284,6 @@ public class Menu3DBackgroundDiorama : MonoBehaviour
             string btnName = btn.gameObject.name.ToLowerInvariant();
             string rawText = txt != null && txt.text != null ? txt.text.Trim().ToUpperInvariant() : "";
 
-            // 1. Buton Rengini Türüne Göre Ata
             if (btnImg != null)
             {
                 bool isPrimaryAction = btn == menuCtrl.startGameButton ||
@@ -231,7 +299,6 @@ public class Menu3DBackgroundDiorama : MonoBehaviour
 
                 btnImg.color = isPrimaryAction ? actionGreenBg : (isDangerOrExit ? dangerRedBg : settingsBlueBg);
 
-                // Ýnce modern dýþ kontur (Outline) ekle ki 3D arka planýn önünde jilet gibi parlasýn
                 Outline outline = btn.GetComponent<Outline>();
                 if (outline == null) outline = btn.gameObject.AddComponent<Outline>();
                 outline.effectColor = isPrimaryAction
@@ -240,15 +307,12 @@ public class Menu3DBackgroundDiorama : MonoBehaviour
                 outline.effectDistance = new Vector2(1.5f, -1.5f);
             }
 
-            // 2. Buton Boyutlarýný Geniþlet (Yazýlar Asla Dýþarý Taþmasýn veya Alt Satýra Kýrýlmasýn!)
             if (btnRT != null)
             {
-                // Ana Menüdeki 4 Ana Buton (TEK OYUNCULU, ÇOK OYUNCULU, AYARLAR, ÇIKIÞ)
                 if (menuCtrl.mainPanel != null && btn.transform.parent == menuCtrl.mainPanel.transform)
                 {
                     btnRT.sizeDelta = new Vector2(Mathf.Max(250f, btnRT.sizeDelta.x), Mathf.Max(46f, btnRT.sizeDelta.y));
                 }
-                // Lobi üst çubuðundaki küçük butonlar (Kodu Göster, Kopyala, Oda Ayarlarý)
                 else if (menuCtrl.lobbyRoomCodeBar != null && btn.transform.IsChildOf(menuCtrl.lobbyRoomCodeBar.transform))
                 {
                     if (btn == menuCtrl.openRoomSettingsInLobbyButton)
@@ -256,7 +320,6 @@ public class Menu3DBackgroundDiorama : MonoBehaviour
                     else
                         btnRT.sizeDelta = new Vector2(Mathf.Max(135f, btnRT.sizeDelta.x), 36f);
                 }
-                // Lobi içindeki diðer ana butonlar (Oyunu Baþlat, Geri Dön, Hazýr Ol, + Arkadaþ Davet Et)
                 else if (menuCtrl.lobbyPanel != null && btn.transform.IsChildOf(menuCtrl.lobbyPanel.transform))
                 {
                     if (btnRT.sizeDelta.x < 195f)
@@ -266,15 +329,12 @@ public class Menu3DBackgroundDiorama : MonoBehaviour
                 }
             }
 
-            // 3. Butonun Ýçindeki Yazýyý Tam Ortala, Beyaz Yap ve Otomatik Sýðdýr (Auto-Size)
             if (txt != null)
             {
                 LocalizationManager.EnsureFontSupportForText(txt);
                 txt.color = Color.white;
                 txt.fontStyle = FontStyles.Bold;
                 txt.alignment = TextAlignmentOptions.Center;
-
-                // Yazýnýn 2 satýra bölünüp taþmasýný engelle, kutunun içine otomatik sýðdýr
                 txt.textWrappingMode = TextWrappingModes.NoWrap;
                 txt.overflowMode = TextOverflowModes.Overflow;
                 txt.enableAutoSizing = true;
@@ -295,7 +355,6 @@ public class Menu3DBackgroundDiorama : MonoBehaviour
                 btn.gameObject.AddComponent<UIButtonJuice>();
         }
 
-        // 4. Lobi Sol Üst "ODA KODU: ******" ve "Player 1..4" Ýsimlerinin Rengini Beyaz/Parlak Yap (Koyu arka planda net okunsun)
         if (menuCtrl.roomCodeValueText != null)
         {
             menuCtrl.roomCodeValueText.color = new Color(0.48f, 0.91f, 1f, 1f);
@@ -313,7 +372,6 @@ public class Menu3DBackgroundDiorama : MonoBehaviour
             }
         }
 
-        // 5. Ana Menüdeki (MainPanel) 4 buton birbirine çok yakýnsa aralarýný otomatik aç
         SpaceOutMainMenuButtons(menuCtrl);
     }
 
@@ -331,7 +389,6 @@ public class Menu3DBackgroundDiorama : MonoBehaviour
             }
         }
 
-        // Yukarýdan aþaðýya doðru sýrala ve aralarýnda temiz 58px boþluk býrak
         if (mainButtons.Count >= 3)
         {
             mainButtons.Sort((a, b) => b.anchoredPosition.y.CompareTo(a.anchoredPosition.y));
@@ -413,6 +470,13 @@ public class Menu3DBackgroundDiorama : MonoBehaviour
         if (flatGroundPrefab == null) flatGroundPrefab = FindAssetPrefabByName("Flat");
         if (mountainEdgePrefab == null) mountainEdgePrefab = FindAssetPrefabByName("Edge");
         if (jackpotMachinePrefab == null) jackpotMachinePrefab = FindAssetPrefabByName("Jackpot");
+
+        if (groundSurfaceMaterial == null)
+            groundSurfaceMaterial = FindMaterialByKeyword("rocky_terrain", "terrain", "ground", "floor");
+        if (mountainRockMaterial == null)
+            mountainRockMaterial = FindMaterialByKeyword("rocks_ground", "rock", "cliff", "stone") ?? groundSurfaceMaterial;
+        if (mountainSnowMaterial == null)
+            mountainSnowMaterial = FindMaterialByKeyword("snow", "kar", "ice", "white");
 
         if (stageEnvironmentRoot == null)
         {
@@ -579,6 +643,7 @@ public class Menu3DBackgroundDiorama : MonoBehaviour
             l.shadows = LightShadows.Soft;
         }
 
+        ApplyInGameGroundAndMountainMaterials();
         SanitizeAllStageObjectsForMenu();
         ApplyPanelBackdropAlphas();
         if (styleAllButtonsLikeSettings)
@@ -588,7 +653,7 @@ public class Menu3DBackgroundDiorama : MonoBehaviour
 
         EditorUtility.SetDirty(this);
         EditorSceneManager.MarkSceneDirty(gameObject.scene);
-        Debug.Log("[Menu3DBackgroundDiorama] Buton Stilleri, LobbyPanel Alfasý (185) ve 3D Arka Plan baþarýyla güncellendi!");
+        Debug.Log("[Menu3DBackgroundDiorama] Oyun içi zemin materyali ve daðlarýn kaya/kar materyalleri Ana Menü 3D sahnesine baþarýyla uygulandý!");
     }
 
     private GameObject FindAssetPrefabByName(string keyword)
@@ -599,6 +664,28 @@ public class Menu3DBackgroundDiorama : MonoBehaviour
             string p = AssetDatabase.GUIDToAssetPath(g);
             GameObject obj = AssetDatabase.LoadAssetAtPath<GameObject>(p);
             if (obj != null) return obj;
+        }
+        return null;
+    }
+
+    private Material FindMaterialByKeyword(params string[] keywords)
+    {
+        string[] guids = AssetDatabase.FindAssets("t:Material");
+        foreach (string kw in keywords)
+        {
+            foreach (string g in guids)
+            {
+                string path = AssetDatabase.GUIDToAssetPath(g);
+                string fileName = System.IO.Path.GetFileNameWithoutExtension(path).ToLowerInvariant();
+                if (fileName.Contains(kw.ToLowerInvariant()))
+                {
+                    Material m = AssetDatabase.LoadAssetAtPath<Material>(path);
+                    if (m != null && m.shader != null && m.shader.isSupported && !m.shader.name.Contains("InternalError"))
+                    {
+                        return m;
+                    }
+                }
+            }
         }
         return null;
     }
@@ -636,10 +723,11 @@ public class Menu3DBackgroundDioramaEditor : Editor
 
         EditorGUILayout.Space(12);
         GUI.backgroundColor = new Color(0.2f, 0.85f, 0.35f);
-        if (GUILayout.Button("1. TÜM BUTONLARI AYARLAR STÝLÝNE ÇEVÝR & LOBBY ALFASINI UYGULA", GUILayout.Height(38)))
+        if (GUILayout.Button("1. ZEMÝN VE DAÐ MATERYALLERÝNÝ OYUN ÝÇÝYLE EÞÝTLE & GÜNCELLE", GUILayout.Height(38)))
         {
+            script.ApplyInGameGroundAndMountainMaterials();
             script.ApplyPanelBackdropAlphas();
-            script.UpgradeAllMenuButtonsToSettingsStyle();
+            script.SanitizeAllStageObjectsForMenu();
             EditorSceneManager.MarkSceneDirty(script.gameObject.scene);
         }
 
