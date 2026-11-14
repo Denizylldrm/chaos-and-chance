@@ -179,6 +179,7 @@ public class UIManager : MonoBehaviour
     private void Awake()
     {
         instanceRef = this;
+        uiInstance = this;
         IsGamePausedOrModalOpen = false;
         Time.timeScale = 1f;
         GameSettingsManager.Init();
@@ -190,6 +191,7 @@ public class UIManager : MonoBehaviour
         EnsureReviveAndGameOverUIExists();
         EnsurePauseSettingsAndCrosshairUIExists();
         EnsureJackpotUIExists();
+        EnsureJackpotRewardUIExists();
         EnsureKillStreakUIExists();
         EnsureModernPlayerHudAndBuffsExists();
 
@@ -525,7 +527,6 @@ public class UIManager : MonoBehaviour
 
         IsGamePausedOrModalOpen = isPauseMenuOpen || isGameOverShown;
 
-        // Ekran Ortası Crosshair Kontrolü (Sadece Manuel Nişan açıkken görünür, Otomatik Modda tamamen kapalıdır)
         if (crosshairRoot != null)
         {
             bool shouldShowCrosshair = GameSettingsManager.IsManualAim &&
@@ -540,13 +541,8 @@ public class UIManager : MonoBehaviour
 
             if (shouldShowCrosshair)
             {
-                // Crosshair'ı her karede ekranın tam merkezine (0.5, 0.5) kilitle
-                crosshairRoot.anchorMin = new Vector2(0.5f, 0.5f);
-                crosshairRoot.anchorMax = new Vector2(0.5f, 0.5f);
-                crosshairRoot.pivot = new Vector2(0.5f, 0.5f);
-                crosshairRoot.anchoredPosition = Vector2.zero;
-                crosshairRoot.localScale = Vector3.one;
-
+                // SENİN SAHNEDE AYARLADIĞIN KONUM VE SCALE DEĞERİNE ASLA DOKUNMAZ!
+                // Sadece ateş edildiğinde iç çentiklerin (ticks) geri tepme açılmasını (bloom) uygular.
                 crosshairRecoilBloom = Mathf.MoveTowards(crosshairRecoilBloom, 0f, Time.unscaledDeltaTime * 5.5f);
                 float spread = 9f + (crosshairRecoilBloom * 7f);
 
@@ -2287,7 +2283,11 @@ public class UIManager : MonoBehaviour
 
     public static void ShowJackpotRewardUI(string symbolName, JackpotRarity rarity)
     {
-        if (uiInstance == null || uiInstance.jackpotRewardPanel == null) return;
+        UIManager targetUI = uiInstance != null ? uiInstance : instanceRef;
+        if (targetUI == null) return;
+
+        targetUI.EnsureJackpotRewardUIExists();
+        if (targetUI.jackpotRewardPanel == null || targetUI.jackpotRewardText == null) return;
 
         string colorHex = "#F5ECD7";
         string rarityName = "SIRADAN";
@@ -2299,11 +2299,12 @@ public class UIManager : MonoBehaviour
             case JackpotRarity.Legendary: colorHex = "#FFD700"; rarityName = "EFSANEVİ"; break;
         }
 
-        uiInstance.jackpotRewardText.text = $"<size=75%><b><color={colorHex}>★ {rarityName} JACKPOT KAZANILDI ★</color></b></size>\n<size=115%><b>{symbolName}</b></size>";
+        LocalizationManager.EnsureFontSupportForText(targetUI.jackpotRewardText);
+        targetUI.jackpotRewardText.text = $"<size=75%><b><color={colorHex}>★ {rarityName} JACKPOT KAZANILDI ★</color></b></size>\n<size=115%><b>{symbolName}</b></size>";
 
-        uiInstance.jackpotRewardPanel.SetActive(true);
-        UIJuiceAnimator.AnimatePanelOpen(uiInstance.jackpotRewardPanel); // Senin Bounce animasyonunu kullanıyoruz
-        jackpotRewardTimer = 4.5f; // 4.5 saniye ekranda kalsın
+        targetUI.jackpotRewardPanel.SetActive(true);
+        UIJuiceAnimator.AnimatePanelOpen(targetUI.jackpotRewardPanel);
+        jackpotRewardTimer = 4.5f;
     }
 
     private void EnsureJackpotUIExists()
@@ -2494,7 +2495,6 @@ public class UIManager : MonoBehaviour
             rt.anchorMin = new Vector2(1f, 1f);
             rt.anchorMax = new Vector2(1f, 1f);
             rt.pivot = new Vector2(1f, 1f);
-            // Ortak Kasa sayısının dibine girmemesi için -108 yerine -138f olarak aşağıya ayrıldı:
             rt.anchoredPosition = new Vector2(-24f, -138f);
             rt.sizeDelta = new Vector2(340f, 68f);
 
@@ -2505,16 +2505,16 @@ public class UIManager : MonoBehaviour
             GameObject txtObj = new GameObject("StreakText");
             txtObj.transform.SetParent(killStreakContainer.transform, false);
             RectTransform tRT = txtObj.AddComponent<RectTransform>();
-            tRT.anchorMin = new Vector2(0f, 0.50f);
-            tRT.anchorMax = new Vector2(1f, 0.96f);
-            tRT.offsetMin = new Vector2(10f, 0f);
-            tRT.offsetMax = new Vector2(-12f, 0f);
+            tRT.anchorMin = new Vector2(0f, 0.48f);
+            tRT.anchorMax = new Vector2(1f, 0.94f);
+            tRT.offsetMin = new Vector2(115f, 0f);
+            tRT.offsetMax = new Vector2(-18f, 0f);
 
             killStreakTitleText = txtObj.AddComponent<TextMeshProUGUI>();
             LocalizationManager.EnsureFontSupportForText(killStreakTitleText);
             killStreakTitleText.fontSize = 18.5f;
             killStreakTitleText.fontStyle = FontStyles.Bold;
-            killStreakTitleText.alignment = TextAlignmentOptions.Right;
+            killStreakTitleText.alignment = TextAlignmentOptions.MidlineRight;
             killStreakTitleText.color = Color.white;
             killStreakTitleText.raycastTarget = false;
 
@@ -2522,7 +2522,7 @@ public class UIManager : MonoBehaviour
             barObj.transform.SetParent(killStreakContainer.transform, false);
             RectTransform bRT = barObj.AddComponent<RectTransform>();
             bRT.anchorMin = new Vector2(0.04f, 0.08f);
-            bRT.anchorMax = new Vector2(0.96f, 0.20f);
+            bRT.anchorMax = new Vector2(0.96f, 0.22f);
             bRT.offsetMin = Vector2.zero;
             bRT.offsetMax = Vector2.zero;
 
@@ -2550,7 +2550,6 @@ public class UIManager : MonoBehaviour
         }
         else
         {
-            // Sahnede zaten varsa ve Y değeri -115'ten yukarıdaysa (ortak kasaya yapışıksa) aşağıya ayır:
             RectTransform rt = killStreakContainer.GetComponent<RectTransform>();
             if (rt != null && Mathf.Abs(rt.anchoredPosition.y - (-108f)) < 5f)
             {
@@ -2558,25 +2557,35 @@ public class UIManager : MonoBehaviour
             }
 
             if (killStreakTitleText == null) killStreakTitleText = killStreakContainer.transform.Find("StreakText")?.GetComponent<TextMeshProUGUI>();
+            if (killStreakTitleText != null)
+            {
+                RectTransform tRT = killStreakTitleText.GetComponent<RectTransform>();
+                tRT.anchorMin = new Vector2(0f, 0.48f);
+                tRT.anchorMax = new Vector2(1f, 0.94f);
+                tRT.offsetMin = new Vector2(115f, 0f);
+                tRT.offsetMax = new Vector2(-18f, 0f);
+                killStreakTitleText.alignment = TextAlignmentOptions.MidlineRight;
+            }
+
             if (killStreakTimerBar == null) killStreakTimerBar = killStreakContainer.GetComponentInChildren<Slider>(true);
             if (killStreakBarFill == null && killStreakTimerBar != null && killStreakTimerBar.fillRect != null)
                 killStreakBarFill = killStreakTimerBar.fillRect.GetComponent<Image>();
         }
 
-        // 1. ÜST SATIR KURU KAFA İKONU (TAB ekranındaki öldürme ikonu ile birebir aynı)
+        // 1. ÜST SATIR KURU KAFA İKONU ("x11" ile "KOMBO!" arasına dinamik oturur)
         Transform skullT = killStreakContainer.transform.Find("StreakSkull_Icon");
         if (skullT == null)
         {
             GameObject skObj = new GameObject("StreakSkull_Icon", typeof(RectTransform), typeof(Image));
             skObj.transform.SetParent(killStreakContainer.transform, false);
-            RectTransform skRT = skObj.GetComponent<RectTransform>();
-            skRT.anchorMin = new Vector2(1f, 0.73f);
-            skRT.anchorMax = new Vector2(1f, 0.73f);
-            skRT.pivot = new Vector2(0.5f, 0.5f);
-            skRT.anchoredPosition = new Vector2(-108f, 0f);
-            skRT.sizeDelta = new Vector2(19f, 19f);
             skullT = skObj.transform;
         }
+        RectTransform skRect = skullT.GetComponent<RectTransform>();
+        skRect.anchorMin = new Vector2(1f, 0.71f);
+        skRect.anchorMax = new Vector2(1f, 0.71f);
+        skRect.pivot = new Vector2(0.5f, 0.5f);
+        skRect.sizeDelta = new Vector2(18f, 18f);
+
         killStreakSkullIconImage = skullT.GetComponent<Image>();
         if (killStreakSkullIconImage != null)
         {
@@ -2586,48 +2595,21 @@ public class UIManager : MonoBehaviour
             killStreakSkullIconImage.raycastTarget = false;
         }
 
-        // 2. ALT SATIR: SADECE "+%5" VE YANINDA KİŞİSEL ALTIN İKONU (57'nin yanındaki ikon)
+        // 2. SOL TARAFTAKİ KIRMIZI GEM'İN HEMEN SAĞI: "+%5" VE YANINDA ALTIN İKONU
         Transform bonusRowT = killStreakContainer.transform.Find("StreakGoldBonus_Row");
         if (bonusRowT == null)
         {
             GameObject bRow = new GameObject("StreakGoldBonus_Row", typeof(RectTransform));
             bRow.transform.SetParent(killStreakContainer.transform, false);
-            RectTransform brRT = bRow.GetComponent<RectTransform>();
-            brRT.anchorMin = new Vector2(1f, 0.24f);
-            brRT.anchorMax = new Vector2(1f, 0.54f);
-            brRT.pivot = new Vector2(1f, 0.5f);
-            brRT.anchoredPosition = new Vector2(-12f, 0f);
-            brRT.sizeDelta = new Vector2(120f, 22f);
             bonusRowT = bRow.transform;
 
             GameObject bTxtObj = new GameObject("BonusPercentText", typeof(RectTransform), typeof(TextMeshProUGUI));
             bTxtObj.transform.SetParent(bonusRowT, false);
-            RectTransform btRT = bTxtObj.GetComponent<RectTransform>();
-            btRT.anchorMin = new Vector2(0f, 0f);
-            btRT.anchorMax = new Vector2(1f, 1f);
-            btRT.offsetMin = Vector2.zero;
-            btRT.offsetMax = new Vector2(-24f, 0f);
-
-            killStreakBonusValueText = bTxtObj.GetComponent<TextMeshProUGUI>();
-            LocalizationManager.EnsureFontSupportForText(killStreakBonusValueText);
-            killStreakBonusValueText.fontSize = 15.5f;
-            killStreakBonusValueText.fontStyle = FontStyles.Bold;
-            killStreakBonusValueText.alignment = TextAlignmentOptions.MidlineRight;
-            killStreakBonusValueText.color = new Color(0.42f, 1f, 0.56f, 1f);
-            killStreakBonusValueText.raycastTarget = false;
+            killStreakBonusValueText = bTxtObj.AddComponent<TextMeshProUGUI>();
 
             GameObject gIconObj = new GameObject("BonusGoldIcon", typeof(RectTransform), typeof(Image));
             gIconObj.transform.SetParent(bonusRowT, false);
-            RectTransform giRT = gIconObj.GetComponent<RectTransform>();
-            giRT.anchorMin = new Vector2(1f, 0.5f);
-            giRT.anchorMax = new Vector2(1f, 0.5f);
-            giRT.pivot = new Vector2(1f, 0.5f);
-            giRT.anchoredPosition = Vector2.zero;
-            giRT.sizeDelta = new Vector2(20f, 20f);
-
             killStreakGoldBonusIconImage = gIconObj.GetComponent<Image>();
-            killStreakGoldBonusIconImage.preserveAspect = true;
-            killStreakGoldBonusIconImage.raycastTarget = false;
         }
         else
         {
@@ -2637,10 +2619,46 @@ public class UIManager : MonoBehaviour
                 killStreakGoldBonusIconImage = bonusRowT.Find("BonusGoldIcon")?.GetComponent<Image>();
         }
 
-        if (killStreakGoldBonusIconImage != null && personalGoldIconSprite != null)
+        // Kırmızı cevherin (gem) hemen sağında, üst satırla aynı hizada durması için sol-üst referanslı (anchorMin/Max X = 0) ayar:
+        RectTransform brRT = bonusRowT.GetComponent<RectTransform>();
+        brRT.anchorMin = new Vector2(0f, 0.48f);
+        brRT.anchorMax = new Vector2(0f, 0.94f);
+        brRT.pivot = new Vector2(0f, 0.5f);
+        brRT.anchoredPosition = new Vector2(54f, 0f);
+        brRT.sizeDelta = new Vector2(78f, 26f);
+
+        if (killStreakBonusValueText != null)
         {
-            killStreakGoldBonusIconImage.sprite = personalGoldIconSprite;
-            killStreakGoldBonusIconImage.color = Color.white;
+            RectTransform btRT = killStreakBonusValueText.GetComponent<RectTransform>();
+            btRT.anchorMin = new Vector2(0f, 0f);
+            btRT.anchorMax = new Vector2(1f, 1f);
+            btRT.offsetMin = Vector2.zero;
+            btRT.offsetMax = new Vector2(-22f, 0f);
+
+            LocalizationManager.EnsureFontSupportForText(killStreakBonusValueText);
+            killStreakBonusValueText.fontSize = 15.5f;
+            killStreakBonusValueText.fontStyle = FontStyles.Bold;
+            killStreakBonusValueText.alignment = TextAlignmentOptions.MidlineLeft;
+            killStreakBonusValueText.color = new Color(0.42f, 1f, 0.56f, 1f);
+            killStreakBonusValueText.raycastTarget = false;
+        }
+
+        if (killStreakGoldBonusIconImage != null)
+        {
+            RectTransform giRT = killStreakGoldBonusIconImage.GetComponent<RectTransform>();
+            giRT.anchorMin = new Vector2(1f, 0.5f);
+            giRT.anchorMax = new Vector2(1f, 0.5f);
+            giRT.pivot = new Vector2(1f, 0.5f);
+            giRT.anchoredPosition = new Vector2(-2f, 0f);
+            giRT.sizeDelta = new Vector2(19f, 19f);
+
+            killStreakGoldBonusIconImage.preserveAspect = true;
+            killStreakGoldBonusIconImage.raycastTarget = false;
+            if (personalGoldIconSprite != null)
+            {
+                killStreakGoldBonusIconImage.sprite = personalGoldIconSprite;
+                killStreakGoldBonusIconImage.color = Color.white;
+            }
         }
     }
 
@@ -2675,7 +2693,6 @@ public class UIManager : MonoBehaviour
         string titleColor = "#FFE047";
         string rankTitle = "KOMBO!";
 
-        // Bozuk □ çıkaran emojileri tamamen kaldırdık, yerine gerçek Kuru Kafa ikonu oturuyor!
         if (streak >= 100) { titleColor = "#FF2A2A"; rankTitle = "KIYAMET!"; }
         else if (streak >= 50) { titleColor = "#FF6B1A"; rankTitle = "KATLİAM!"; }
         else if (streak >= 25) { titleColor = "#FFB81C"; rankTitle = "SERİ İNFAZ!"; }
@@ -2683,16 +2700,16 @@ public class UIManager : MonoBehaviour
 
         if (killStreakTitleText != null)
         {
-            // x13 ile KOMBO! arasında kuru kafa ikonu için boşluk bırakıyoruz
-            killStreakTitleText.text = $"<color={titleColor}><b>x{streak}     {rankTitle}</b></color>";
-            killStreakTitleText.ForceMeshUpdate();
+            // Kuru kafanın "KOMBO!" yazısına asla binmemesi için geniş <space=34px> boşluğu bırakıyoruz
+            killStreakTitleText.text = $"<color={titleColor}><b>x{streak}<space=34px>{rankTitle}</b></color>";
 
-            // Kuru kafa ikonunu "x13" ile "KOMBO!" arasındaki boşluğa otomatik oturt
             if (killStreakSkullIconImage != null)
             {
+                // Sağdaki kelimenin gerçek piksel genişliğini ölçüp kuru kafayı tam iki kelimenin ortasındaki boşluğa koyar!
+                Vector2 rankSize = killStreakTitleText.GetPreferredValues(rankTitle);
                 RectTransform skRT = killStreakSkullIconImage.GetComponent<RectTransform>();
-                float rankOffset = rankTitle.Length > 7 ? -124f : -98f;
-                skRT.anchoredPosition = new Vector2(rankOffset, 0f);
+                float skullX = -18f - rankSize.x - 17f;
+                skRT.anchoredPosition = new Vector2(skullX, 0f);
             }
         }
 
@@ -2706,7 +2723,19 @@ public class UIManager : MonoBehaviour
             if (showBonus)
             {
                 if (killStreakBonusValueText != null)
+                {
                     killStreakBonusValueText.text = $"+%{bonusPct}";
+                    float textW = killStreakBonusValueText.GetPreferredValues(killStreakBonusValueText.text).x;
+
+                    if (killStreakGoldBonusIconImage != null)
+                    {
+                        RectTransform giRT = killStreakGoldBonusIconImage.GetComponent<RectTransform>();
+                        giRT.anchorMin = new Vector2(0f, 0.5f);
+                        giRT.anchorMax = new Vector2(0f, 0.5f);
+                        giRT.pivot = new Vector2(0f, 0.5f);
+                        giRT.anchoredPosition = new Vector2(textW + 5f, 0f);
+                    }
+                }
 
                 if (killStreakGoldBonusIconImage != null && personalGoldIconSprite != null)
                     killStreakGoldBonusIconImage.sprite = personalGoldIconSprite;

@@ -64,6 +64,8 @@ public class EnemySpawner : MonoBehaviour
         if (bossSpawnInterval < 60f) bossSpawnInterval = 600f;
     }
 
+    private float nextFarEnemyCheckTime = 0f;
+
     private void Update()
     {
         if (NetworkManager.Instance != null && NetworkManager.Instance.isNetworkActive && !NetworkManager.Instance.isRoomHost) return;
@@ -77,6 +79,13 @@ public class EnemySpawner : MonoBehaviour
         {
             cachedActualPowerFactor = CalculatePlayersActualPowerFactor();
             nextPowerCalcTime = Time.time + 0.5f;
+        }
+
+        // YENÝ: Saniyede 1 kez tüm oyunculardan çok uzakta (82m+) kalmýþ düþmanlarý kontrol et ve pürüzsüzce yakýna taþý!
+        if (Time.time >= nextFarEnemyCheckTime)
+        {
+            nextFarEnemyCheckTime = Time.time + 1.0f;
+            RelocateFarBehindEnemies();
         }
 
         // 10 DAKÝKADA BÝR (600sn, 1200sn, 1800sn, 2400sn...) BOSS KONTROLÜ
@@ -116,6 +125,47 @@ public class EnemySpawner : MonoBehaviour
         {
             SpawnEnemy();
             spawnTimer = 0f;
+        }
+    }
+
+    private void RelocateFarBehindEnemies()
+    {
+        if (Enemy.ActiveEnemies.Count == 0 || PlayerStats.ActivePlayers.Count == 0) return;
+
+        const float MAX_ALLOWED_DISTANCE_SQR = 82f * 82f; // 82 metreden uzaktaysa taþý
+        int relocatedThisTick = 0;
+
+        for (int i = 0; i < Enemy.ActiveEnemies.Count; i++)
+        {
+            Enemy e = Enemy.ActiveEnemies[i];
+            if (e == null || e.isBoss || e.isTreasureGoblin) continue;
+
+            // Yaþayan herhangi bir oyuncuya 82 metreden yakýn mý kontrol et
+            float closestPlayerSqr = float.MaxValue;
+            PlayerStats anchorPlayer = null;
+
+            for (int p = 0; p < PlayerStats.ActivePlayers.Count; p++)
+            {
+                PlayerStats pl = PlayerStats.ActivePlayers[p];
+                if (pl == null || pl.isDead) continue;
+
+                float dSqr = (pl.transform.position - e.transform.position).sqrMagnitude;
+                if (dSqr < closestPlayerSqr)
+                {
+                    closestPlayerSqr = dSqr;
+                    anchorPlayer = pl;
+                }
+            }
+
+            if (anchorPlayer != null && closestPlayerSqr > MAX_ALLOWED_DISTANCE_SQR)
+            {
+                Vector3 newSafePos = FindSafeSpawnPosition(anchorPlayer.transform.position);
+                e.SmoothRepositionTo(newSafePos);
+                relocatedThisTick++;
+
+                // Ayný anda tek seferde en fazla 3 düþman yer deðiþtirsin ki sürü akýþý doðal kalsýn
+                if (relocatedThisTick >= 3) break;
+            }
         }
     }
 
@@ -427,21 +477,31 @@ public class EnemySpawner : MonoBehaviour
 
     private Vector3 FindSafeSpawnPosition(Vector3 center)
     {
-        for (int attempt = 0; attempt < 24; attempt++)
+        // ArenaGenerator 10x10 (40m karo) haritasýnda dýþ daðlar +-140m'de baþlar!
+        // Dað eteklerine (frontSlopeLength = 3.5m) asla deðmemesi için sýnýrý +-132m olarak kilitliyoruz.
+        const float SAFE_ARENA_LIMIT = 132f;
+
+        for (int attempt = 0; attempt < 28; attempt++)
         {
             float radius = spawnRadius + (attempt > 12 ? (attempt - 12) * 1.5f : 0f);
             Vector2 randomCircle = Random.insideUnitCircle.normalized * radius;
             float tx = center.x + randomCircle.x;
             float tz = center.z + randomCircle.y;
 
-            // Harita sýnýrlarýnýn (-165m / +165m) dýþýndaki daðlara taþmasýný engelle
-            tx = Mathf.Clamp(tx, -155f, 155f);
-            tz = Mathf.Clamp(tz, -155f, 155f);
+            // Eðer nokta dað sýnýrýna (-132 / +132) taþýyorsa, oyuncudan harita merkezine (0,0) doðru güvenli yöne çevir!
+            if (Mathf.Abs(tx) > SAFE_ARENA_LIMIT || Mathf.Abs(tz) > SAFE_ARENA_LIMIT)
+            {
+                Vector2 toCenter = (Vector2.zero - new Vector2(center.x, center.z)).normalized;
+                Vector2 safeDir = Vector2.Lerp(randomCircle.normalized, toCenter, 0.75f).normalized;
+                tx = Mathf.Clamp(center.x + safeDir.x * spawnRadius, -SAFE_ARENA_LIMIT, SAFE_ARENA_LIMIT);
+                tz = Mathf.Clamp(center.z + safeDir.y * spawnRadius, -SAFE_ARENA_LIMIT, SAFE_ARENA_LIMIT);
+            }
 
-            // 1. Yukarýdan (25m) aþaðýya ýþýn göndererek gerçek yürünebilir zemin/rampa yüksekliðini bul
-            RaycastHit[] hits = Physics.RaycastAll(new Vector3(tx, 25f, tz), Vector3.down, 35f, ~0, QueryTriggerInteraction.Ignore);
+            // 1. Yukarýdan (30m) aþaðýya ýþýn gönder: Eðer en üstte Dað (MountainWallGenerator) varsa bu noktayý ANINDA REDDET!
+            RaycastHit[] hits = Physics.RaycastAll(new Vector3(tx, 30f, tz), Vector3.down, 45f, ~0, QueryTriggerInteraction.Ignore);
             float bestFloorY = -999f;
             Collider floorCol = null;
+            bool hitMountain = false;
 
             for (int h = 0; h < hits.Length; h++)
             {
@@ -449,18 +509,24 @@ public class EnemySpawner : MonoBehaviour
                 if (c == null || c.isTrigger) continue;
                 if (c.GetComponentInParent<PlayerStats>() != null) continue;
                 if (c.GetComponentInParent<Enemy>() != null) continue;
-                if (c.GetComponentInParent<MountainWallGenerator>() != null) continue;
+
+                // Noktanýn izdüþümünde dað mesh'i veya sýnýr bariyeri varsa burada doðamaz!
+                if (c.GetComponentInParent<MountainWallGenerator>() != null || c.gameObject.name.Contains("BoundaryBarrier"))
+                {
+                    hitMountain = true;
+                    break;
+                }
+
                 if (c.GetComponentInParent<RockCliffSupportGenerator>() != null) continue;
 
-                // Sadece düz zemin ve rampalarý kabul et (dik duvarlarý ve daðlarý reddet)
-                if (hits[h].normal.y >= 0.72f && hits[h].point.y > bestFloorY && hits[h].point.y <= 14.5f)
+                if (hits[h].normal.y >= 0.75f && hits[h].point.y > bestFloorY && hits[h].point.y <= 14.5f)
                 {
                     bestFloorY = hits[h].point.y;
                     floorCol = c;
                 }
             }
 
-            if (floorCol == null) continue;
+            if (hitMountain || floorCol == null) continue;
 
             Vector3 candidate = new Vector3(tx, bestFloorY + 0.15f, tz);
 
@@ -477,8 +543,8 @@ public class EnemySpawner : MonoBehaviour
             }
             if (insideSafeZone) continue;
 
-            // 3. Doðacaðý noktada duvar, kaya, aðaç veya rampa yan duvarý var mý kontrol et (Ýçinde doðmasýný engeller!)
-            Collider[] overlaps = Physics.OverlapSphere(candidate + Vector3.up * 0.9f, 0.65f, ~0, QueryTriggerInteraction.Ignore);
+            // 3. Doðacaðý noktada dað yamacý, duvar, kaya veya aðaç var mý kontrol et (Yarýçap 1.25m olarak geniþletildi)
+            Collider[] overlaps = Physics.OverlapSphere(candidate + Vector3.up * 1.0f, 1.25f, ~0, QueryTriggerInteraction.Ignore);
             bool blockedByWallOrProp = false;
             for (int k = 0; k < overlaps.Length; k++)
             {
@@ -499,8 +565,21 @@ public class EnemySpawner : MonoBehaviour
             }
         }
 
-        // Hiçbir yer bulunamazsa oyuncunun kendi zemin yüksekliðinde güvenli bir nokta döndür
-        return new Vector3(center.x + spawnRadius, Mathf.Max(0.5f, center.y + 0.2f), center.z);
+        // YEDEK (FALLBACK) NOKTA: Asla harita dýþýna (+spawnRadius) taþmaz, her zaman harita merkezine (0,0) doðru güvenli alanda doðurur!
+        Vector3 dirToArenaCenter = (Vector3.zero - new Vector3(center.x, 0f, center.z)).normalized;
+        if (dirToArenaCenter.sqrMagnitude < 0.01f) dirToArenaCenter = Vector3.forward;
+
+        float fallbackX = Mathf.Clamp(center.x + dirToArenaCenter.x * 16f, -SAFE_ARENA_LIMIT, SAFE_ARENA_LIMIT);
+        float fallbackZ = Mathf.Clamp(center.z + dirToArenaCenter.z * 16f, -SAFE_ARENA_LIMIT, SAFE_ARENA_LIMIT);
+        float fallbackY = Mathf.Max(0.5f, center.y + 0.2f);
+
+        if (Physics.Raycast(new Vector3(fallbackX, 25f, fallbackZ), Vector3.down, out RaycastHit fbHit, 35f, ~0, QueryTriggerInteraction.Ignore))
+        {
+            if (fbHit.collider != null && fbHit.collider.GetComponentInParent<MountainWallGenerator>() == null)
+                fallbackY = fbHit.point.y + 0.2f;
+        }
+
+        return new Vector3(fallbackX, fallbackY, fallbackZ);
     }
 
     private void CountAlivePlayers()

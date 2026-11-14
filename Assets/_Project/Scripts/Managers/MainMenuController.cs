@@ -1321,7 +1321,7 @@ public class MainMenuController : MonoBehaviour
             customSoulIconSprite = installer.soulCurrencyIcon;
         }
 
-        // Eğer sahnede zaten kuruluysa hiçbir objenin konumunu, boyutunu veya anchor'ını EZME! Sadece referansları bağla.
+        // Sahnedeki mevcut objelerin yerini, boyutunu veya scale'ini ASLA ezmez; sadece eksik referans varsa bağlar!
         Transform rightInfoBox = characterInspectPanel.transform.Find("Modern_StatsInfoBox");
         if (rightInfoBox != null)
         {
@@ -1347,6 +1347,21 @@ public class MainMenuController : MonoBehaviour
                 upgradeButtonSoulIconImage = upgradeCharacterButton.transform.Find("UpgradeSoul_Icon")?.GetComponent<Image>();
             if (upgradeButtonCostValueText == null)
                 upgradeButtonCostValueText = upgradeCharacterButton.transform.Find("UpgradeSoul_CostText")?.GetComponent<TextMeshProUGUI>();
+
+            // "GELİŞTİR" yazısının sağdaki Ruh İkonuna (R harfine) binmesini engelleyen güvenli alan ayarı:
+            // (Sadece yazı kutusu tam genişlikte [0,0] kalmışsa sola çeker; senin elinle yaptığın özel ayarı bozmaz!)
+            if (upgradeCharacterButtonText != null)
+            {
+                RectTransform txtRT = upgradeCharacterButtonText.GetComponent<RectTransform>();
+                if (txtRT != null && txtRT.offsetMax.x > -45f)
+                {
+                    txtRT.anchorMin = new Vector2(0f, 0f);
+                    txtRT.anchorMax = new Vector2(1f, 1f);
+                    txtRT.offsetMin = new Vector2(14f, 4f);
+                    txtRT.offsetMax = new Vector2(-72f, -4f); // Sağdaki Ruh ikonu ve sayı için 72px boşluk bırakır, GELİŞTİR sola kayar!
+                    upgradeCharacterButtonText.alignment = TextAlignmentOptions.Center;
+                }
+            }
 
             BindButton(upgradeCharacterButton, OnClickUpgradeInspectedCharacter);
         }
@@ -1486,14 +1501,19 @@ public class MainMenuController : MonoBehaviour
             masterySliderFilledSegmentsImage.fillAmount = MetaProgressionManager.GetSegmentedBarFillAmount(masteryLvl);
         }
 
-        // GELİŞTİR BUTONU: Sol tarafta sadece "GELİŞTİR", sağında [Ruh İkonu] ve yanında sadece [Sayı]!
         if (upgradeCharacterButton != null && upgradeCharacterButtonText != null)
         {
             LocalizationManager.EnsureFontSupportForText(upgradeCharacterButtonText);
             bool isMax = masteryLvl >= MetaProgressionManager.MAX_CHARACTER_MASTERY_LEVEL;
+            RectTransform txtRT = upgradeCharacterButtonText.GetComponent<RectTransform>();
 
             if (isMax)
             {
+                if (txtRT != null)
+                {
+                    txtRT.offsetMin = new Vector2(10f, 4f);
+                    txtRT.offsetMax = new Vector2(-10f, -4f);
+                }
                 upgradeCharacterButtonText.text = LocalizationManager.Get("BTN_UPGRADE_MAX");
                 upgradeCharacterButtonText.color = new Color(0.45f, 1f, 0.65f, 1f);
                 upgradeCharacterButton.interactable = false;
@@ -1503,6 +1523,13 @@ public class MainMenuController : MonoBehaviour
             }
             else
             {
+                // Yazının sağdaki ruh ikonuna binmemesi için sağdan -72px boşluk bırakarak sola yaslar!
+                if (txtRT != null && txtRT.offsetMax.x > -45f)
+                {
+                    txtRT.offsetMin = new Vector2(14f, 4f);
+                    txtRT.offsetMax = new Vector2(-72f, -4f);
+                }
+
                 int nextCost = MetaProgressionManager.GetUpgradeCostForNextLevel(chosen);
                 bool canAfford = MetaProgressionManager.TotalSouls >= nextCost;
 

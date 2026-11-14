@@ -1168,8 +1168,11 @@ public class Enemy : MonoBehaviour
         if (targetPrefab == null) targetPrefab = gold;
         if (targetPrefab != null)
         {
-            // Prefabın kendi dik açısını (X: -90) koruyarak oluştur!
-            GameObject coinObj = Instantiate(targetPrefab, spawnPos, targetPrefab.transform.rotation);
+            // SIFIR-GC OPTİMİZASYONU: Instantiate yerine ObjectPoolManager kullanıyoruz!
+            GameObject coinObj = ObjectPoolManager.Instance != null
+                ? ObjectPoolManager.Instance.Spawn(targetPrefab, spawnPos, targetPrefab.transform.rotation)
+                : Instantiate(targetPrefab, spawnPos, targetPrefab.transform.rotation);
+
             GoldPickup pickup = coinObj.GetComponentInChildren<GoldPickup>();
             if (pickup == null) pickup = coinObj.AddComponent<GoldPickup>();
             pickup.ConfigureDrop(type, value, owner);
@@ -1180,7 +1183,7 @@ public class Enemy : MonoBehaviour
             {
                 if (GameManager.Instance != null) GameManager.Instance.AddSharedGold(value);
             }
-            else if (owner != null)
+            else if (owner != null && owner.isLocalPlayer)
             {
                 owner.AddPersonalGold(value);
             }
@@ -1252,11 +1255,21 @@ public class Enemy : MonoBehaviour
             return;
         }
 
-        // 2. ORTAK KASA (JACKPOT) ALTINI (Singleplayer ve Multiplayer'da aynı oranda düşer!)
+        // MULTIPLAYER SENKRONİZASYONU: Düşmanın NetId'sine göre deterministik zar atıyoruz ki
+        // 4 oyuncunun ekranında da aynı düşmandan birebir aynı altınlar düşsün!
+        int netId = NetworkManager.GetEnemyNetId(this);
+        int deterministicSeed = netId > 0
+            ? (netId * 73856093)
+            : Mathf.RoundToInt((transform.position.x * 100f) + (transform.position.z * 1000f));
+
+        float sharedRoll = Mathf.Abs(Mathf.Sin(deterministicSeed * 12.9898f) * 43758.5453f) % 1f;
+        float personalRoll = Mathf.Abs(Mathf.Sin((deterministicSeed + 17) * 78.233f) * 43758.5453f) % 1f;
+
+        // 2. ORTAK KASA (JACKPOT) ALTINI (Kim toplarsa toplasın 4 oyuncuda birden ortak kasayı artırır!)
         float killerLuck = killer != null ? Mathf.Max(0f, killer.luck) : 0f;
         float effectiveSharedChance = isElite ? 1.0f : Mathf.Clamp(sharedJackpotDropChance + (killerLuck * 0.003f), 0.80f, 0.98f);
 
-        if (Random.value <= effectiveSharedChance)
+        if (sharedRoll <= effectiveSharedChance)
         {
             int sharedEliteMult = isElite ? 3 : 1;
             int sharedVal = (baseSharedJackpotGoldDrop + (spawnedDifficultyLevel * 3)) * sharedEliteMult;
@@ -1264,14 +1277,14 @@ public class Enemy : MonoBehaviour
             SpawnSingleGoldCoin(sPrefab, offsetPos, GoldPickupType.SharedJackpotGold, sharedVal, null);
         }
 
-        // 3. ŞAHSİ MAĞAZA ALTINI
+        // 3. KİŞİSEL MAĞAZA ALTINI (Sadece düşmanı öldüren oyuncuya [killer] aittir ve sadece onun kişisel altınını artırır!)
         bool shouldDropPersonalGold = isElite;
         if (!shouldDropPersonalGold)
         {
             int droughtCount = (killer != null && playerKillsWithoutPersonalGold.TryGetValue(killer, out int c)) ? c : 0;
             float effectivePersonalChance = Mathf.Clamp(personalGoldDropChance + (droughtCount * 0.18f), 0.45f, 0.90f);
 
-            if (droughtCount >= 2 || Random.value <= effectivePersonalChance)
+            if (droughtCount >= 2 || personalRoll <= effectivePersonalChance)
             {
                 shouldDropPersonalGold = true;
             }
@@ -1284,7 +1297,13 @@ public class Enemy : MonoBehaviour
             int personalEliteMult = isElite ? 2 : 1;
             int personalVal = (basePersonalGoldDrop + (spawnedDifficultyLevel * 2)) * personalEliteMult;
             Vector3 personalPos = transform.position + new Vector3(-0.35f, 0.45f, -0.35f);
-            SpawnSingleGoldCoin(pPrefab, personalPos, GoldPickupType.PersonalStoreGold, personalVal, killer);
+
+            // Sadece öldüren oyuncunun kendi ekranında (veya Singleplayer'da) kişisel altın objesi oluşur;
+            // böylece arkadaşının ekranını senin kişisel altınların kirletmez ve sadece sende artar!
+            if (killer == null || killer.isLocalPlayer || (GameSessionManager.Instance != null && !GameSessionManager.Instance.isMultiplayer))
+            {
+                SpawnSingleGoldCoin(pPrefab, personalPos, GoldPickupType.PersonalStoreGold, personalVal, killer);
+            }
         }
         else if (killer != null)
         {
@@ -1407,5 +1426,58 @@ public class Enemy : MonoBehaviour
                 nextAttackTime = Time.time + attackCooldown;
             }
         }
+    }
+
+    private bool isRepositioning = false;
+
+    public void SmoothRepositionTo(Vector3 newSafePos)
+    {
+        if (isDead || isBoss || isTreasureGoblin || isRepositioning || !gameObject.activeInHierarchy) return;
+        StartCoroutine(SmoothRepositionRoutine(newSafePos));
+    }
+
+    private System.Collections.IEnumerator SmoothRepositionRoutine(Vector3 newSafePos)
+    {
+        isRepositioning = true;
+        Vector3 originalScale = transform.localScale;
+        Vector3 startPos = transform.position;
+
+        if (rb != null) rb.linearVelocity = Vector3.zero;
+        SpawnDeathExplosionVFX(); // Eski yerinde hafif toz/duman bırakır
+
+        // 1. AŞAMA: Eski yerinde 0.28 saniyede toprağa gömülerek küçül
+        float t = 0f;
+        while (t < 0.28f)
+        {
+            if (isDead) yield break;
+            t += Time.deltaTime;
+            float p = Mathf.SmoothStep(0f, 1f, t / 0.28f);
+            transform.position = startPos + Vector3.down * (p * 1.1f);
+            transform.localScale = Vector3.Lerp(originalScale, Vector3.zero, p);
+            yield return null;
+        }
+
+        // 2. AŞAMA: Yeni güvenli noktaya (toprağın biraz altına) taşı ve duman çıkar
+        transform.position = newSafePos + Vector3.down * 1.1f;
+        lastCheckedPos = newSafePos;
+        stuckAgainstWallTimer = 0f;
+        wasClimbingWallLastTick = false;
+        SpawnDeathExplosionVFX();
+
+        // 3. AŞAMA: Yeni yerinde 0.35 saniyede topraktan yukarı doğru pürüzsüzce çık!
+        t = 0f;
+        while (t < 0.35f)
+        {
+            if (isDead) yield break;
+            t += Time.deltaTime;
+            float p = Mathf.SmoothStep(0f, 1f, t / 0.35f);
+            transform.position = Vector3.Lerp(newSafePos + Vector3.down * 1.1f, newSafePos, p);
+            transform.localScale = Vector3.Lerp(Vector3.zero, originalScale, p);
+            yield return null;
+        }
+
+        transform.position = newSafePos;
+        transform.localScale = originalScale;
+        isRepositioning = false;
     }
 }

@@ -424,47 +424,51 @@ public class PlayerStats : MonoBehaviour
         }
     }
 
+    private static ParticleSystem sharedPlayerBloodPS;
+
     private void SpawnPlayerBloodVFX()
     {
+        if (sharedPlayerBloodPS == null)
+        {
+            GameObject bloodObj = new GameObject("Global_SharedPlayerBlood_VFX");
+            sharedPlayerBloodPS = bloodObj.AddComponent<ParticleSystem>();
+
+            var main = sharedPlayerBloodPS.main;
+            main.loop = false;
+            main.playOnAwake = false;
+            main.maxParticles = 1000;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.18f, 0.32f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(3.5f, 6.5f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.10f, 0.18f);
+            main.gravityModifier = 2.2f;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(0.90f, 0.05f, 0.07f, 1f),
+                new Color(0.50f, 0.02f, 0.03f, 1f)
+            );
+
+            var emission = sharedPlayerBloodPS.emission;
+            emission.enabled = false;
+
+            var shape = sharedPlayerBloodPS.shape;
+            shape.shapeType = ParticleSystemShapeType.Sphere;
+            shape.radius = 0.18f;
+
+            var sizeOverLifetime = sharedPlayerBloodPS.sizeOverLifetime;
+            sizeOverLifetime.enabled = true;
+            sizeOverLifetime.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 1f, 1f, 0f));
+
+            var renderer = bloodObj.GetComponent<ParticleSystemRenderer>();
+            renderer.renderMode = ParticleSystemRenderMode.Billboard;
+            Shader sh = Shader.Find("Sprites/Default");
+            if (sh == null) sh = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            renderer.sharedMaterial = new Material(sh);
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+
         Vector3 bloodPos = transform.position + Vector3.up * 1.15f + Random.insideUnitSphere * 0.15f;
-        GameObject bloodObj = new GameObject("VFX_PlayerBlood");
-        bloodObj.transform.position = bloodPos;
-
-        ParticleSystem ps = bloodObj.AddComponent<ParticleSystem>();
-        var main = ps.main;
-        main.loop = false;
-        main.playOnAwake = false;
-        main.startLifetime = new ParticleSystem.MinMaxCurve(0.18f, 0.32f);
-        main.startSpeed = new ParticleSystem.MinMaxCurve(3.5f, 6.5f);
-        main.startSize = new ParticleSystem.MinMaxCurve(0.10f, 0.18f);
-        main.gravityModifier = 2.2f;
-        main.simulationSpace = ParticleSystemSimulationSpace.World;
-        main.startColor = new ParticleSystem.MinMaxGradient(
-            new Color(0.90f, 0.05f, 0.07f, 1f),
-            new Color(0.50f, 0.02f, 0.03f, 1f)
-        );
-
-        var emission = ps.emission;
-        emission.rateOverTime = 0f;
-        emission.SetBursts(new ParticleSystem.Burst[] { new ParticleSystem.Burst(0f, 12) });
-
-        var shape = ps.shape;
-        shape.shapeType = ParticleSystemShapeType.Sphere;
-        shape.radius = 0.18f;
-
-        var sizeOverLifetime = ps.sizeOverLifetime;
-        sizeOverLifetime.enabled = true;
-        sizeOverLifetime.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 1f, 1f, 0f));
-
-        var renderer = bloodObj.GetComponent<ParticleSystemRenderer>();
-        renderer.renderMode = ParticleSystemRenderMode.Billboard;
-        Shader sh = Shader.Find("Sprites/Default");
-        if (sh == null) sh = Shader.Find("Universal Render Pipeline/Particles/Unlit");
-        renderer.sharedMaterial = new Material(sh);
-        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-
-        ps.Play();
-        Destroy(bloodObj, 0.45f);
+        sharedPlayerBloodPS.transform.position = bloodPos;
+        sharedPlayerBloodPS.Emit(12);
     }
 
     public void TakeSafeZonePenaltyDamage(float penaltyDamage)
