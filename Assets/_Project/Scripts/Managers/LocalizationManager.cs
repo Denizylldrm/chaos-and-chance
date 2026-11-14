@@ -18,6 +18,7 @@ public static class LocalizationManager
     public static Action OnLanguageChanged;
 
     private static readonly Dictionary<string, string> dictionary = new Dictionary<string, string>();
+    private static readonly Dictionary<string, string> englishFallbackDictionary = new Dictionary<string, string>();
     private static bool isInitialized = false;
     private static bool fallbackFontsInitialized = false;
     private static readonly List<TMP_FontAsset> runtimeFallbackFonts = new List<TMP_FontAsset>();
@@ -28,7 +29,10 @@ public static class LocalizationManager
         if (isInitialized) return;
         isInitialized = true;
 
-        EnsureGlobalTMPFallbackFonts();
+        if (Application.isPlaying)
+        {
+            EnsureGlobalTMPFallbackFonts();
+        }
 
         if (PlayerPrefs.HasKey("SelectedLanguage"))
         {
@@ -39,7 +43,10 @@ public static class LocalizationManager
         else
         {
             CurrentLanguage = DetectSystemLanguage();
-            PlayerPrefs.SetString("SelectedLanguage", CurrentLanguage);
+            if (Application.isPlaying)
+            {
+                PlayerPrefs.SetString("SelectedLanguage", CurrentLanguage);
+            }
         }
 
         LoadLanguage(CurrentLanguage);
@@ -52,11 +59,14 @@ public static class LocalizationManager
 
         try
         {
+            // 1. Yunanca (GR), Rusça (RU) ve Tüm Avrupa Dilleri İçin Geniş Kapsamlı Sistem Fontları (Arial, Segoe UI, Tahoma)
+            // 2. Çince (ZH_CN, ZH_TW), Japonca (JA) ve Korece (KO) İçin CJK Fontları
             string[] targetFilePrefixes =
             {
+                "arial", "segoeui", "tahoma", "calibri", "verdana",
                 "msyh", "msjh", "simsun", "simhei", "deng",
                 "malgun", "msgothic", "yugoth", "meiryo", "gulim",
-                "pingfang", "hiragino", "applesdgothic"
+                "pingfang", "hiragino", "applesdgothic", "notosans"
             };
 
             string[] osFontPaths = Font.GetPathsToOSFonts();
@@ -70,12 +80,12 @@ public static class LocalizationManager
                     if (string.IsNullOrEmpty(path)) continue;
 
                     string fileName = Path.GetFileNameWithoutExtension(path).ToLowerInvariant();
-                    if (fileName.StartsWith(prefix) && !fileName.EndsWith("bd") && !fileName.EndsWith("bi") && !fileName.EndsWith("l"))
+                    if (fileName.StartsWith(prefix) && !fileName.EndsWith("bd") && !fileName.EndsWith("bi") && !fileName.EndsWith("i") && !fileName.EndsWith("l"))
                     {
                         if (addedCategories.Contains(prefix)) break;
 
                         Font fileFont = new Font(path);
-                        if (TryRegisterDynamicFallbackFont(fileFont, $"CJK_File_{fileName}"))
+                        if (TryRegisterDynamicFallbackFont(fileFont, $"Fallback_File_{fileName}"))
                         {
                             addedCategories.Add(prefix);
                             break;
@@ -86,6 +96,7 @@ public static class LocalizationManager
 
             string[] osKeywords =
             {
+                "Arial", "Segoe UI", "Tahoma",
                 "Microsoft YaHei", "Microsoft JhengHei", "SimSun", "SimHei",
                 "Malgun Gothic", "Yu Gothic", "MS Gothic", "Meiryo",
                 "PingFang", "Hiragino Sans", "Apple SD Gothic"
@@ -101,16 +112,26 @@ public static class LocalizationManager
 
                     if (inst.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0 &&
                         inst.IndexOf("Bold", StringComparison.OrdinalIgnoreCase) < 0 &&
+                        inst.IndexOf("Italic", StringComparison.OrdinalIgnoreCase) < 0 &&
                         inst.IndexOf("Kalın", StringComparison.OrdinalIgnoreCase) < 0 &&
                         inst.IndexOf("Light", StringComparison.OrdinalIgnoreCase) < 0)
                     {
                         Font dynFont = Font.CreateDynamicFontFromOSFont(inst, 36);
-                        if (TryRegisterDynamicFallbackFont(dynFont, $"CJK_OS_{keyword}"))
+                        if (TryRegisterDynamicFallbackFont(dynFont, $"Fallback_OS_{keyword}"))
                         {
                             break;
                         }
                     }
                 }
+            }
+
+            // Unity'nin kendi içindeki LiberationSans fontunu da en üst sıraya yedek olarak bağla (Yunanca/Kiril desteği vardır)
+            TMP_FontAsset libSans = Resources.Load<TMP_FontAsset>("Fonts & Materials/LiberationSans SDF");
+            if (libSans != null && !runtimeFallbackFonts.Contains(libSans))
+            {
+                runtimeFallbackFonts.Insert(0, libSans);
+                if (TMP_Settings.fallbackFontAssets != null && !TMP_Settings.fallbackFontAssets.Contains(libSans))
+                    TMP_Settings.fallbackFontAssets.Insert(0, libSans);
             }
         }
         catch { }
@@ -133,7 +154,7 @@ public static class LocalizationManager
             tmpFallback.name = assetName;
             tmpFallback.atlasPopulationMode = AtlasPopulationMode.Dynamic;
             tmpFallback.isMultiAtlasTexturesEnabled = true;
-            tmpFallback.TryAddCharacters("简体中文繁體中文日本語한국어语言語言言語언어返回設定设置설정");
+            tmpFallback.TryAddCharacters("ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩαβγδεζηθικλμνξοπρστυφχψωАБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдеёжзийклмнопрстуфхцчшщъыьэюя简体中文繁體中文日本語한국어语言語言言語언어返回設定设置설정");
 
             runtimeFallbackFonts.Add(tmpFallback);
 
@@ -141,6 +162,16 @@ public static class LocalizationManager
             {
                 TMP_Settings.fallbackFontAssets.Add(tmpFallback);
             }
+
+            TMP_FontAsset defaultFont = TMP_Settings.defaultFontAsset;
+            if (defaultFont != null)
+            {
+                if (defaultFont.fallbackFontAssetTable == null)
+                    defaultFont.fallbackFontAssetTable = new List<TMP_FontAsset>();
+                if (!defaultFont.fallbackFontAssetTable.Contains(tmpFallback))
+                    defaultFont.fallbackFontAssetTable.Add(tmpFallback);
+            }
+
             return true;
         }
         catch
@@ -151,9 +182,10 @@ public static class LocalizationManager
 
     private static void PrewarmCurrentLanguageCharacters()
     {
-        if (!Application.isPlaying || runtimeFallbackFonts.Count == 0) return;
+        if (!Application.isPlaying) return;
+        EnsureGlobalTMPFallbackFonts();
 
-        StringBuilder sb = new StringBuilder(2048);
+        StringBuilder sb = new StringBuilder(4096);
         foreach (var kvp in dictionary)
         {
             if (!string.IsNullOrEmpty(kvp.Value))
@@ -166,22 +198,63 @@ public static class LocalizationManager
         for (int i = 0; i < runtimeFallbackFonts.Count; i++)
         {
             TMP_FontAsset fb = runtimeFallbackFonts[i];
-            if (fb != null)
+            if (fb != null && fb.atlasPopulationMode == AtlasPopulationMode.Dynamic)
             {
-                fb.TryAddCharacters(allChars);
+                fb.TryAddCharacters(allChars, out _);
             }
         }
+    }
+
+    // Bir metnin içindeki karakterlerin mevcut font veya fallback fontlarında olup olmadığını kontrol eder
+    private static bool CanRenderTextWithCurrentFonts(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return true;
+
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            if (c <= 127 || char.IsWhiteSpace(c) || char.IsPunctuation(c) || char.IsSymbol(c)) continue;
+
+            // Türkçe ve Batı Avrupa karakterleri zaten ana fontta veya ilk yedekte var
+            if ("ÇĞİÖŞÜçğıöşüÄÖÜäöüßÁÉÍÓÚáéíóúÀÈÌÒÙàèìòùÂÊÎÔÛâêîôûÃÕãõÑñ".IndexOf(c) >= 0)
+                continue;
+
+            bool foundInAny = false;
+            TMP_FontAsset defFont = TMP_Settings.defaultFontAsset;
+            if (defFont != null && defFont.HasCharacter(c, true, true))
+            {
+                foundInAny = true;
+            }
+            else
+            {
+                for (int f = 0; f < runtimeFallbackFonts.Count; f++)
+                {
+                    TMP_FontAsset fb = runtimeFallbackFonts[f];
+                    if (fb == null) continue;
+                    if (fb.atlasPopulationMode == AtlasPopulationMode.Dynamic)
+                    {
+                        fb.TryAddCharacters(c.ToString(), out _);
+                    }
+                    if (fb.HasCharacter(c, false, true))
+                    {
+                        foundInAny = true;
+                        break;
+                    }
+                }
+            }
+
+            if (!foundInAny) return false;
+        }
+        return true;
     }
 
     public static void EnsureFontSupportForText(TMP_Text textComponent)
     {
         if (textComponent == null) return;
 
-        // 1. SENİN PROJECT SETTINGS -> TEXTMESH PRO -> DEFAULT FONT ASSET'E KOYDUĞUN FONTU OTOMATİK ATA!
         TMP_FontAsset defaultFont = TMP_Settings.defaultFontAsset;
         if (defaultFont != null && textComponent.font != defaultFont)
         {
-            // Eğer üzerindeki font eski LiberationSans ise veya boşsa anında yeni Default Font'a geçir!
             if (textComponent.font == null || textComponent.font.name.Contains("LiberationSans"))
             {
                 textComponent.font = defaultFont;
@@ -191,7 +264,6 @@ public static class LocalizationManager
         if (!Application.isPlaying) return;
         EnsureGlobalTMPFallbackFonts();
 
-        // 2. Çince/Japonca/Korece/Rusça gibi özel karakterler için yedek (Fallback) tabloyu bağla
         TMP_FontAsset font = textComponent.font;
         if (font != null && runtimeFallbackFonts.Count > 0)
         {
@@ -202,7 +274,7 @@ public static class LocalizationManager
             for (int i = 0; i < runtimeFallbackFonts.Count; i++)
             {
                 TMP_FontAsset fb = runtimeFallbackFonts[i];
-                if (fb != null && !font.fallbackFontAssetTable.Contains(fb))
+                if (fb != null && fb != font && !font.fallbackFontAssetTable.Contains(fb))
                 {
                     font.fallbackFontAssetTable.Add(fb);
                     addedAny = true;
@@ -225,6 +297,12 @@ public static class LocalizationManager
         {
             if (t == null) continue;
             EnsureFontSupportForText(t);
+
+            LocalizedText loc = t.GetComponent<LocalizedText>();
+            if (loc != null)
+            {
+                loc.UpdateText();
+            }
 
             if (t.text == Get("LANG_NAME"))
             {
@@ -309,8 +387,19 @@ public static class LocalizationManager
     private static void LoadLanguage(string langCode)
     {
         dictionary.Clear();
-        if (langCode != "EN") FillLanguageData("EN");
-        FillLanguageData(langCode);
+        englishFallbackDictionary.Clear();
+
+        FillLanguageData("EN");
+        foreach (var kvp in dictionary)
+        {
+            englishFallbackDictionary[kvp.Key] = kvp.Value;
+        }
+
+        if (langCode != "EN")
+        {
+            FillLanguageData(langCode);
+        }
+
         PrewarmCurrentLanguageCharacters();
     }
 
@@ -339,7 +428,6 @@ public static class LocalizationManager
 
     private static void FillLanguageData(string l)
     {
-
         Reg(l, "PASSIVE_ARCH",
             "Pasif: +%25 Altın Kazancı, +4m Mıknatıs ve +15 Şans", "Passive: +25% Gold Gain, +4m Magnet & +15 Luck", "Passiva: +25% Oro, +4m Magnete e +15 Fortuna", "Passif : +25% Or, +4m Aimant et +15 Chance", "Passiv: +25% Gold, +4m Magnet & +15 Glück", "Παθητικό: +25% Χρυσός, +4m Μαγνήτης & +15 Τύχη",
             "Пассив: +25% Золота, +4м Магнит и +15 Удачи", "被动：+25% 金币获取，+4米磁铁 & +15 幸运", "被動：+25% 金幣獲取，+4米磁鐵 & +15 幸運", "Pasiva: +25% Oro, +4m Imán y +15 Suerte", "Passiva: +25% Ouro, +4m Ímã e +15 Sorte", "パッシブ: ゴールド+25%、磁力+4m、運+15", "패시브: 골드 획득 +25%, 자석 +4m & 행운 +15");
@@ -362,10 +450,38 @@ public static class LocalizationManager
             "Pasif: Ağır Keskin Nişancı (+%15 Kritik Şansı ve x2.0 Kritik Hasar)", "Passive: Heavy Sniper (+15% Crit Chance & x2.0 Crit Damage)", "Passiva: Cecchino Pesante (+15% Critico e Danno Critico x2.0)", "Passif : Sniper Lourd (+15% Critique et Dégâts Crit. x2.0)", "Passiv: Scharfschütze (+15% Krit-Chance & x2.0 Krit-Schaden)", "Παθητικό: Ελεύθερος Σκοπευτής (+15% Κρίσιμο & x2.0 Ζημιά)",
             "Пассив: Тяжелый снайпер (+15% Шанс крита и x2.0 Крит. урон)", "被动：重型狙击（+15% 暴击率 & x2.0 暴击伤害）", "被動：重型狙擊（+15% 暴擊率 & x2.0 暴擊傷害）", "Pasiva: Francotirador (+15% Crítico y Daño Crítico x2.0)", "Passiva: Sniper Pesado (+15% Crítico e Dano Crítico x2.0)", "パッシブ: 重狙撃兵 (会心率+15% & 会心威力x2.0)", "패시브: 중장비 저격수 (치명타 확률 +15% & 치명타 피해 x2.0)");
 
-
         Reg(l, "LANG_NAME",
-            "TÜRKÇE", "ENGLISH", "ITALIANO", "FRANÇAIS", "DEUTSCH", "ΕΛΛΗΝΙΚΑ",
-            "РУССКИЙ", "简体中文", "繁體中文", "ESPAÑOL", "PORTUGUÊS", "日本語", "한국어");
+            "TÜRKÇE", "ENGLISH", "ITALIANO", "FRANÇAIS", "DEUTSCH", "ΕΛΛΗΝΙΚΑ (GREEK)",
+            "РУССКИЙ (RUSSIAN)", "简体中文 (CHINESE)", "繁體中文 (TRAD. CHINESE)", "ESPAÑOL", "PORTUGUÊS", "日本語 (JAPANESE)", "한국어 (KOREAN)");
+
+        // Kalıcı Ruh (Meta-Progression) Anahtarları
+        Reg(l, "UI_SOUL_HEADER",
+            "RUH: {0}", "SOULS: {0}", "ANIME: {0}", "ÂMES : {0}", "SEELEN: {0}", "ΨΥΧΕΣ: {0}",
+            "ДУШИ: {0}", "灵魂: {0}", "靈魂: {0}", "ALMAS: {0}", "ALMAS: {0}", "ソウル: {0}", "영혼: {0}");
+        Reg(l, "BTN_UPGRADE_CHAR",
+            "GELİŞTİR ({0} RUH)", "UPGRADE ({0} SOULS)", "POTENZIA ({0} ANIME)", "AMÉLIORER ({0} ÂMES)", "AUFWERTEN ({0} SEELEN)", "ΑΝΑΒΑΘΜΙΣΗ ({0})",
+            "УЛУЧШИТЬ ({0} ДУШ)", "升级 ({0} 灵魂)", "升級 ({0} 靈魂)", "MEJORAR ({0} ALMAS)", "MELHORAR ({0} ALMAS)", "強化 ({0} ソウル)", "강화 ({0} 영혼)");
+        Reg(l, "BTN_UPGRADE_MAX",
+            "MAKS. SEVİYE", "MAX LEVEL", "LIV. MASSIMO", "NIVEAU MAX", "MAX. STUFE", "ΜΕΓ. ΕΠΙΠΕΔΟ",
+            "МАКС. УРОВЕНЬ", "已满级", "已滿級", "NIVEL MÁX.", "NÍVEL MÁX.", "最大レベル", "최대 레벨");
+        Reg(l, "CHAR_MASTERY_TIER",
+            "RUH SEVİYESİ: {0} / {1}", "SOUL TIER: {0} / {1}", "GRADO ANIMA: {0} / {1}", "RANG D'ÂME : {0} / {1}", "SEELENSTUFE: {0} / {1}", "ΕΠΙΠΕΔΟ ΨΥΧΗΣ: {0} / {1}",
+            "УРОВЕНЬ ДУШИ: {0} / {1}", "灵魂阶级: {0} / {1}", "靈魂階級: {0} / {1}", "NIVEL DE ALMA: {0} / {1}", "NÍVEL DE ALMA: {0} / {1}", "ソウルランク: {0} / {1}", "영혼 등급: {0} / {1}");
+        Reg(l, "UI_SOULS_EARNED_MATCH",
+            "Kazanılan Kalıcı Ruh: <color=#7CE8FF>+{0}</color> <size=82%>(Boss: +{1} | Altın Dönüşümü: +{2})</size>",
+            "Permanent Souls Earned: <color=#7CE8FF>+{0}</color> <size=82%>(Boss: +{1} | Gold Conv: +{2})</size>",
+            "Anime Permanenti: <color=#7CE8FF>+{0}</color> <size=82%>(Boss: +{1} | Oro: +{2})</size>",
+            "Âmes Permanentes : <color=#7CE8FF>+{0}</color> <size=82%>(Boss : +{1} | Or : +{2})</size>",
+            "Erhaltene Seelen: <color=#7CE8FF>+{0}</color> <size=82%>(Boss: +{1} | Gold: +{2})</size>",
+            "Ψυχές: <color=#7CE8FF>+{0}</color> <size=82%>(Boss: +{1} | Χρυσός: +{2})</size>",
+            "Получено душ: <color=#7CE8FF>+{0}</color> <size=82%>(Босс: +{1} | Золото: +{2})</size>",
+            "获得永久灵魂: <color=#7CE8FF>+{0}</color> <size=82%>(首领: +{1} | 金币转化: +{2})</size>",
+            "獲得永久靈魂: <color=#7CE8FF>+{0}</color> <size=82%>(首領: +{1} | 金幣轉化: +{2})</size>",
+            "Almas Ganadas: <color=#7CE8FF>+{0}</color> <size=82%>(Jefe: +{1} | Oro: +{2})</size>",
+            "Almas Ganhas: <color=#7CE8FF>+{0}</color> <size=82%>(Chefe: +{1} | Ouro: +{2})</size>",
+            "獲得ソウル: <color=#7CE8FF>+{0}</color> <size=82%>(ボス: +{1} | ゴールド換算: +{2})</size>",
+            "획득한 영혼: <color=#7CE8FF>+{0}</color> <size=82%>(보스: +{1} | 골드 환산: +{2})</size>");
+
         Reg(l, "BTN_SETTINGS",
             "AYARLAR", "SETTINGS", "IMPOSTAZIONI", "PARAMÈTRES", "EINSTELLUNGEN", "ΡΥΘΜΙΣΕΙΣ",
             "НАСТРОЙКИ", "设置", "設定", "AJUSTES", "CONFIGURAÇÕES", "設定", "설정");
@@ -426,7 +542,7 @@ public static class LocalizationManager
             "ЗАКРЫТЬ", "关闭", "關閉", "CERRAR", "FECHAR", "閉じる", "닫기");
 
         Reg(l, "MP_CREATE_ROOM",
-            "ODA KUR", "CREATE ROOM", "CREA STANZA", "CRÉER SALON", "RAUM ERSTELLEN", "ΔΗΜΙΟΥΡΓΙΑ ΔΩΜΑΤΙΟΥ",
+            "ODA KUR", "CREATE ROOM", "CREA STANZA", "CRÉER SALON", "RAUM ERSTELLEN", "ΔΗΜΙΟΥΡΡΙΑ ΔΩΜΑΤΙΟΥ",
             "СОЗДАТЬ КОМНАТУ", "创建房间", "建立房間", "CREAR SALA", "CRIAR SALA", "ルーム作成", "방 만들기");
         Reg(l, "MP_FIND_ROOM",
             "ODA BUL", "FIND ROOM", "TROVA STANZA", "TROUVER SALON", "RAUM SUCHEN", "ΕΥΡΕΣΗ ΔΩΜΑΤΙΟΥ",
@@ -543,7 +659,6 @@ public static class LocalizationManager
             "Savaşçı", "Warrior", "Guerriero", "Guerrier", "Krieger", "Πολεμιστής",
             "Воин", "战士", "戰士", "Guerrero", "Guerreiro", "ウォリアー", "전사");
 
-        // Oyun İçi Altın, Boss ve Güvenli Bölge
         Reg(l, "UI_PERSONAL_GOLD",
             "ALTINIM: {0}", "MY GOLD: {0}", "MIO ORO: {0}", "MON OR : {0}", "MEIN GOLD: {0}", "Ο ΧΡΥΣΟΣ ΜΟΥ: {0}",
             "МОЕ ЗОЛОТО: {0}", "我的金币: {0}", "我的金幣: {0}", "MI ORO: {0}", "MEU OURO: {0}", "所持ゴールド: {0}", "내 골드: {0}");
@@ -573,7 +688,6 @@ public static class LocalizationManager
             "SÜRE DOLDU! ALANDAN ÇIK! (-{0} CAN/SN)", "TIME EXPIRED! LEAVE ZONE! (-{0} HP/S)", "TEMPO SCADUTO! ESCI DALLA ZONA! (-{0} PS/S)", "TEMPS ÉCOULÉ ! SORTEZ ! (-{0} PV/S)", "ZEIT ABGELAUFEN! ZONE VERLASSEN! (-{0} LP/S)", "ΤΕΛΟΣ ΧΡΟΝΟΥ! ΦΥΓΕΤΕ! (-{0} ΖΩΗ/Δ)",
             "ВРЕМЯ ВЫШЛО! ПОКИНЬТЕ ЗОНУ! (-{0} ОЗ/С)", "时间到！离开安全区！(-{0} 生命/秒)", "時間到！離開安全區！(-{0} 生命/秒)", "¡TIEMPO AGOTADO! ¡SAL DE LA ZONA! (-{0} PS/S)", "TEMPO ESGOTADO! SAIA DA ZONA! (-{0} PV/S)", "時間切れ！エリアから出ろ！(-{0} HP/秒)", "시간 초과! 구역을 벗어나세요! (-{0} HP/초)");
 
-        // Mağaza 3B Hologram Metinleri
         Reg(l, "STORE_LEVEL_HEADER",
             "SEVİYE {0}", "LEVEL {0}", "LIVELLO {0}", "NIVEAU {0}", "STUFE {0}", "ΕΠΙΠΕΔΟ {0}",
             "УРОВЕНЬ {0}", "等级 {0}", "等級 {0}", "NIVEL {0}", "NÍVEL {0}", "レベル {0}", "레벨 {0}");
@@ -656,7 +770,6 @@ public static class LocalizationManager
             "-{0}sn Atış Süresi", "-{0}s Fire Cooldown", "-{0}s Tempo di Tiro", "-{0}s Temps de Tir", "-{0}s Schusszeit", "-{0}δ Χρόνος Βολής",
             "-{0}с Перезарядка", "-{0}秒 射击冷却", "-{0}秒 射擊冷卻", "-{0}s Tiempo de Disparo", "-{0}s Tempo de Disparo", "-{0}秒 発射間隔", "-{0}초 발사 시간");
 
-        // TAB Ekranı Metinleri
         Reg(l, "TAB_STATS_TITLE",
             "İSTATİSTİKLER", "STATISTICS", "STATISTICHE", "STATISTIQUES", "STATISTIKEN", "ΣΤΑΤΙΣΤΙΚΑ",
             "СТАТИСТИКА", "属性统计", "屬性統計", "ESTADÍSTICAS", "ESTATÍSTICAS", "ステータス", "능력치 통계");
@@ -701,7 +814,7 @@ public static class LocalizationManager
             "Количество снарядов", "弹射物数量", "彈射物數量", "Proyectiles", "Projéteis", "発射数", "발사체 수");
         Reg(l, "TAB_STAT_MOVE_SPEED",
             "Karakter Hızı", "Move Speed", "Velocità Movimento", "Vitesse Déplacement", "Lauftempo", "Ταχύτητα Κίνησης",
-            "Скорость движения", "移动速度", "移動速度", "Velocidad de Movimiento", "Velocidade de Movimento", "移動速度", "이동 속도");
+            "Скорость движения", "移动速度", "移動速度", "Velocidad de Movimiento", "Velocidad de Movimento", "移動速度", "이동 속도");
         Reg(l, "TAB_STAT_PROJ_SIZE_SPD",
             "Mermi Boyutu & Hızı", "Projectile Size & Speed", "Dimensione e Vel. Colpo", "Taille & Vit. Projectile", "Projektilgröße & -tempo", "Μέγεθος & Ταχ. Βλήματος",
             "Размер и скор. снаряда", "弹射物大小 & 弹速", "彈射物大小 & 彈速", "Tamaño y Vel. Proyectil", "Tamanho e Vel. Projétil", "弾サイズ & 弾速", "발사체 크기 & 탄속");
@@ -721,7 +834,6 @@ public static class LocalizationManager
             "Altın Kazancı & Elit Hasarı", "Gold Gain & Elite Damage", "Guadagno Oro e Danno Elite", "Gain d'Or & Dégâts Élite", "Goldbonus & Elite-Schaden", "Κέρδος Χρυσού & Ελίτ",
             "Золото и урон по элите", "金币获取 & 精英伤害", "金幣獲取 & 精英傷害", "Ganancia Oro y Daño Élite", "Ganho Ouro e Dano Elite", "ゴールド獲得 & エリート威力", "골드 획득 & 엘리트 피해");
 
-        // Co-op Canlandırma (Revive), Spectator ve Game Over (13 Dil)
         Reg(l, "UI_REVIVE_ACTION",
             "Canlandır", "Revive", "Rianima", "Réanimer", "Wiederbeleben", "Αναζωογόνηση",
             "Оживить", "救援", "救援", "Revivir", "Reviver", "蘇生", "부활시키기");
@@ -747,7 +859,6 @@ public static class LocalizationManager
             "LOBİYE DÖN", "RETURN TO LOBBY", "TORNA ALLA LOBBY", "RETOUR AU SALON", "ZURÜCK ZUR LOBBY", "ΕΠΙΣΤΡΟΦΗ ΣΤΟ ΛΟΜΠΙ",
             "В ЛОББИ", "返回大厅", "返回大廳", "VOLVER AL SALÓN", "VOLTAR AO LOBBY", "ロビーへ戻る", "로비로 돌아가기");
 
-        // ESC Duraklatma Menüsü, Onay Kutusu ve Profesyonel Ayarlar (13 Dil)
         Reg(l, "PAUSE_TITLE",
             "OYUN DURAKLATILDI", "GAME PAUSED", "GIOCO IN PAUSA", "JEU EN PAUSE", "SPIEL PAUSIERT", "ΠΑΥΣΗ ΠΑΙΧΝΙΔΙΟΥ",
             "ПАУЗА", "游戏暂停", "遊戲暫停", "JUEGO EN PAUSA", "JOGO PAUSADO", "ポーズ", "일시정지");
@@ -770,7 +881,6 @@ public static class LocalizationManager
             "HAYIR", "NO", "NO", "NON", "NEIN", "ΟΧΙ",
             "НЕТ", "否", "否", "NO", "NÃO", "いいえ", "아니요");
 
-        // Ayarlar Satır Başlıkları
         Reg(l, "SET_RESOLUTION",
             "Ekran Çözünürlüğü", "Resolution", "Risoluzione", "Résolution", "Auflösung", "Ανάλυση",
             "Разрешение", "屏幕分辨率", "螢幕解析度", "Resolución", "Resolução", "解像度", "해상도");
@@ -822,7 +932,30 @@ public static class LocalizationManager
     {
         Init();
         if (string.IsNullOrEmpty(key)) return "";
-        return dictionary.TryGetValue(key, out string val) ? val : key;
+
+        if (dictionary.TryGetValue(key, out string val))
+        {
+            if (key == "LANG_NAME" && !CanRenderTextWithCurrentFonts(val))
+            {
+                return CurrentLanguage switch
+                {
+                    "GR" => "ELLINIKA (GREEK)",
+                    "RU" => "RUSSKIY (RUSSIAN)",
+                    "ZH_CN" => "CHINESE (SIMPLIFIED)",
+                    "ZH_TW" => "CHINESE (TRADITIONAL)",
+                    "JA" => "NIHONGO (JAPANESE)",
+                    "KO" => "HANGUGEO (KOREAN)",
+                    _ => val
+                };
+            }
+
+            if (!CanRenderTextWithCurrentFonts(val) && englishFallbackDictionary.TryGetValue(key, out string engVal))
+            {
+                return engVal;
+            }
+            return val;
+        }
+        return key;
     }
 
     public static string Get(string key, params object[] args)
@@ -860,5 +993,4 @@ public static class LocalizationManager
         Debug.Log($"[Font Güncelleyici] Harika! Sahnedeki toplam {updatedCount} adet yazı '{defaultFont.name}' fontuna kalıcı olarak geçirildi!");
     }
 #endif
-
 }

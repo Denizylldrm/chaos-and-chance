@@ -1121,9 +1121,10 @@ public class JackpotMachine : MonoBehaviour
             {
                 GetLuckModifiedRarityChances(localPlayer, out float cPct, out float rPct, out float ePct, out float lPct);
                 int cost = GetCurrentSpinCost();
-                int shared = GameManager.Instance != null ? GameManager.Instance.sharedGold : 0;
+                // Hem Singleplayer hem Multiplayer'da Ortak Kasa (sharedGold) miktarını baz al:
+                int availableGold = GameManager.Instance != null ? GameManager.Instance.sharedGold : 0;
                 float myLuck = localPlayer != null ? localPlayer.luck : 0f;
-                UIManager.SetJackpotInteractPrompt(true, cost, shared, cPct, rPct, ePct, lPct, myLuck);
+                UIManager.SetJackpotInteractPrompt(true, cost, availableGold, cPct, rPct, ePct, lPct, myLuck);
             }
         }
         else if (wasShowingLocalPrompt)
@@ -1138,6 +1139,8 @@ public class JackpotMachine : MonoBehaviour
         if (isSpinning || isParachuteDescending || isWaitingForSkyDrop || GameManager.Instance == null) return;
 
         int cost = GetCurrentSpinCost();
+
+        // Hem Singleplayer hem Multiplayer'da SADECE Ortak Kasa (sharedGold) ile çekilir!
         if (!GameManager.Instance.TrySpendSharedGold(cost, $"Jackpot Spin #{totalSpinsUsed + 1}"))
         {
             AudioManager.PlayUIHover();

@@ -74,6 +74,16 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 85e2286374e3a4b4098e693c7ebb6409, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Enemy
+  isElite: 0
+  isBoss: 0
+  isShieldedTank: 0
+  isTreasureGoblin: 0
+  bossWaveNumber: 1
+  frontShieldBlockMitigation: 0.65
+  goblinEscapeTime: 15
+  enableSwarmVariation: 1
+  scaleVariationRange: {x: 0.88, y: 1.15}
+  animSpeedVariationRange: {x: 0.86, y: 1.16}
   moveSpeed: 4
   maxHealth: 50
   currentHealth: 0
@@ -83,13 +93,23 @@ MonoBehaviour:
   attackDamage: 15
   attackRange: 1.6
   attackCooldown: 1
+  stackDetectionRadius: 1.35
+  baseClimbSpeed: 6.2
+  ledgeVaultBoost: 1.65
+  personalGoldPrefab: {fileID: 2137273029269814790, guid: 200ecab18e5b0ca4fb9c692e8ef3b46d, type: 3}
+  sharedGoldPrefab: {fileID: 452118484797977303, guid: 7e1850f76352b994c89cab7ecf4d097a, type: 3}
   gold: {fileID: 8079812207101089055, guid: d9015926c6a228742bbd85daf384d5e3, type: 3}
   damagePopUpPrefab: {fileID: 4773574094601275110, guid: e40f33a694708f741b9174fc1362ebaf, type: 3}
+  sharedJackpotDropChance: 0.85
+  baseSharedJackpotGoldDrop: 12
+  personalGoldDropChance: 0.55
+  basePersonalGoldDrop: 8
   playerTags:
   - Player1
   - Player2
   - Player3
   - Player4
+  hitFlashDuration: 0.08
 --- !u!136 &7891978691984402503
 CapsuleCollider:
   m_ObjectHideFlags: 0

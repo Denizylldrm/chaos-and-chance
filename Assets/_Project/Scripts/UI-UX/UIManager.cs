@@ -141,6 +141,15 @@ public class UIManager : MonoBehaviour
 
     public GameObject inGameSettingsModalPanel;
 
+
+    [Header("Sağ Üst Altınım & Ortak Kasa İkonları")]
+    public Sprite personalGoldIconSprite;
+    public Sprite sharedVaultIconSprite;
+    public Image personalGoldHudIconImage;
+    public Image sharedVaultHudIconImage;
+    private GameObject personalGoldRowObj;
+    private GameObject sharedVaultRowObj;
+
     [Header("Manuel Nişan Ekran Ortası Crosshair (Gerçek UI Objesi)")]
     public RectTransform crosshairRoot;
     public RectTransform[] crosshairTicks = new RectTransform[4];
@@ -174,6 +183,7 @@ public class UIManager : MonoBehaviour
         Time.timeScale = 1f;
         GameSettingsManager.Init();
 
+        MetaProgressionManager.ResetMatchTracking();
         EnsureTopRightGoldFitsScreen();
         EnsureBossHealthBarExists();
         EnsureTabPanelExists();
@@ -243,29 +253,130 @@ public class UIManager : MonoBehaviour
         RefreshTabPanelTexts();
     }
 
-    // Sağ üstteki altın yazısının ekrandan dışarı taşmasını veya satır satır bölünmesini %100 engeller
     private void EnsureTopRightGoldFitsScreen()
     {
-        if (sharedGoldText == null || topRightGoldLayoutFixed) return;
+        if (sharedGoldText == null && personalGoldText == null) return;
+
+        ChaosChanceUIThemeInstaller installer = FindFirstObjectByType<ChaosChanceUIThemeInstaller>();
+        if (installer != null)
+        {
+            if (personalGoldIconSprite == null && installer.personalGoldIcon != null)
+                personalGoldIconSprite = installer.personalGoldIcon;
+            if (sharedVaultIconSprite == null && installer.sharedVaultIcon != null)
+                sharedVaultIconSprite = installer.sharedVaultIcon;
+        }
+
+        Canvas canvas = GetComponentInParent<Canvas>();
+        if (canvas == null) canvas = FindFirstObjectByType<Canvas>();
+        if (canvas == null) return;
+
+        Transform currencyRoot = canvas.transform.Find("TopRight_IconCurrencyHUD");
+        if (currencyRoot == null)
+        {
+            GameObject rootObj = new GameObject("TopRight_IconCurrencyHUD", typeof(RectTransform));
+            rootObj.transform.SetParent(canvas.transform, false);
+            RectTransform rRT = rootObj.GetComponent<RectTransform>();
+            rRT.anchorMin = new Vector2(1f, 1f);
+            rRT.anchorMax = new Vector2(1f, 1f);
+            rRT.pivot = new Vector2(1f, 1f);
+            rRT.anchoredPosition = new Vector2(-24f, -18f);
+            rRT.sizeDelta = new Vector2(260f, 104f);
+            currencyRoot = rRT;
+
+            personalGoldRowObj = CreateCurrencyIconRow(currencyRoot, "Row_PersonalGold", new Vector2(0f, -4f), new Color(1f, 0.88f, 0.28f, 1f), out personalGoldHudIconImage, out TextMeshProUGUI pValTxt);
+            if (personalGoldText != null && personalGoldText != pValTxt) personalGoldText.gameObject.SetActive(false);
+            personalGoldText = pValTxt;
+
+            sharedVaultRowObj = CreateCurrencyIconRow(currencyRoot, "Row_SharedVaultGold", new Vector2(0f, -54f), new Color(0.48f, 0.94f, 1f, 1f), out sharedVaultHudIconImage, out TextMeshProUGUI sValTxt);
+            if (sharedGoldText != null && sharedGoldText != sValTxt) sharedGoldText.gameObject.SetActive(false);
+            sharedGoldText = sValTxt;
+        }
+        else
+        {
+            if (personalGoldRowObj == null) personalGoldRowObj = currencyRoot.Find("Row_PersonalGold")?.gameObject;
+            if (sharedVaultRowObj == null) sharedVaultRowObj = currencyRoot.Find("Row_SharedVaultGold")?.gameObject;
+
+            if (personalGoldRowObj != null)
+            {
+                personalGoldHudIconImage = personalGoldRowObj.transform.Find("CurrencyIcon")?.GetComponent<Image>();
+                TextMeshProUGUI pVal = personalGoldRowObj.transform.Find("CurrencyValueText")?.GetComponent<TextMeshProUGUI>();
+                if (pVal != null)
+                {
+                    if (personalGoldText != null && personalGoldText != pVal) personalGoldText.gameObject.SetActive(false);
+                    personalGoldText = pVal;
+                }
+            }
+            if (sharedVaultRowObj != null)
+            {
+                sharedVaultHudIconImage = sharedVaultRowObj.transform.Find("CurrencyIcon")?.GetComponent<Image>();
+                TextMeshProUGUI sVal = sharedVaultRowObj.transform.Find("CurrencyValueText")?.GetComponent<TextMeshProUGUI>();
+                if (sVal != null)
+                {
+                    if (sharedGoldText != null && sharedGoldText != sVal) sharedGoldText.gameObject.SetActive(false);
+                    sharedGoldText = sVal;
+                }
+            }
+        }
+
+        if (personalGoldHudIconImage != null)
+        {
+            personalGoldHudIconImage.sprite = personalGoldIconSprite != null ? personalGoldIconSprite : GetOrCreateProceduralBuffSprite(StoreUpgradeType.Luck);
+            personalGoldHudIconImage.color = personalGoldIconSprite != null ? Color.white : new Color(1f, 0.85f, 0.2f, 1f);
+        }
+        if (sharedVaultHudIconImage != null)
+        {
+            sharedVaultHudIconImage.sprite = sharedVaultIconSprite != null ? sharedVaultIconSprite : GetOrCreateProceduralBuffSprite(StoreUpgradeType.Armor);
+            sharedVaultHudIconImage.color = sharedVaultIconSprite != null ? Color.white : new Color(0.35f, 0.9f, 1f, 1f);
+        }
+
         topRightGoldLayoutFixed = true;
+    }
 
-        RectTransform rt = sharedGoldText.GetComponent<RectTransform>();
-        if (rt != null)
-        {
-            rt.anchorMin = new Vector2(1f, 1f);
-            rt.anchorMax = new Vector2(1f, 1f);
-            rt.pivot = new Vector2(1f, 1f);
-            rt.anchoredPosition = new Vector2(-24f, -18f);
-            rt.sizeDelta = new Vector2(Mathf.Max(420f, rt.sizeDelta.x), Mathf.Max(85f, rt.sizeDelta.y));
-        }
+    private GameObject CreateCurrencyIconRow(Transform parent, string rowName, Vector2 anchoredPos, Color textColor, out Image iconImg, out TextMeshProUGUI valueTmp)
+    {
+        GameObject rowObj = new GameObject(rowName, typeof(RectTransform));
+        rowObj.transform.SetParent(parent, false);
+        RectTransform rt = rowObj.GetComponent<RectTransform>();
+        rt.anchorMin = new Vector2(1f, 1f);
+        rt.anchorMax = new Vector2(1f, 1f);
+        rt.pivot = new Vector2(1f, 1f);
+        rt.anchoredPosition = anchoredPos;
+        rt.sizeDelta = new Vector2(240f, 46f);
 
-        sharedGoldText.alignment = TextAlignmentOptions.TopRight;
-        sharedGoldText.textWrappingMode = TextWrappingModes.NoWrap;
-        sharedGoldText.overflowMode = TextOverflowModes.Overflow;
-        if (sharedGoldText.fontSize > 28f)
-        {
-            sharedGoldText.fontSize = 26f;
-        }
+        GameObject icObj = new GameObject("CurrencyIcon", typeof(RectTransform), typeof(Image));
+        icObj.transform.SetParent(rowObj.transform, false);
+        RectTransform icRT = icObj.GetComponent<RectTransform>();
+        icRT.anchorMin = new Vector2(1f, 0.5f);
+        icRT.anchorMax = new Vector2(1f, 0.5f);
+        icRT.pivot = new Vector2(1f, 0.5f);
+        icRT.anchoredPosition = new Vector2(-118f, 0f);
+        icRT.sizeDelta = new Vector2(44f, 44f);
+        iconImg = icObj.GetComponent<Image>();
+        iconImg.preserveAspect = true;
+        iconImg.raycastTarget = false;
+
+        GameObject txtObj = new GameObject("CurrencyValueText", typeof(RectTransform), typeof(TextMeshProUGUI));
+        txtObj.transform.SetParent(rowObj.transform, false);
+        RectTransform txtRT = txtObj.GetComponent<RectTransform>();
+        txtRT.anchorMin = new Vector2(1f, 0f);
+        txtRT.anchorMax = new Vector2(1f, 1f);
+        txtRT.pivot = new Vector2(1f, 0.5f);
+        txtRT.anchoredPosition = new Vector2(0f, 0f);
+        txtRT.sizeDelta = new Vector2(110f, 44f);
+
+        // HATA BURADAYDI: AddComponent yerine GetComponent kullanıyoruz (Çünkü yukarıda zaten typeof ile eklendi!)
+        valueTmp = txtObj.GetComponent<TextMeshProUGUI>();
+        if (valueTmp == null) valueTmp = txtObj.AddComponent<TextMeshProUGUI>();
+
+        LocalizationManager.EnsureFontSupportForText(valueTmp);
+        valueTmp.fontSize = 26f;
+        valueTmp.fontStyle = FontStyles.Bold;
+        valueTmp.alignment = TextAlignmentOptions.MidlineLeft;
+        valueTmp.color = textColor;
+        valueTmp.textWrappingMode = TextWrappingModes.NoWrap;
+        valueTmp.raycastTarget = false;
+
+        return rowObj;
     }
 
     public void CloseTabPanel()
@@ -586,27 +697,34 @@ public class UIManager : MonoBehaviour
 
     private void RefreshCurrencyHUD()
     {
-        EnsureTopRightGoldFitsScreen();
+        if (!topRightGoldLayoutFixed || personalGoldRowObj == null)
+            EnsureTopRightGoldFitsScreen();
 
         int myPersonalGold = localPlayer != null ? localPlayer.personalGold : 0;
-        int jackpotSharedGold = GameManager.Instance != null ? GameManager.Instance.sharedGold : 0;
 
-        string linePersonal = LocalizationManager.Get("UI_PERSONAL_GOLD", myPersonalGold);
-        if (linePersonal == "UI_PERSONAL_GOLD") linePersonal = $"ALTINIM: {myPersonalGold}";
+        if (personalGoldHudIconImage != null && personalGoldIconSprite != null)
+            personalGoldHudIconImage.sprite = personalGoldIconSprite;
 
-        string lineShared = LocalizationManager.Get("UI_SHARED_GOLD", jackpotSharedGold);
-
-        if (personalGoldText != null && sharedGoldText != null)
+        if (personalGoldText != null)
         {
             LocalizationManager.EnsureFontSupportForText(personalGoldText);
-            LocalizationManager.EnsureFontSupportForText(sharedGoldText);
-            personalGoldText.text = linePersonal;
-            sharedGoldText.text = lineShared;
+            personalGoldText.text = myPersonalGold.ToString();
         }
-        else if (sharedGoldText != null)
+
+        // Hem Singleplayer hem Multiplayer'da Ortak Kasa satırını (İkon + Sayı) her zaman göster!
+        if (sharedVaultRowObj != null && !sharedVaultRowObj.activeSelf)
         {
+            sharedVaultRowObj.SetActive(true);
+        }
+
+        if (sharedGoldText != null)
+        {
+            if (sharedVaultHudIconImage != null && sharedVaultIconSprite != null)
+                sharedVaultHudIconImage.sprite = sharedVaultIconSprite;
+
+            int jackpotSharedGold = GameManager.Instance != null ? GameManager.Instance.sharedGold : 0;
             LocalizationManager.EnsureFontSupportForText(sharedGoldText);
-            sharedGoldText.text = $"<color=#FFE047>{linePersonal}</color>\n<size=78%><color=#7CE8FF>{lineShared}</color></size>";
+            sharedGoldText.text = jackpotSharedGold.ToString();
         }
     }
 
@@ -1785,10 +1903,16 @@ public class UIManager : MonoBehaviour
                     totalTeamKills += PlayerStats.ActivePlayers[i].killCount;
             }
 
+            int sharedGoldLeft = GameManager.Instance != null ? GameManager.Instance.sharedGold : 0;
+            int goldSouls = MetaProgressionManager.ProcessEndOfMatchGoldToSouls(localPlayer.totalMatchGoldEarned, sharedGoldLeft);
+            int bossSouls = MetaProgressionManager.MatchBossSoulsEarned;
+            int totalMatchSouls = bossSouls + goldSouls;
+
             StringBuilder sb = new StringBuilder(512);
             sb.AppendLine($"• <b>{LocalizationManager.Get("UI_SURVIVAL_TIME")}:</b> <color=#7CE8FF>{timeStr}</color>");
             sb.AppendLine($"• <b>{LocalizationManager.Get("TAB_KILLS_LABEL", localPlayer.killCount)}</b> <size=85%>(Team: {totalTeamKills})</size>");
-            sb.AppendLine($"• <b>{LocalizationManager.Get("UI_PERSONAL_GOLD", localPlayer.personalGold)}</b> | <b>{LocalizationManager.Get("UI_SHARED_GOLD", GameManager.Instance != null ? GameManager.Instance.sharedGold : 0)}</b>");
+            sb.AppendLine($"• <b>{LocalizationManager.Get("UI_PERSONAL_GOLD", localPlayer.personalGold)}</b> | <b>{LocalizationManager.Get("UI_SHARED_GOLD", sharedGoldLeft)}</b>");
+            sb.AppendLine($"• <b>{LocalizationManager.Get("UI_SOULS_EARNED_MATCH", totalMatchSouls, bossSouls, goldSouls)}</b>");
             sb.AppendLine($"• <b>{LocalizationManager.Get("TAB_STAT_DMG_MULT")}:</b> <color=#FFE047>x{localPlayer.damageMultiplier:0.00}</color> | <b>{LocalizationManager.Get("TAB_STAT_CRIT_CHANCE")}:</b> <color=#FFE047>%{localPlayer.critChance:0.#}</color>");
             sb.AppendLine($"• <b>{LocalizationManager.Get("TAB_STAT_MAXHP")}:</b> <color=#6BFF8E>{Mathf.CeilToInt(localPlayer.maxHealth)}</color> | <b>{LocalizationManager.Get("TAB_STAT_ARMOR")}:</b> <color=#6BFF8E>{localPlayer.armor:0}</color>");
             gameOverSummaryText.text = sb.ToString();
@@ -2301,6 +2425,7 @@ public class UIManager : MonoBehaviour
             else
             {
                 string priceCol = sharedGold >= cost ? "#FFE047" : "#FF6B6B";
+                string goldUnitName = MetaProgressionManager.IsSingleplayerMode() ? "Altın" : "Ortak Altın";
                 string luckLine = $"<size=72%><color=#F2E8D1>Sıradan %{cPct:0}</color> | <color=#55B8FF>Ender %{rPct:0}</color> | <color=#D46BFF>Nadir %{ePct:0}</color> | <color=#FFD700>Efsanevi %{lPct:0}</color> <color=#6BFF8E>(Şans: +{luck:0})</color></size>";
                 instanceRef.jackpotInteractPromptText.text = $"<b><color=#7CE8FF>[E]</color> <color={priceCol}>JACKPOT KOLUNU ÇEK — {cost} Ortak Altın</color></b>\n{luckLine}";
             }
@@ -2345,6 +2470,10 @@ public class UIManager : MonoBehaviour
         instanceRef.jackpotRewardBannerTimer = 4.5f;
     }
 
+    private Image killStreakSkullIconImage;
+    private Image killStreakGoldBonusIconImage;
+    private TextMeshProUGUI killStreakBonusValueText;
+
     private void EnsureKillStreakUIExists()
     {
         Canvas canvas = GetComponentInParent<Canvas>();
@@ -2365,8 +2494,9 @@ public class UIManager : MonoBehaviour
             rt.anchorMin = new Vector2(1f, 1f);
             rt.anchorMax = new Vector2(1f, 1f);
             rt.pivot = new Vector2(1f, 1f);
-            rt.anchoredPosition = new Vector2(-24f, -108f);
-            rt.sizeDelta = new Vector2(340f, 64f);
+            // Ortak Kasa sayısının dibine girmemesi için -108 yerine -138f olarak aşağıya ayrıldı:
+            rt.anchoredPosition = new Vector2(-24f, -138f);
+            rt.sizeDelta = new Vector2(340f, 68f);
 
             Image bg = killStreakContainer.AddComponent<Image>();
             bg.color = new Color(0.10f, 0.06f, 0.08f, 0.90f);
@@ -2375,10 +2505,10 @@ public class UIManager : MonoBehaviour
             GameObject txtObj = new GameObject("StreakText");
             txtObj.transform.SetParent(killStreakContainer.transform, false);
             RectTransform tRT = txtObj.AddComponent<RectTransform>();
-            tRT.anchorMin = new Vector2(0f, 0.24f);
-            tRT.anchorMax = new Vector2(1f, 0.98f);
+            tRT.anchorMin = new Vector2(0f, 0.50f);
+            tRT.anchorMax = new Vector2(1f, 0.96f);
             tRT.offsetMin = new Vector2(10f, 0f);
-            tRT.offsetMax = new Vector2(-10f, 0f);
+            tRT.offsetMax = new Vector2(-12f, 0f);
 
             killStreakTitleText = txtObj.AddComponent<TextMeshProUGUI>();
             LocalizationManager.EnsureFontSupportForText(killStreakTitleText);
@@ -2420,10 +2550,97 @@ public class UIManager : MonoBehaviour
         }
         else
         {
-            if (killStreakTitleText == null) killStreakTitleText = killStreakContainer.GetComponentInChildren<TextMeshProUGUI>(true);
+            // Sahnede zaten varsa ve Y değeri -115'ten yukarıdaysa (ortak kasaya yapışıksa) aşağıya ayır:
+            RectTransform rt = killStreakContainer.GetComponent<RectTransform>();
+            if (rt != null && Mathf.Abs(rt.anchoredPosition.y - (-108f)) < 5f)
+            {
+                rt.anchoredPosition = new Vector2(rt.anchoredPosition.x, -138f);
+            }
+
+            if (killStreakTitleText == null) killStreakTitleText = killStreakContainer.transform.Find("StreakText")?.GetComponent<TextMeshProUGUI>();
             if (killStreakTimerBar == null) killStreakTimerBar = killStreakContainer.GetComponentInChildren<Slider>(true);
             if (killStreakBarFill == null && killStreakTimerBar != null && killStreakTimerBar.fillRect != null)
                 killStreakBarFill = killStreakTimerBar.fillRect.GetComponent<Image>();
+        }
+
+        // 1. ÜST SATIR KURU KAFA İKONU (TAB ekranındaki öldürme ikonu ile birebir aynı)
+        Transform skullT = killStreakContainer.transform.Find("StreakSkull_Icon");
+        if (skullT == null)
+        {
+            GameObject skObj = new GameObject("StreakSkull_Icon", typeof(RectTransform), typeof(Image));
+            skObj.transform.SetParent(killStreakContainer.transform, false);
+            RectTransform skRT = skObj.GetComponent<RectTransform>();
+            skRT.anchorMin = new Vector2(1f, 0.73f);
+            skRT.anchorMax = new Vector2(1f, 0.73f);
+            skRT.pivot = new Vector2(0.5f, 0.5f);
+            skRT.anchoredPosition = new Vector2(-108f, 0f);
+            skRT.sizeDelta = new Vector2(19f, 19f);
+            skullT = skObj.transform;
+        }
+        killStreakSkullIconImage = skullT.GetComponent<Image>();
+        if (killStreakSkullIconImage != null)
+        {
+            killStreakSkullIconImage.sprite = ChaosChanceUIThemeInstaller.GetOrCreateKillSkullIconSprite();
+            killStreakSkullIconImage.color = new Color(1f, 0.85f, 0.28f, 1f);
+            killStreakSkullIconImage.preserveAspect = true;
+            killStreakSkullIconImage.raycastTarget = false;
+        }
+
+        // 2. ALT SATIR: SADECE "+%5" VE YANINDA KİŞİSEL ALTIN İKONU (57'nin yanındaki ikon)
+        Transform bonusRowT = killStreakContainer.transform.Find("StreakGoldBonus_Row");
+        if (bonusRowT == null)
+        {
+            GameObject bRow = new GameObject("StreakGoldBonus_Row", typeof(RectTransform));
+            bRow.transform.SetParent(killStreakContainer.transform, false);
+            RectTransform brRT = bRow.GetComponent<RectTransform>();
+            brRT.anchorMin = new Vector2(1f, 0.24f);
+            brRT.anchorMax = new Vector2(1f, 0.54f);
+            brRT.pivot = new Vector2(1f, 0.5f);
+            brRT.anchoredPosition = new Vector2(-12f, 0f);
+            brRT.sizeDelta = new Vector2(120f, 22f);
+            bonusRowT = bRow.transform;
+
+            GameObject bTxtObj = new GameObject("BonusPercentText", typeof(RectTransform), typeof(TextMeshProUGUI));
+            bTxtObj.transform.SetParent(bonusRowT, false);
+            RectTransform btRT = bTxtObj.GetComponent<RectTransform>();
+            btRT.anchorMin = new Vector2(0f, 0f);
+            btRT.anchorMax = new Vector2(1f, 1f);
+            btRT.offsetMin = Vector2.zero;
+            btRT.offsetMax = new Vector2(-24f, 0f);
+
+            killStreakBonusValueText = bTxtObj.GetComponent<TextMeshProUGUI>();
+            LocalizationManager.EnsureFontSupportForText(killStreakBonusValueText);
+            killStreakBonusValueText.fontSize = 15.5f;
+            killStreakBonusValueText.fontStyle = FontStyles.Bold;
+            killStreakBonusValueText.alignment = TextAlignmentOptions.MidlineRight;
+            killStreakBonusValueText.color = new Color(0.42f, 1f, 0.56f, 1f);
+            killStreakBonusValueText.raycastTarget = false;
+
+            GameObject gIconObj = new GameObject("BonusGoldIcon", typeof(RectTransform), typeof(Image));
+            gIconObj.transform.SetParent(bonusRowT, false);
+            RectTransform giRT = gIconObj.GetComponent<RectTransform>();
+            giRT.anchorMin = new Vector2(1f, 0.5f);
+            giRT.anchorMax = new Vector2(1f, 0.5f);
+            giRT.pivot = new Vector2(1f, 0.5f);
+            giRT.anchoredPosition = Vector2.zero;
+            giRT.sizeDelta = new Vector2(20f, 20f);
+
+            killStreakGoldBonusIconImage = gIconObj.GetComponent<Image>();
+            killStreakGoldBonusIconImage.preserveAspect = true;
+            killStreakGoldBonusIconImage.raycastTarget = false;
+        }
+        else
+        {
+            if (killStreakBonusValueText == null)
+                killStreakBonusValueText = bonusRowT.Find("BonusPercentText")?.GetComponent<TextMeshProUGUI>();
+            if (killStreakGoldBonusIconImage == null)
+                killStreakGoldBonusIconImage = bonusRowT.Find("BonusGoldIcon")?.GetComponent<Image>();
+        }
+
+        if (killStreakGoldBonusIconImage != null && personalGoldIconSprite != null)
+        {
+            killStreakGoldBonusIconImage.sprite = personalGoldIconSprite;
+            killStreakGoldBonusIconImage.color = Color.white;
         }
     }
 
@@ -2456,20 +2673,44 @@ public class UIManager : MonoBehaviour
 
         int bonusPct = localPlayer.GetKillStreakGoldBonusPercent();
         string titleColor = "#FFE047";
-        string rankTitle = "KOMBO";
+        string rankTitle = "KOMBO!";
 
-        if (streak >= 100) { titleColor = "#FF2A2A"; rankTitle = "🔥 KIYAMET!"; }
-        else if (streak >= 50) { titleColor = "#FF6B1A"; rankTitle = "🔥 KATLİAM!"; }
-        else if (streak >= 25) { titleColor = "#FFB81C"; rankTitle = "⚡ SERİ İNFAZ!"; }
-        else if (streak >= 10) { titleColor = "#FFE047"; rankTitle = "⚔️ KOMBO!"; }
-
-        string bonusLine = bonusPct > 0
-            ? $"\n<size=74%><color=#6BFF8E>(+%{bonusPct} Altın Bonusu Aktif!)</color></size>"
-            : "";
+        // Bozuk □ çıkaran emojileri tamamen kaldırdık, yerine gerçek Kuru Kafa ikonu oturuyor!
+        if (streak >= 100) { titleColor = "#FF2A2A"; rankTitle = "KIYAMET!"; }
+        else if (streak >= 50) { titleColor = "#FF6B1A"; rankTitle = "KATLİAM!"; }
+        else if (streak >= 25) { titleColor = "#FFB81C"; rankTitle = "SERİ İNFAZ!"; }
+        else if (streak >= 10) { titleColor = "#FFE047"; rankTitle = "KOMBO!"; }
 
         if (killStreakTitleText != null)
         {
-            killStreakTitleText.text = $"<color={titleColor}><b>x{streak} {rankTitle}</b></color>{bonusLine}";
+            // x13 ile KOMBO! arasında kuru kafa ikonu için boşluk bırakıyoruz
+            killStreakTitleText.text = $"<color={titleColor}><b>x{streak}     {rankTitle}</b></color>";
+            killStreakTitleText.ForceMeshUpdate();
+
+            // Kuru kafa ikonunu "x13" ile "KOMBO!" arasındaki boşluğa otomatik oturt
+            if (killStreakSkullIconImage != null)
+            {
+                RectTransform skRT = killStreakSkullIconImage.GetComponent<RectTransform>();
+                float rankOffset = rankTitle.Length > 7 ? -124f : -98f;
+                skRT.anchoredPosition = new Vector2(rankOffset, 0f);
+            }
+        }
+
+        Transform bonusRowT = killStreakContainer.transform.Find("StreakGoldBonus_Row");
+        if (bonusRowT != null)
+        {
+            bool showBonus = bonusPct > 0;
+            if (bonusRowT.gameObject.activeSelf != showBonus)
+                bonusRowT.gameObject.SetActive(showBonus);
+
+            if (showBonus)
+            {
+                if (killStreakBonusValueText != null)
+                    killStreakBonusValueText.text = $"+%{bonusPct}";
+
+                if (killStreakGoldBonusIconImage != null && personalGoldIconSprite != null)
+                    killStreakGoldBonusIconImage.sprite = personalGoldIconSprite;
+            }
         }
 
         if (killStreakTimerBar != null)

@@ -21,6 +21,11 @@ public class MainMenuController : MonoBehaviour
     public GameObject settingsPanel;
     public GameObject multiplayerTopBar;
 
+    [Header("Kalıcı Ruh (Meta-Progression) Üst Barı (1. Fotoğraftaki Plaka)")]
+    public GameObject soulHeaderPlaqueObj;
+    public Image soulHeaderPlaqueImage;
+    public TextMeshProUGUI soulHeaderValueText;
+
     [Header("Çok Oyunculu Alt Panelleri (Sahnedeki Gerçek Objeler)")]
     public GameObject multiplayerChoicePanel;
     public Button createRoomMenuButton;
@@ -55,17 +60,28 @@ public class MainMenuController : MonoBehaviour
     [Header("Ayarlar - Dil Seçici (< DİL >)")]
     public TextMeshProUGUI currentLanguageNameText;
 
+    [Header("İsteğe Bağlı Özel Ruh İkonu (Boşsa Otomatik Ruh Alevi İkonu Üretir)")]
+    public Sprite customSoulIconSprite;
+    public Image soulHeaderIconImage;
+    private static Sprite proceduralSoulFlameSprite;
+
     [Header("Karakter Veri Listesi")]
     public CharacterData[] availableCharacters;
 
     [Header("1. Karakter Seçim Izgarası (Küçük Kare Çerçeveler)")]
     public Button[] characterFrameButtons;
 
-    [Header("2. 3D Karakter Ön İnceleme Paneli (Tıklanınca Açılan Panel)")]
+    [Header("2. 3D Karakter Ön İnceleme Paneli & Ruh Geliştirme (8. ve 9. Fotoğraf Slider)")]
     public GameObject characterInspectPanel;
     public RawImage preview3DRawImage;
     public TextMeshProUGUI selectedCharacterText;
     public Button confirmCharacterButton;
+    public Button upgradeCharacterButton;
+    public TextMeshProUGUI upgradeCharacterButtonText;
+    public Button closeInspectTopRightButton;
+    public Image masterySliderEmptyTrackImage;
+    public Image masterySliderFilledSegmentsImage;
+    public TextMeshProUGUI masteryTierLabelText;
 
     [Header("3. Oyuncu Karakter Çerçeveleri, İsimleri ve Yeşil Hazır Çerçeveleri (1-4 Kişi)")]
     public GameObject[] playerSlotContainers;
@@ -131,6 +147,9 @@ public class MainMenuController : MonoBehaviour
     private float lastLiveH, lastLiveD, lastLiveP;
     private float lastPortH, lastPortD, lastPortP;
 
+    public Image upgradeButtonSoulIconImage;
+    public TextMeshProUGUI upgradeButtonCostValueText;
+
     private void Awake()
     {
         Cursor.lockState = CursorLockMode.None;
@@ -146,6 +165,7 @@ public class MainMenuController : MonoBehaviour
 
         EnsureFourPlayerSlotFramesExist(false);
         EnsureMultiplayerSubPanelsExist(false);
+        EnsureSoulHeaderPlaqueExists();
 
         CacheDefaultSlotVisuals();
         BindAllUIButtonListeners();
@@ -155,11 +175,13 @@ public class MainMenuController : MonoBehaviour
     private void OnEnable()
     {
         LocalizationManager.OnLanguageChanged += RefreshAllDynamicTexts;
+        MetaProgressionManager.OnSoulsChanged += RefreshSoulHeaderUI;
     }
 
     private void OnDisable()
     {
         LocalizationManager.OnLanguageChanged -= RefreshAllDynamicTexts;
+        MetaProgressionManager.OnSoulsChanged -= RefreshSoulHeaderUI;
     }
 
     private void OnDestroy()
@@ -194,6 +216,7 @@ public class MainMenuController : MonoBehaviour
         ShowMainMenu();
         AutoBindSceneButtons();
         RefreshAllDynamicTexts();
+        RefreshSoulHeaderUI();
         UIJuiceAnimator.AttachHoverJuiceToAllButtons(gameObject.scene);
     }
 
@@ -276,6 +299,211 @@ public class MainMenuController : MonoBehaviour
         }
     }
 
+    // =========================================================================================
+    // 1. FOTOĞRAFTAKİ KALICI RUH PLAKASI (ANA MENÜ VE LOBİDE ÜSTTE GÖRÜNÜR)
+    // =========================================================================================
+    public void EnsureSoulHeaderPlaqueExists()
+    {
+        Canvas canvas = GetComponentInParent<Canvas>();
+        if (canvas == null) canvas = FindFirstObjectByType<Canvas>();
+        if (canvas == null) return;
+
+        if (soulHeaderPlaqueObj == null)
+        {
+            Transform existing = canvas.transform.Find("SoulCurrency_HeaderPlaque");
+            if (existing != null) soulHeaderPlaqueObj = existing.gameObject;
+        }
+
+        // SADECE sahnede hiç yoksa oluştur ve konumlandır; varsa elinle koyduğun yere DOKUNMA!
+        if (soulHeaderPlaqueObj == null)
+        {
+            soulHeaderPlaqueObj = new GameObject("SoulCurrency_HeaderPlaque", typeof(RectTransform), typeof(Image));
+            soulHeaderPlaqueObj.transform.SetParent(canvas.transform, false);
+            RectTransform rt = soulHeaderPlaqueObj.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(1f, 1f);
+            rt.anchorMax = new Vector2(1f, 1f);
+            rt.pivot = new Vector2(1f, 1f);
+            rt.anchoredPosition = new Vector2(-32f, -22f);
+            rt.sizeDelta = new Vector2(280f, 64f);
+
+            soulHeaderPlaqueImage = soulHeaderPlaqueObj.GetComponent<Image>();
+            soulHeaderPlaqueImage.color = Color.white;
+            soulHeaderPlaqueImage.preserveAspect = true;
+            soulHeaderPlaqueImage.raycastTarget = false;
+        }
+        else if (soulHeaderPlaqueImage == null)
+        {
+            soulHeaderPlaqueImage = soulHeaderPlaqueObj.GetComponent<Image>();
+        }
+
+        // 1. RUH İKONU: Sahnede zaten varsa RectTransform (Konum/Boyut) ayarlarına ASLA dokunma!
+        Transform iconT = soulHeaderPlaqueObj.transform.Find("SoulFlame_Icon");
+        if (iconT == null)
+        {
+            GameObject iconObj = new GameObject("SoulFlame_Icon", typeof(RectTransform), typeof(Image));
+            iconObj.transform.SetParent(soulHeaderPlaqueObj.transform, false);
+            iconT = iconObj.transform;
+            RectTransform icRT = iconT.GetComponent<RectTransform>();
+            icRT.anchorMin = new Vector2(0.36f, 0.18f);
+            icRT.anchorMax = new Vector2(0.50f, 0.82f);
+            icRT.offsetMin = Vector2.zero;
+            icRT.offsetMax = Vector2.zero;
+        }
+
+        soulHeaderIconImage = iconT.GetComponent<Image>();
+        if (soulHeaderIconImage != null)
+        {
+            if (soulHeaderIconImage.sprite == null)
+                soulHeaderIconImage.sprite = customSoulIconSprite != null ? customSoulIconSprite : GetOrCreateProceduralSoulFlameSprite();
+            soulHeaderIconImage.preserveAspect = true;
+            soulHeaderIconImage.raycastTarget = false;
+        }
+
+        // 2. RUH SAYISI YAZISI: Sahnede zaten varsa RectTransform (Konum/Boyut) ayarlarına ASLA dokunma!
+        Transform txtT = soulHeaderPlaqueObj.transform.Find("SoulValueText");
+        if (txtT == null)
+        {
+            GameObject txtObj = new GameObject("SoulValueText", typeof(RectTransform), typeof(TextMeshProUGUI));
+            txtObj.transform.SetParent(soulHeaderPlaqueObj.transform, false);
+            txtT = txtObj.transform;
+            RectTransform txtRT = txtT.GetComponent<RectTransform>();
+            txtRT.anchorMin = new Vector2(0.51f, 0.18f);
+            txtRT.anchorMax = new Vector2(0.82f, 0.82f);
+            txtRT.offsetMin = Vector2.zero;
+            txtRT.offsetMax = Vector2.zero;
+        }
+
+        soulHeaderValueText = txtT.GetComponent<TextMeshProUGUI>();
+        if (soulHeaderValueText != null)
+        {
+            LocalizationManager.EnsureFontSupportForText(soulHeaderValueText);
+            soulHeaderValueText.raycastTarget = false;
+        }
+
+        ChaosChanceUIThemeInstaller installer = FindFirstObjectByType<ChaosChanceUIThemeInstaller>();
+        if (installer != null && installer.headerPlaqueGems != null && soulHeaderPlaqueImage != null && soulHeaderPlaqueImage.sprite == null)
+        {
+            soulHeaderPlaqueImage.sprite = installer.headerPlaqueGems;
+        }
+
+        RefreshSoulHeaderUI();
+    }
+
+    public void RefreshSoulHeaderUI()
+    {
+        if (soulHeaderPlaqueObj == null) EnsureSoulHeaderPlaqueExists();
+        if (soulHeaderIconImage != null)
+        {
+            soulHeaderIconImage.sprite = customSoulIconSprite != null ? customSoulIconSprite : GetOrCreateProceduralSoulFlameSprite();
+        }
+        if (soulHeaderValueText != null)
+        {
+            LocalizationManager.EnsureFontSupportForText(soulHeaderValueText);
+            // "RUH:" yazısı kaldırıldı, sadece ikonun yanında net rakam yazar!
+            soulHeaderValueText.text = MetaProgressionManager.TotalSouls.ToString();
+        }
+    }
+
+    [ContextMenu("Test İçin +250 Kalıcı Ruh Ekle")]
+    public void DebugAdd250Souls()
+    {
+        MetaProgressionManager.AddPermanentSouls(250);
+        RefreshSoulHeaderUI();
+        if (previewingCharacterIndex >= 0 && availableCharacters != null && previewingCharacterIndex < availableCharacters.Length)
+        {
+            UpdateInspectPanelTexts(availableCharacters[previewingCharacterIndex]);
+        }
+    }
+
+    private static Sprite GetOrCreateProceduralSoulFlameSprite()
+    {
+        if (proceduralSoulFlameSprite != null) return proceduralSoulFlameSprite;
+
+        int res = 128;
+        Texture2D tex = new Texture2D(res, res, TextureFormat.RGBA32, false);
+        tex.filterMode = FilterMode.Bilinear;
+        Color clear = new Color(0f, 0f, 0f, 0f);
+        Color blackStroke = new Color(0.04f, 0.05f, 0.08f, 1f);
+        Color deepTeal = new Color(0.08f, 0.52f, 0.68f, 1f);
+        Color brightTeal = new Color(0.28f, 0.90f, 1.00f, 1f);
+        Color whiteCore = new Color(0.92f, 1.00f, 1.00f, 1f);
+
+        for (int y = 0; y < res; y++)
+        {
+            for (int x = 0; x < res; x++)
+            {
+                float nx = (x - 63.5f) / 52f;
+                float ny = (y - 58.0f) / 52f;
+
+                // Keskin fasetli elmas-alev hibrit geometrisi
+                float sway = Mathf.Sin(ny * 2.6f) * 0.08f * Mathf.Clamp01((ny + 0.4f) / 1.4f);
+                float ax = Mathf.Abs(nx - sway);
+
+                float maxRadiusAtY;
+                if (ny < -0.15f)
+                    maxRadiusAtY = Mathf.Lerp(0.0f, 0.58f, Mathf.Clamp01((ny + 0.85f) / 0.70f));
+                else
+                    maxRadiusAtY = Mathf.Lerp(0.58f, 0.0f, Mathf.Pow(Mathf.Clamp01((ny + 0.15f) / 1.15f), 0.82f));
+
+                // Yan omuz çıkıntıları (Fasetli kristal görünümü)
+                float wing = Mathf.Max(0f, 0.22f - Mathf.Abs(ny + 0.05f) * 0.55f);
+                float totalWidth = maxRadiusAtY + wing * 0.35f;
+
+                bool inOuterStroke = ny >= -0.92f && ny <= 1.08f && ax <= (totalWidth + 0.10f);
+                bool inBody = ny >= -0.82f && ny <= 0.98f && ax <= totalWidth;
+                bool inInnerDiamond = Mathf.Abs(nx - sway * 0.5f) * 1.65f + Mathf.Abs(ny + 0.08f) * 1.15f <= 0.42f;
+
+                if (inInnerDiamond)
+                {
+                    tex.SetPixel(x, y, whiteCore);
+                }
+                else if (inBody)
+                {
+                    float facet = (nx - sway > 0f) ? 1.0f : 0.78f;
+                    float grad = Mathf.Clamp01(1f - (ax / Mathf.Max(0.01f, totalWidth))) * facet;
+                    Color c = Color.Lerp(deepTeal, brightTeal, grad);
+                    if (Mathf.Abs(ax - totalWidth * 0.55f) < 0.025f) c = Color.Lerp(c, whiteCore, 0.45f);
+                    tex.SetPixel(x, y, c);
+                }
+                else if (inOuterStroke)
+                {
+                    tex.SetPixel(x, y, blackStroke);
+                }
+                else
+                {
+                    tex.SetPixel(x, y, clear);
+                }
+            }
+        }
+
+        tex.Apply();
+        proceduralSoulFlameSprite = Sprite.Create(tex, new Rect(0, 0, res, res), new Vector2(0.5f, 0.5f));
+        return proceduralSoulFlameSprite;
+    }
+
+    [ContextMenu("Test İçin +250 Geçici Ruh Ekle (Play'den Çıkınca Sıfırlanır)")]
+    public void DebugAdd250TemporarySouls()
+    {
+        MetaProgressionManager.AddTemporaryDebugSoulsForPlaySession(250);
+        RefreshSoulHeaderUI();
+        if (previewingCharacterIndex >= 0 && availableCharacters != null && previewingCharacterIndex < availableCharacters.Length)
+        {
+            UpdateInspectPanelTexts(availableCharacters[previewingCharacterIndex]);
+        }
+    }
+
+    [ContextMenu("Tüm Kalıcı Ruhları ve Karakter Seviyelerini Sıfırla (0 Yap)")]
+    public void DebugResetAllSoulsAndLevels()
+    {
+        MetaProgressionManager.ResetAllSavedProgressPermanently();
+        RefreshSoulHeaderUI();
+        if (previewingCharacterIndex >= 0 && availableCharacters != null && previewingCharacterIndex < availableCharacters.Length)
+        {
+            UpdateInspectPanelTexts(availableCharacters[previewingCharacterIndex]);
+        }
+        Debug.Log("[MetaProgression] Tüm kalıcı ruhlar ve karakter seviyeleri 0'a sıfırlandı!");
+    }
+
     private void CacheDefaultSlotVisuals()
     {
         if (playerSlotPortraitImages == null) return;
@@ -312,6 +540,9 @@ public class MainMenuController : MonoBehaviour
         BindButton(showHideCodeButton, OnClickToggleRoomCodeVisibility);
         BindButton(copyCodeButton, OnClickCopyRoomCode);
         BindButton(openRoomSettingsInLobbyButton, OnClickOpenRoomSettingsFromLobby);
+
+        BindButton(upgradeCharacterButton, OnClickUpgradeInspectedCharacter);
+        BindButton(closeInspectTopRightButton, OnClickCloseInspectPanel);
     }
 
     private void BindButton(Button btn, UnityEngine.Events.UnityAction action)
@@ -328,6 +559,7 @@ public class MainMenuController : MonoBehaviour
         EnsureFourPlayerSlotFramesExist(true);
         HideLegacyClutteredLobbyButtons();
         EnsureMultiplayerSubPanelsExist(true);
+        EnsureSoulHeaderPlaqueExists();
         AutoBindSceneButtons();
         RefreshAllDynamicTexts();
         ModernizeCharacterInspectPanelLayout();
@@ -337,7 +569,7 @@ public class MainMenuController : MonoBehaviour
         {
             EditorUtility.SetDirty(this);
             EditorSceneManager.MarkSceneDirty(gameObject.scene);
-            Debug.Log("[MainMenuController] Tüm gerçek UI Panelleri, Yeşil Hazır Çerçeveleri ve 13 Dilli Bağlantılar Hiyerarşiye kalıcı olarak eklendi!");
+            Debug.Log("[MainMenuController] Tüm gerçek UI Panelleri, Kalıcı Ruh Plakası, 14 Kademeli Slider ve Geliştir Butonu Hiyerarşiye kalıcı olarak eklendi!");
         }
 #endif
     }
@@ -545,7 +777,6 @@ public class MainMenuController : MonoBehaviour
         if (canvas == null) canvas = FindFirstObjectByType<Canvas>();
         if (canvas == null) return;
 
-        // 1. ÇOK OYUNCULU SEÇİM PANELİ
         if (multiplayerChoicePanel == null)
         {
             Transform existing = canvas.transform.Find("MultiplayerChoice_Panel");
@@ -572,7 +803,6 @@ public class MainMenuController : MonoBehaviour
         AttachLocalizedKey(findRoomMenuButton, "MP_FIND_ROOM");
         AttachLocalizedKey(closeChoicePanelButton, "BTN_CLOSE_PREVIEW");
 
-        // 2. ODA KURULUM & LOBİ İÇİ ODA AYARLARI PANELİ
         if (roomSetupModalPanel == null)
         {
             Transform existing = canvas.transform.Find("RoomSetup_ModalPanel");
@@ -620,7 +850,6 @@ public class MainMenuController : MonoBehaviour
         AttachLocalizedKey(confirmRoomSetupButton, "MP_CONFIRM_CONTINUE");
         AttachLocalizedKey(closeRoomSetupButton, "BTN_CLOSE_PREVIEW");
 
-        // 3. ODA BUL PANELİ
         if (findRoomModalPanel == null)
         {
             Transform existing = canvas.transform.Find("FindRoom_ModalPanel");
@@ -672,7 +901,6 @@ public class MainMenuController : MonoBehaviour
         AttachLocalizedKey(joinByCodeButton, "MP_JOIN_ROOM");
         AttachLocalizedKey(closeFindRoomButton, "BTN_BACK");
 
-        // 4. LOBİ İÇİNDEKİ ODA KODU & ODA AYARLARI ÇUBUĞU
         if (lobbyPanel != null)
         {
             if (lobbyRoomCodeBar == null)
@@ -822,14 +1050,13 @@ public class MainMenuController : MonoBehaviour
 
         studioCamera = camObj.AddComponent<Camera>();
         studioCamera.clearFlags = CameraClearFlags.SolidColor;
-        studioCamera.backgroundColor = new Color(0.14f, 0.17f, 0.23f, 1f);
+        studioCamera.backgroundColor = new Color(0f, 0f, 0f, 0f);
         studioCamera.fieldOfView = 40f;
         studioCamera.nearClipPlane = 0.05f;
         studioCamera.farClipPlane = 25f;
         studioCamera.cullingMask = ~0;
         studioCamera.enabled = false;
 
-        // Stüdyoya özel aydınlatma (Karakterlerin siyah/karanlık çıkmasını %100 önler)
         GameObject lightObj = new GameObject("StudioKeyLight");
         lightObj.transform.SetParent(studioRoot.transform, false);
         lightObj.transform.localPosition = new Vector3(1.5f, 3.5f, 3.5f);
@@ -864,7 +1091,6 @@ public class MainMenuController : MonoBehaviour
             for (int i = 0; i < renderers.Length; i++)
             {
                 Renderer r = renderers[i];
-                // Partikül ve TrailRenderer'ları boy ölçümüne ASLA katma!
                 if (r == null || r is ParticleSystemRenderer || r is TrailRenderer) continue;
                 if (r is SkinnedMeshRenderer smr) smr.updateWhenOffscreen = true;
 
@@ -974,6 +1200,9 @@ public class MainMenuController : MonoBehaviour
         float targetY = modelMinY + (modelHeight * data.customPortraitHeightRatio);
         float distance = modelHeight * data.customPortraitDistanceMult;
 
+        Color prevBg = studioCamera.backgroundColor;
+        studioCamera.backgroundColor = new Color(0.14f, 0.17f, 0.23f, 1f);
+
         RenderTexture tempRT = RenderTexture.GetTemporary(512, 512, 24, RenderTextureFormat.ARGB32);
         studioCamera.transform.localPosition = new Vector3(0f, targetY, distance);
         studioCamera.transform.localEulerAngles = new Vector3(data.customPortraitPitch, 180f, 0f);
@@ -991,6 +1220,7 @@ public class MainMenuController : MonoBehaviour
         RenderTexture.active = previous;
 
         studioCamera.targetTexture = livePreviewRT;
+        studioCamera.backgroundColor = prevBg;
         RenderTexture.ReleaseTemporary(tempRT);
 
         DestroyImmediate(tempModel);
@@ -1013,7 +1243,6 @@ public class MainMenuController : MonoBehaviour
     {
         modelObj.tag = "Untagged";
 
-        // Partikül ve Trail'leri önizleme modelinde kapat ki kamerayı bozmasın
         ParticleSystem[] particles = modelObj.GetComponentsInChildren<ParticleSystem>(true);
         foreach (var ps in particles)
         {
@@ -1072,130 +1301,79 @@ public class MainMenuController : MonoBehaviour
 
         SpawnLive3DPreviewModel(chosen);
         UpdateInspectPanelTexts(chosen);
+        RefreshSoulHeaderUI();
     }
 
+    // =========================================================================================
+    // KARAKTER İNCELEME PANELİ:
+    // - SAĞ ÜSTTE KIRMIZI 'X' KAPAT BUTONU (2., 3., 4. Fotoğraf)
+    // - ALTTA SOLDA 'SEÇ', SAĞDA 'GELİŞTİR (X RUH)' BUTONU (5., 6., 7. Fotoğraf)
+    // - 14 KADEMELİ SLIDER BAR (8. ve 9. Fotoğraf)
+    // =========================================================================================
     [ContextMenu("Karakter İnceleme Panelini Şimdi Modernize Et")]
     public void ModernizeCharacterInspectPanelLayout()
     {
         if (characterInspectPanel == null) return;
 
-        // 1. Ana İnceleme Panelini Ortalanmış Şık Koyu Lacivert Bir Pencere Yap (860 x 520)
-        RectTransform panelRT = characterInspectPanel.GetComponent<RectTransform>();
-        if (panelRT == null) panelRT = characterInspectPanel.AddComponent<RectTransform>();
-        panelRT.anchorMin = new Vector2(0.5f, 0.5f);
-        panelRT.anchorMax = new Vector2(0.5f, 0.5f);
-        panelRT.pivot = new Vector2(0.5f, 0.5f);
-        panelRT.anchoredPosition = new Vector2(0f, 10f);
-        panelRT.sizeDelta = new Vector2(860f, 520f);
-        characterInspectPanel.transform.SetAsLastSibling(); // Her zaman diğer lobi objelerinin en üstünde dursun, arkadakilerle karışmasın!
-
-        Image panelBg = characterInspectPanel.GetComponent<Image>();
-        if (panelBg == null) panelBg = characterInspectPanel.AddComponent<Image>();
-        panelBg.color = new Color(0.06f, 0.09f, 0.14f, 0.98f); // %98 Opak Koyu Antrasit/Lacivert (Arkadaki Jackpot ve portreleri tamamen kapatır!)
-        panelBg.raycastTarget = true;
-
-        Outline panelOutline = characterInspectPanel.GetComponent<Outline>();
-        if (panelOutline == null) panelOutline = characterInspectPanel.AddComponent<Outline>();
-        panelOutline.effectColor = new Color(0.28f, 0.78f, 1f, 0.85f); // Neon Turkuaz Çerçeve
-        panelOutline.effectDistance = new Vector2(2.5f, -2.5f);
-
-        // 2. Sol Bölüm: 3D Karakter Vitrin Ekranı (preview3DRawImage)
-        if (preview3DRawImage != null)
+        ChaosChanceUIThemeInstaller installer = FindFirstObjectByType<ChaosChanceUIThemeInstaller>();
+        if (installer != null && installer.soulCurrencyIcon != null && customSoulIconSprite == null)
         {
-            RectTransform rawRT = preview3DRawImage.GetComponent<RectTransform>();
-            rawRT.anchorMin = new Vector2(0.04f, 0.18f);
-            rawRT.anchorMax = new Vector2(0.46f, 0.92f);
-            rawRT.offsetMin = Vector2.zero;
-            rawRT.offsetMax = Vector2.zero;
-
-            Outline rawOutline = preview3DRawImage.GetComponent<Outline>();
-            if (rawOutline == null) rawOutline = preview3DRawImage.gameObject.AddComponent<Outline>();
-            rawOutline.effectColor = new Color(0.20f, 0.32f, 0.48f, 1f);
-            rawOutline.effectDistance = new Vector2(2f, -2f);
+            customSoulIconSprite = installer.soulCurrencyIcon;
         }
 
-        // 3. Sağ Bölüm: Karakter İstatistik ve Pasif Bilgi Kutusu (Arka Planlı İç Kart)
+        // Eğer sahnede zaten kuruluysa hiçbir objenin konumunu, boyutunu veya anchor'ını EZME! Sadece referansları bağla.
         Transform rightInfoBox = characterInspectPanel.transform.Find("Modern_StatsInfoBox");
-        if (rightInfoBox == null)
+        if (rightInfoBox != null)
         {
-            GameObject boxObj = new GameObject("Modern_StatsInfoBox");
-            boxObj.transform.SetParent(characterInspectPanel.transform, false);
-            RectTransform boxRT = boxObj.AddComponent<RectTransform>();
-            boxRT.anchorMin = new Vector2(0.49f, 0.18f);
-            boxRT.anchorMax = new Vector2(0.96f, 0.92f);
-            boxRT.offsetMin = Vector2.zero;
-            boxRT.offsetMax = Vector2.zero;
-
-            Image boxBg = boxObj.AddComponent<Image>();
-            boxBg.color = new Color(0.10f, 0.14f, 0.21f, 0.95f);
-            boxBg.raycastTarget = false;
-
-            Outline boxOut = boxObj.AddComponent<Outline>();
-            boxOut.effectColor = new Color(0.22f, 0.45f, 0.68f, 0.55f);
-            boxOut.effectDistance = new Vector2(1.5f, -1.5f);
-
-            rightInfoBox = boxObj.transform;
+            if (masteryTierLabelText == null)
+                masteryTierLabelText = rightInfoBox.Find("MasterySlider_Container/MasteryTier_Label")?.GetComponent<TextMeshProUGUI>();
+            if (masterySliderEmptyTrackImage == null)
+                masterySliderEmptyTrackImage = rightInfoBox.Find("MasterySlider_Container/SliderTrack_Empty_Bg")?.GetComponent<Image>();
+            if (masterySliderFilledSegmentsImage == null)
+                masterySliderFilledSegmentsImage = rightInfoBox.Find("MasterySlider_Container/SliderTrack_Empty_Bg/SliderTrack_Filled_Segments")?.GetComponent<Image>();
         }
 
-        if (selectedCharacterText != null)
+        if (upgradeCharacterButton == null)
         {
-            selectedCharacterText.transform.SetParent(rightInfoBox, false);
-            RectTransform txtRT = selectedCharacterText.GetComponent<RectTransform>();
-            txtRT.anchorMin = Vector2.zero;
-            txtRT.anchorMax = Vector2.one;
-            txtRT.offsetMin = new Vector2(22f, 18f);
-            txtRT.offsetMax = new Vector2(-22f, -18f);
-
-            LocalizationManager.EnsureFontSupportForText(selectedCharacterText);
-            selectedCharacterText.alignment = TextAlignmentOptions.TopLeft;
-            selectedCharacterText.color = Color.white;
-            selectedCharacterText.fontSize = 18.5f;
-            selectedCharacterText.enableAutoSizing = true;
-            selectedCharacterText.fontSizeMin = 13f;
-            selectedCharacterText.fontSizeMax = 20f;
-            selectedCharacterText.textWrappingMode = TextWrappingModes.Normal;
+            Transform existingUpg = characterInspectPanel.transform.Find("Btn_UpgradeCharacter_Souls");
+            if (existingUpg != null) upgradeCharacterButton = existingUpg.GetComponent<Button>();
         }
 
-        // 4. Alt Bölüm: SEÇ (Yeşil) ve KAPAT (Lacivert) Butonlarını Panelin Altına Simetrik Yerleştir
-        Button[] panelBtns = characterInspectPanel.GetComponentsInChildren<Button>(true);
-        Button closeBtn = null;
-        foreach (Button b in panelBtns)
+        if (upgradeCharacterButton != null)
         {
-            if (b != null && b != confirmCharacterButton)
-            {
-                closeBtn = b;
-                break;
-            }
+            if (upgradeCharacterButtonText == null)
+                upgradeCharacterButtonText = upgradeCharacterButton.GetComponentInChildren<TextMeshProUGUI>(true);
+            if (upgradeButtonSoulIconImage == null)
+                upgradeButtonSoulIconImage = upgradeCharacterButton.transform.Find("UpgradeSoul_Icon")?.GetComponent<Image>();
+            if (upgradeButtonCostValueText == null)
+                upgradeButtonCostValueText = upgradeCharacterButton.transform.Find("UpgradeSoul_CostText")?.GetComponent<TextMeshProUGUI>();
+
+            BindButton(upgradeCharacterButton, OnClickUpgradeInspectedCharacter);
         }
 
-        if (confirmCharacterButton != null)
+        if (closeInspectTopRightButton != null)
         {
-            RectTransform cRT = confirmCharacterButton.GetComponent<RectTransform>();
-            cRT.anchorMin = new Vector2(0.5f, 0f);
-            cRT.anchorMax = new Vector2(0.5f, 0f);
-            cRT.pivot = new Vector2(0.5f, 0f);
-            cRT.anchoredPosition = new Vector2(-120f, 22f);
-            cRT.sizeDelta = new Vector2(210f, 46f);
-
-            Image img = confirmCharacterButton.GetComponent<Image>();
-            if (img != null) img.color = new Color(0.18f, 0.75f, 0.38f, 1f);
-            TMP_Text t = confirmCharacterButton.GetComponentInChildren<TMP_Text>(true);
-            if (t != null) { t.color = Color.white; t.fontSize = 17f; }
+            BindButton(closeInspectTopRightButton, OnClickCloseInspectPanel);
         }
+    }
 
-        if (closeBtn != null)
+    public void OnClickUpgradeInspectedCharacter()
+    {
+        if (availableCharacters == null || previewingCharacterIndex < 0 || previewingCharacterIndex >= availableCharacters.Length)
+            return;
+
+        CharacterData chosen = availableCharacters[previewingCharacterIndex];
+        if (chosen == null) return;
+
+        if (MetaProgressionManager.TryUpgradeCharacter(chosen))
         {
-            RectTransform clRT = closeBtn.GetComponent<RectTransform>();
-            clRT.anchorMin = new Vector2(0.5f, 0f);
-            clRT.anchorMax = new Vector2(0.5f, 0f);
-            clRT.pivot = new Vector2(0.5f, 0f);
-            clRT.anchoredPosition = new Vector2(120f, 22f);
-            clRT.sizeDelta = new Vector2(210f, 46f);
-
-            Image img = closeBtn.GetComponent<Image>();
-            if (img != null) img.color = new Color(0.18f, 0.25f, 0.36f, 1f);
-            TMP_Text t = closeBtn.GetComponentInChildren<TMP_Text>(true);
-            if (t != null) { t.color = Color.white; t.fontSize = 17f; }
+            AudioManager.PlayStorePurchase();
+            UpdateInspectPanelTexts(chosen);
+            RefreshSoulHeaderUI();
+        }
+        else
+        {
+            AudioManager.PlayUIHover();
         }
     }
 
@@ -1251,27 +1429,107 @@ public class MainMenuController : MonoBehaviour
 
         LocalizationManager.EnsureFontSupportForText(selectedCharacterText);
 
+        MetaProgressionManager.GetUpgradedCharacterStats(
+            chosen,
+            out int masteryLvl,
+            out float baseHp,
+            out float baseSpd,
+            out float baseJmp,
+            out float baseDmg,
+            out float upgHp,
+            out float upgSpeed,
+            out float upgJump,
+            out float upgDmgMult,
+            out float bonusArmor,
+            out float bonusCrit
+        );
+
         string charTitle = LocalizationManager.ToUpperLocalized(chosen.GetLocalizedName());
         string charDesc = chosen.GetLocalizedDescription();
         string passiveLine = chosen.GetPassiveAbilitySummary();
 
-        // Siyah okunmayan yazı yerine: Parlak Turkuaz Başlık + Beyaz Açıklama + Renkli İstatistik Rozetleri + Altın Pasif Kutusu!
+        string hpBonusTag = masteryLvl > 0 ? $" <color=#6BFF8E>(+{Mathf.RoundToInt(upgHp - baseHp)})</color>" : "";
+        string spdBonusTag = masteryLvl > 0 ? $" <color=#6BFF8E>(+{(upgSpeed - baseSpd):0.0#})</color>" : "";
+        string jmpBonusTag = masteryLvl > 0 ? $" <color=#6BFF8E>(+{(upgJump - baseJmp):0.0#})</color>" : "";
+        string dmgBonusTag = masteryLvl > 0 ? $" <color=#6BFF8E>(+{(upgDmgMult - baseDmg):0.00})</color>" : "";
+
         System.Text.StringBuilder sb = new System.Text.StringBuilder(512);
-        sb.AppendLine($"<size=138%><b><color=#48E5FF>{charTitle}</color></b></size>");
-        sb.AppendLine($"<size=92%><color=#D0DCE8>{charDesc}</color></size>");
-        sb.AppendLine("<color=#2A3F5A>────────────────────────────────</color>");
-        sb.AppendLine($"<b><color=#6BFF8E>• {LocalizationManager.Get("TAB_STAT_MAXHP")}:</color></b> <color=#FFFFFF>{chosen.baseMaxHealth}</color>");
-        sb.AppendLine($"<b><color=#7CE8FF>• {LocalizationManager.Get("TAB_STAT_MOVE_SPEED")}:</color></b> <color=#FFFFFF>{chosen.baseMoveSpeed}</color>");
-        sb.AppendLine($"<b><color=#7CE8FF>• {LocalizationManager.Get("STORE_PRI_JUMP", chosen.baseJumpForce)}</color></b>");
-        sb.AppendLine($"<b><color=#FFE047>• {LocalizationManager.Get("TAB_STAT_DMG_MULT")}:</color></b> <color=#FFFFFF>x{chosen.baseDamageMultiplier:0.0#}</color>");
+        sb.AppendLine($"<size=132%><b><color=#48E5FF>{charTitle}</color></b></size>");
+        sb.AppendLine($"<size=90%><color=#D0DCE8>{charDesc}</color></size>");
+        sb.AppendLine("<color=#2A3F5A>--------------------------------</color>");
+        sb.AppendLine($"<b><color=#6BFF8E>• {LocalizationManager.Get("TAB_STAT_MAXHP")}:</color></b> <color=#FFFFFF>{upgHp:0}</color>{hpBonusTag}");
+        sb.AppendLine($"<b><color=#7CE8FF>• {LocalizationManager.Get("TAB_STAT_MOVE_SPEED")}:</color></b> <color=#FFFFFF>{upgSpeed:0.0#}</color>{spdBonusTag}");
+        sb.AppendLine($"<b><color=#7CE8FF>• {LocalizationManager.Get("STORE_PRI_JUMP", upgJump.ToString("0.0#"))}</color></b>{jmpBonusTag}");
+        sb.AppendLine($"<b><color=#FFE047>• {LocalizationManager.Get("TAB_STAT_DMG_MULT")}:</color></b> <color=#FFFFFF>x{upgDmgMult:0.00}</color>{dmgBonusTag}");
+
+        if (masteryLvl > 0)
+        {
+            sb.AppendLine($"<b><color=#55B8FF>• +{bonusArmor:0} {LocalizationManager.Get("TAB_STAT_ARMOR_UNIT")} & +%{bonusCrit:0} {LocalizationManager.Get("TAB_STAT_CRIT_CHANCE")}</color></b>");
+        }
 
         if (!string.IsNullOrEmpty(passiveLine))
         {
-            sb.AppendLine("<color=#2A3F5A>────────────────────────────────</color>");
-            sb.AppendLine($"<size=96%><b><color=#FFD700>★ {passiveLine}</color></b></size>");
+            sb.AppendLine("<color=#2A3F5A>--------------------------------</color>");
+            sb.AppendLine($"<size=93%><b><color=#FFD700>{passiveLine}</color></b></size>");
         }
 
         selectedCharacterText.text = sb.ToString();
+
+        if (masteryTierLabelText != null)
+        {
+            LocalizationManager.EnsureFontSupportForText(masteryTierLabelText);
+            masteryTierLabelText.text = LocalizationManager.Get("CHAR_MASTERY_TIER", masteryLvl, MetaProgressionManager.MAX_CHARACTER_MASTERY_LEVEL);
+        }
+
+        if (masterySliderFilledSegmentsImage != null)
+        {
+            masterySliderFilledSegmentsImage.fillAmount = MetaProgressionManager.GetSegmentedBarFillAmount(masteryLvl);
+        }
+
+        // GELİŞTİR BUTONU: Sol tarafta sadece "GELİŞTİR", sağında [Ruh İkonu] ve yanında sadece [Sayı]!
+        if (upgradeCharacterButton != null && upgradeCharacterButtonText != null)
+        {
+            LocalizationManager.EnsureFontSupportForText(upgradeCharacterButtonText);
+            bool isMax = masteryLvl >= MetaProgressionManager.MAX_CHARACTER_MASTERY_LEVEL;
+
+            if (isMax)
+            {
+                upgradeCharacterButtonText.text = LocalizationManager.Get("BTN_UPGRADE_MAX");
+                upgradeCharacterButtonText.color = new Color(0.45f, 1f, 0.65f, 1f);
+                upgradeCharacterButton.interactable = false;
+
+                if (upgradeButtonSoulIconImage != null) upgradeButtonSoulIconImage.gameObject.SetActive(false);
+                if (upgradeButtonCostValueText != null) upgradeButtonCostValueText.gameObject.SetActive(false);
+            }
+            else
+            {
+                int nextCost = MetaProgressionManager.GetUpgradeCostForNextLevel(chosen);
+                bool canAfford = MetaProgressionManager.TotalSouls >= nextCost;
+
+                string rawUpgradeLabel = LocalizationManager.Get("BTN_UPGRADE_CHAR", nextCost);
+                int parenIdx = rawUpgradeLabel.IndexOf('(');
+                string cleanActionWord = parenIdx > 0 ? rawUpgradeLabel.Substring(0, parenIdx).Trim() : "GELİŞTİR";
+
+                upgradeCharacterButtonText.text = cleanActionWord;
+                upgradeCharacterButtonText.color = canAfford ? Color.white : new Color(0.82f, 0.82f, 0.85f, 0.9f);
+
+                if (upgradeButtonSoulIconImage != null)
+                {
+                    upgradeButtonSoulIconImage.gameObject.SetActive(true);
+                    if (upgradeButtonSoulIconImage.sprite == null)
+                        upgradeButtonSoulIconImage.sprite = customSoulIconSprite != null ? customSoulIconSprite : GetOrCreateProceduralSoulFlameSprite();
+                }
+
+                if (upgradeButtonCostValueText != null)
+                {
+                    upgradeButtonCostValueText.gameObject.SetActive(true);
+                    upgradeButtonCostValueText.text = nextCost.ToString();
+                    upgradeButtonCostValueText.color = canAfford ? new Color(0.48f, 0.96f, 1f, 1f) : new Color(1f, 0.48f, 0.48f, 1f);
+                }
+
+                upgradeCharacterButton.interactable = canAfford;
+            }
+        }
     }
 
     public void OnClickConfirmCharacter()
@@ -1418,10 +1676,8 @@ public class MainMenuController : MonoBehaviour
         return singleLine.Trim().ToUpper(new System.Globalization.CultureInfo("tr-TR"));
     }
 
-    // Sahnedeki tüm buton ve başlıkları (satır kayması olsa bile) yakalayıp LocalizedText bileşenine bağlar
     private void AutoBindSceneButtons()
     {
-        // 1. Doğrudan referansı olan kritik butonları garantili bağla
         AttachLocalizedKey(startGameButton, "BTN_START_GAME");
         AttachLocalizedKey(confirmCharacterButton, "BTN_CONFIRM_CHAR");
         AttachLocalizedKey(createRoomMenuButton, "MP_CREATE_ROOM");
@@ -1436,7 +1692,6 @@ public class MainMenuController : MonoBehaviour
         AttachLocalizedKey(closeFindRoomButton, "BTN_BACK");
         AttachLocalizedKey(openRoomSettingsInLobbyButton, "MP_LOBBY_SETTINGS_BTN");
 
-        // 2. Sahnedeki tüm metinleri içeriklerine ve obje isimlerine göre eşleştir
         Dictionary<string, string> textToKeyMap = new Dictionary<string, string>()
         {
             { "TEK OYUNCULU", "BTN_SINGLEPLAYER" },
@@ -1509,10 +1764,14 @@ public class MainMenuController : MonoBehaviour
             if (tmp == selectedCharacterText || tmp == lobbyStatusText ||
                 tmp == readyButtonText || tmp == currentLanguageNameText ||
                 tmp == privacyToggleBtnText || tmp == roomCodeValueText ||
-                tmp == showHideCodeButtonText || tmp == copyCodeButtonText)
+                tmp == showHideCodeButtonText || tmp == copyCodeButtonText ||
+                tmp == soulHeaderValueText || tmp == upgradeCharacterButtonText ||
+                tmp == masteryTierLabelText)
                 continue;
 
-            // Oyuncu slot isimlerini ve hazır yazılarını atla
+            if (closeInspectTopRightButton != null && tmp.transform.IsChildOf(closeInspectTopRightButton.transform))
+                continue;
+
             if (tmp.gameObject.name == "SlotPlayerNameText" || tmp.gameObject.name == "SlotReadyStatusText")
                 continue;
 
@@ -1531,7 +1790,6 @@ public class MainMenuController : MonoBehaviour
                 continue;
             }
 
-            // Obje veya üst buton adına göre yedek eşleştirme
             string parentName = tmp.transform.parent != null ? tmp.transform.parent.name.ToLowerInvariant() : "";
             string selfName = tmp.gameObject.name.ToLowerInvariant();
             string combinedName = selfName + " " + parentName;
@@ -1546,8 +1804,6 @@ public class MainMenuController : MonoBehaviour
                 AttachLocalizedKey(tmp, "BTN_QUIT");
             else if (combinedName.Contains("back") || combinedName.Contains("geridon"))
                 AttachLocalizedKey(tmp, "BTN_BACK");
-            else if (combinedName.Contains("close") || combinedName.Contains("kapat"))
-                AttachLocalizedKey(tmp, "BTN_CLOSE_PREVIEW");
             else if (combinedName.Contains("confirmchar") || combinedName.Contains("selectchar"))
                 AttachLocalizedKey(tmp, "BTN_CONFIRM_CHAR");
             else if (combinedName.Contains("startgame") || combinedName.Contains("oyunubaslat"))
@@ -1561,6 +1817,7 @@ public class MainMenuController : MonoBehaviour
     {
         EnsureMultiplayerSubPanelsExist(false);
         AutoBindSceneButtons();
+        RefreshSoulHeaderUI();
 
         if (availableCharacters != null && previewingCharacterIndex >= 0 && previewingCharacterIndex < availableCharacters.Length)
         {
@@ -1609,6 +1866,7 @@ public class MainMenuController : MonoBehaviour
         if (mainPanel != null) mainPanel.SetActive(true);
         if (lobbyPanel != null) lobbyPanel.SetActive(false);
         if (settingsPanel != null) settingsPanel.SetActive(false);
+        RefreshSoulHeaderUI();
     }
 
     private void CloseAllMultiplayerModals()
@@ -1636,6 +1894,7 @@ public class MainMenuController : MonoBehaviour
         if (lobbyRoomCodeBar != null) lobbyRoomCodeBar.SetActive(false);
 
         UpdateLobbyUI();
+        RefreshSoulHeaderUI();
     }
 
     public void OnClickMultiplayer()
@@ -2064,7 +2323,6 @@ public class MainMenuController : MonoBehaviour
                 : LocalizationManager.Get("BTN_READY");
         }
 
-        // Editör modunda (Play'e basılmamışken) GameSessionManager yoksa burada güvenle dur
         if (GameSessionManager.Instance == null) return;
 
         int localSlot = GameSessionManager.Instance.localPlayerSlotIndex;
@@ -2139,6 +2397,5 @@ public class MainMenuControllerEditor : Editor
         }
         GUI.backgroundColor = Color.white;
     }
-
 }
 #endif

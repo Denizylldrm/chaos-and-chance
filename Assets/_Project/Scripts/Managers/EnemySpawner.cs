@@ -420,18 +420,51 @@ public class EnemySpawner : MonoBehaviour
         {
             PlayerStats p = PlayerStats.ActivePlayers[i];
             if (p != null && !p.isDead && p.isLocalPlayer)
-                return new Vector3(p.transform.position.x, 1f, p.transform.position.z);
+                return p.transform.position;
         }
         return new Vector3(0f, 1f, 0f);
     }
 
     private Vector3 FindSafeSpawnPosition(Vector3 center)
     {
-        for (int attempt = 0; attempt < 8; attempt++)
+        for (int attempt = 0; attempt < 24; attempt++)
         {
-            Vector2 randomCircle = Random.insideUnitCircle.normalized * spawnRadius;
-            Vector3 candidate = new Vector3(center.x + randomCircle.x, 1f, center.z + randomCircle.y);
+            float radius = spawnRadius + (attempt > 12 ? (attempt - 12) * 1.5f : 0f);
+            Vector2 randomCircle = Random.insideUnitCircle.normalized * radius;
+            float tx = center.x + randomCircle.x;
+            float tz = center.z + randomCircle.y;
 
+            // Harita sýnýrlarýnýn (-165m / +165m) dýþýndaki daðlara taþmasýný engelle
+            tx = Mathf.Clamp(tx, -155f, 155f);
+            tz = Mathf.Clamp(tz, -155f, 155f);
+
+            // 1. Yukarýdan (25m) aþaðýya ýþýn göndererek gerçek yürünebilir zemin/rampa yüksekliðini bul
+            RaycastHit[] hits = Physics.RaycastAll(new Vector3(tx, 25f, tz), Vector3.down, 35f, ~0, QueryTriggerInteraction.Ignore);
+            float bestFloorY = -999f;
+            Collider floorCol = null;
+
+            for (int h = 0; h < hits.Length; h++)
+            {
+                Collider c = hits[h].collider;
+                if (c == null || c.isTrigger) continue;
+                if (c.GetComponentInParent<PlayerStats>() != null) continue;
+                if (c.GetComponentInParent<Enemy>() != null) continue;
+                if (c.GetComponentInParent<MountainWallGenerator>() != null) continue;
+                if (c.GetComponentInParent<RockCliffSupportGenerator>() != null) continue;
+
+                // Sadece düz zemin ve rampalarý kabul et (dik duvarlarý ve daðlarý reddet)
+                if (hits[h].normal.y >= 0.72f && hits[h].point.y > bestFloorY && hits[h].point.y <= 14.5f)
+                {
+                    bestFloorY = hits[h].point.y;
+                    floorCol = c;
+                }
+            }
+
+            if (floorCol == null) continue;
+
+            Vector3 candidate = new Vector3(tx, bestFloorY + 0.15f, tz);
+
+            // 2. Güvenli Market Alaný (SafeZone) içinde mi kontrol et
             bool insideSafeZone = false;
             for (int i = 0; i < MarketSafeZone.ActiveZones.Count; i++)
             {
@@ -442,12 +475,32 @@ public class EnemySpawner : MonoBehaviour
                     break;
                 }
             }
+            if (insideSafeZone) continue;
 
-            if (!insideSafeZone) return candidate;
+            // 3. Doðacaðý noktada duvar, kaya, aðaç veya rampa yan duvarý var mý kontrol et (Ýçinde doðmasýný engeller!)
+            Collider[] overlaps = Physics.OverlapSphere(candidate + Vector3.up * 0.9f, 0.65f, ~0, QueryTriggerInteraction.Ignore);
+            bool blockedByWallOrProp = false;
+            for (int k = 0; k < overlaps.Length; k++)
+            {
+                Collider c = overlaps[k];
+                if (c == null || c == floorCol || c.isTrigger) continue;
+                if (c.GetComponentInParent<PlayerStats>() != null) continue;
+                if (c.GetComponentInParent<Enemy>() != null) continue;
+                if (c.GetComponentInParent<GoldPickup>() != null) continue;
+                if (c.GetComponentInParent<Projectile>() != null) continue;
+
+                blockedByWallOrProp = true;
+                break;
+            }
+
+            if (!blockedByWallOrProp)
+            {
+                return candidate;
+            }
         }
 
-        Vector2 fallback = Random.insideUnitCircle.normalized * (spawnRadius + 12f);
-        return new Vector3(center.x + fallback.x, 1f, center.z + fallback.y);
+        // Hiçbir yer bulunamazsa oyuncunun kendi zemin yüksekliðinde güvenli bir nokta döndür
+        return new Vector3(center.x + spawnRadius, Mathf.Max(0.5f, center.y + 0.2f), center.z);
     }
 
     private void CountAlivePlayers()

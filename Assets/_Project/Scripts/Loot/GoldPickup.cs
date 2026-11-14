@@ -30,6 +30,10 @@ public class GoldPickup : MonoBehaviour
     private float spawnTime;
     private bool forceFlyToOwner = false;
 
+    [Header("Özel 3D Altýn Modelleri (Atanýrsa Renk Boyamayý Kapatýr)")]
+    public GameObject personalGold3DVisual;
+    public GameObject sharedJackpot3DVisual;
+
     // Otomatik toplama süresi (Oyuncu uzakta kalsa bile 18 sn sonra sahibine uçar, asla kaybolmaz)
     private const float AUTO_HOMING_AFTER_SECONDS = 18f;
     private const int MAX_GROUND_COINS_BEFORE_AUTO_COLLECT = 55;
@@ -48,13 +52,45 @@ public class GoldPickup : MonoBehaviour
         }
 
         Collider col = GetComponent<Collider>();
-        if (col != null)
+        if (col == null)
+        {
+            SphereCollider sc = gameObject.AddComponent<SphereCollider>();
+            sc.radius = 0.6f;
+            sc.isTrigger = true;
+        }
+        else
         {
             col.isTrigger = true;
         }
 
-        Vector2 randomSpread = Random.insideUnitCircle * 1.4f;
-        targetGroundPosition = new Vector3(transform.position.x + randomSpread.x, 0.5f, transform.position.z + randomSpread.y);
+        // Rastgele etrafa saçýlma mesafesi (Çok açýlmasýnlar ki toplamak keyifli olsun)
+        Vector2 randomSpread = Random.insideUnitCircle * 1.15f;
+        float targetX = transform.position.x + randomSpread.x;
+        float targetZ = transform.position.z + randomSpread.y;
+
+        // ÖNEMLÝ KISIM: Düþmanýn öldüðü yerin 4 metre yukarýsýndan aþaðýya Raycast atýyoruz.
+        // Böylece haritada hangi katta, rampada veya dað yamacýnda olursa olsun zemin yüksekliðini milimetrik bulur!
+        float rayStartPosY = transform.position.y + 4.0f;
+        float groundY = transform.position.y; // Yedek baþlangýç
+
+        // Zemin maskesi (Default, Terrain, Environment, Ground vb. her þeyi kapsar)
+        int groundMask = ~0;
+
+        if (Physics.Raycast(new Vector3(targetX, rayStartPosY, targetZ), Vector3.down, out RaycastHit hit, 25f, groundMask, QueryTriggerInteraction.Ignore))
+        {
+            // Zemin bulundu! Altýn modelinin pivot noktasýna göre tam yere oturmasý için +0.02m ekliyoruz
+            groundY = hit.point.y + 0.02f;
+        }
+        else
+        {
+            // Eðer ýþýn atýlamazsa en azýndan yere (y = 0.05) yakýn tut
+            groundY = Mathf.Max(0.05f, transform.position.y - 0.5f);
+        }
+
+        targetGroundPosition = new Vector3(targetX, groundY, targetZ);
+
+        // Doðduðu an havada kalmamasý için pozisyonunu hemen zemin hesaplanan yere eþitle
+        transform.position = new Vector3(targetX, groundY, targetZ);
     }
 
     private void OnEnable()
@@ -77,21 +113,19 @@ public class GoldPickup : MonoBehaviour
 
     public void ConfigureDrop(GoldPickupType type, int value, PlayerStats killerOwner)
     {
+        // Singleplayer ve Multiplayer fark etmeksizin kendi türünde (Personal veya Shared) kalýr!
         pickupType = type;
         goldValue = Mathf.Max(1, value);
         ownerPlayer = killerOwner;
 
+        // Tripo 3D modellerinin kendi materyalini ve boyutunu asla bozma!
         if (pickupType == GoldPickupType.SharedJackpotGold)
         {
-            // Ortak Kasa (Jackpot) altýný görsel olarak biraz daha büyük, hýzlý dönen ve Elmas/Turkuaz parýltýlýdýr
-            transform.localScale *= 1.25f;
-            rotationSpeed = 210f;
-            ApplyVisualTint(new Color(0.25f, 0.95f, 1f, 1f));
+            rotationSpeed = 165f;
         }
         else
         {
-            // Kiþisel Maðaza Altýný klasik parlak altýn rengindedir
-            ApplyVisualTint(new Color(1f, 0.84f, 0.15f, 1f));
+            rotationSpeed = 135f;
         }
     }
 
@@ -129,6 +163,7 @@ public class GoldPickup : MonoBehaviour
 
     private void Update()
     {
+        // 3D Modelin kendi dönme animasyonu (Kendi dik açýsýný bozmadan Y ekseninde döner)
         transform.Rotate(Vector3.up * rotationSpeed * Time.deltaTime, Space.World);
 
         if (!forceFlyToOwner && Time.time - spawnTime >= AUTO_HOMING_AFTER_SECONDS)
@@ -140,9 +175,11 @@ public class GoldPickup : MonoBehaviour
         {
             if (!hasLanded)
             {
-                transform.position = Vector3.MoveTowards(transform.position, targetGroundPosition, 8f * Time.deltaTime);
-                if (Vector3.Distance(transform.position, targetGroundPosition) < 0.05f)
+                // Yere düþerken hýzlýca hedef zemin pozisyonuna yaklaþýr
+                transform.position = Vector3.MoveTowards(transform.position, targetGroundPosition, 12f * Time.deltaTime);
+                if (Vector3.Distance(transform.position, targetGroundPosition) < 0.02f)
                 {
+                    transform.position = targetGroundPosition;
                     hasLanded = true;
                 }
             }
@@ -166,13 +203,14 @@ public class GoldPickup : MonoBehaviour
 
                 isMagnetized = false;
                 forceFlyToOwner = false;
-                hasLanded = false;
-                targetGroundPosition = new Vector3(transform.position.x, 0.5f, transform.position.z);
+                hasLanded = true;
+                targetGroundPosition = transform.position;
                 return;
             }
 
+            // Oyuncu yaklaþtýðýnda mýknatýs gibi oyuncuya doðru uçup toplanýr
             Vector3 targetPos = targetPlayerStats.transform.position + Vector3.up * 1f;
-            float speedBonus = forceFlyToOwner ? 12f : 0f;
+            float speedBonus = forceFlyToOwner ? 14f : 0f;
             float pullSpeed = moveSpeed + speedBonus + (targetPlayerStats.bonusGoldMagnetRange * 0.65f);
             transform.position = Vector3.MoveTowards(transform.position, targetPos, pullSpeed * Time.deltaTime);
 

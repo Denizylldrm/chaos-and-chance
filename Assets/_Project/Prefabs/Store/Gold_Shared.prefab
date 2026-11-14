@@ -1,6 +1,6 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!1 &220431704486487573
+--- !u!1 &452118484797977303
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -8,48 +8,47 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 222096845614676225}
-  - component: {fileID: 9144124171098682299}
-  - component: {fileID: 4829837247162658547}
-  - component: {fileID: 5592484585158751930}
-  - component: {fileID: 7888906874366283627}
-  m_Layer: 0
-  m_Name: OrbitAura
+  - component: {fileID: 4789359106213077065}
+  - component: {fileID: 6095489811412223039}
+  - component: {fileID: 6229696282926940140}
+  - component: {fileID: -9137346820118729055}
+  m_Layer: 8
+  m_Name: Gold_Shared
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!4 &222096845614676225
+--- !u!4 &4789359106213077065
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 220431704486487573}
+  m_GameObject: {fileID: 452118484797977303}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 16.78262, y: 0, z: -0.3833}
-  m_LocalScale: {x: 3, y: 0.5, z: 3}
+  m_LocalRotation: {x: -0.7071068, y: 0, z: -0, w: 0.7071068}
+  m_LocalPosition: {x: 57.501316, y: 0.00000006250036, z: 48.620213}
+  m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!33 &9144124171098682299
+--- !u!33 &6095489811412223039
 MeshFilter:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 220431704486487573}
-  m_Mesh: {fileID: 10207, guid: 0000000000000000e000000000000000, type: 0}
---- !u!23 &4829837247162658547
+  m_GameObject: {fileID: 452118484797977303}
+  m_Mesh: {fileID: -1365514653557889769, guid: 8e04a2f1461a642498410139ac853249, type: 3}
+--- !u!23 &6229696282926940140
 MeshRenderer:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 220431704486487573}
+  m_GameObject: {fileID: 452118484797977303}
   m_Enabled: 1
   m_CastShadows: 1
   m_ReceiveShadows: 1
@@ -68,7 +67,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 31321ba15b8f8eb4c954353edc038b1d, type: 2}
+  - {fileID: -1046786635368807031, guid: 8e04a2f1461a642498410139ac853249, type: 3}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -92,39 +91,24 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
---- !u!135 &5592484585158751930
-SphereCollider:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 220431704486487573}
-  m_Material: {fileID: 0}
-  m_IncludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_ExcludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_LayerOverridePriority: 0
-  m_IsTrigger: 1
-  m_ProvidesContacts: 0
-  m_Enabled: 1
-  serializedVersion: 3
-  m_Radius: 0.5
-  m_Center: {x: 0, y: 0, z: 0}
---- !u!114 &7888906874366283627
+--- !u!114 &-9137346820118729055
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 220431704486487573}
+  m_GameObject: {fileID: 452118484797977303}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: ea4e1bb0abe390846bd3ba69f36107ee, type: 3}
+  m_Script: {fileID: 11500000, guid: e2882b5c860a5de4a8a1f3b89089440c, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::OrbitSkill
-  damage: 20
-  rotationSpeed: 150
-  hitCooldown: 0.5
+  m_EditorClassIdentifier: Assembly-CSharp::GoldPickup
+  pickupType: 0
+  goldValue: 8
+  magnetRange: 5.5
+  moveSpeed: 15
+  collectDistance: 0.85
+  rotationSpeed: 135
+  ownerPlayer: {fileID: 0}
+  personalGold3DVisual: {fileID: 0}
+  sharedJackpot3DVisual: {fileID: 0}

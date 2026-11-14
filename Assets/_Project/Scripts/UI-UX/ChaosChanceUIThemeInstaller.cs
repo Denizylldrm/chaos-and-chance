@@ -8,7 +8,6 @@ using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
 
-[ExecuteAlways]
 [DefaultExecutionOrder(-500)]
 public class ChaosChanceUIThemeInstaller : MonoBehaviour
 {
@@ -28,6 +27,21 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
     public float minimapFrameBorderPadding = 26f;
     [Tooltip("M tuşu Büyük Harita taş/demir çerçevesinin dışa taşma payı (Piksel)")]
     public float fullMapFrameBorderPadding = 38f;
+
+    [Header("3. Para Birimi İkonları (Altınım, Ortak Kasa, Kalıcı Ruh)")]
+    public Sprite personalGoldIcon; // ChaosAndChance_Icon_Altinim_512
+    public Sprite sharedVaultIcon;  // ChaosAndChance_Icon_OrtakKasa_512
+    public Sprite soulCurrencyIcon; // Yeni tasarlatacağın Ruh ikonu (Boşsa prosedürel kristal ruh ikonu kullanır)
+
+    [Header("4. Özel Can Barı & Kombo (Kill Streak) Görselleri (İsteğe Bağlı)")]
+    [Tooltip("Yeni tasarlatacağın Can Barı Dış Yuvası (Boşsa mevcut yuvayı kusursuz hizalar)")]
+    public Sprite customHealthBarTrack;
+    [Tooltip("Yeni tasarlatacağın Can Barı İç Dolumu (Boşsa parlak fasetli bar kullanır)")]
+    public Sprite customHealthBarFill;
+    [Tooltip("Yeni tasarlatacağın Kombo Arka Plan Plakası")]
+    public Sprite customComboPlaque;
+    [Tooltip("Yeni tasarlatacağın Kombo Geri Sayım Barı Dolumu")]
+    public Sprite customComboBarFill;
 
     [Header("Large Main Menu Buttons (340x76)")]
     public Sprite btnLargeTealNormal;
@@ -92,20 +106,34 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
     private static Sprite proceduralKillSkullSprite;
     private static Sprite cachedHollowMinimapFrameSprite;
     private static Sprite cachedHollowFullMapFrameSprite;
+    private static Sprite cachedBeveledBarFillSprite;
     private static readonly Dictionary<Sprite, Sprite> transparentPortraitCache = new Dictionary<Sprite, Sprite>();
     private static readonly Dictionary<CharacterData, Sprite> lobbyCharacterPortraitCache = new Dictionary<CharacterData, Sprite>();
 
     private readonly TextMeshProUGUI[] tabRowLeftTexts = new TextMeshProUGUI[15];
     private readonly TextMeshProUGUI[] tabRowRightLevelTexts = new TextMeshProUGUI[15];
 
-    // Oyun içi panellerin ilk kez giydirilip giydirilmediğini takip eder (Sonrasında kullanıcının elle yaptığı yer değişikliklerini korur!)
     private bool inGameTabLayoutInitialized = false;
     private bool inGameHudLayoutInitialized = false;
     private bool inGameMapFramesInitialized = false;
 
     private void Awake()
     {
-        Instance = this;
+        if (Instance == null)
+        {
+            Instance = this;
+            if (Application.isPlaying && transform.parent == null)
+            {
+                DontDestroyOnLoad(gameObject);
+            }
+        }
+        else if (Instance != this)
+        {
+            // Eğer önceki sahneden gelen Instance'da yeni ikonlar doluysa ve bu sahnedekinde boşsa, dolu olanları kopyala!
+            CopyMissingSpritesFrom(Instance);
+            Instance = this;
+        }
+
         if (Application.isPlaying)
         {
             GameSettingsManager.OnSettingsChanged = null;
@@ -114,16 +142,31 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
         SanitizeSceneAnimatorsToPreventWarnings();
     }
 
+    private void CopyMissingSpritesFrom(ChaosChanceUIThemeInstaller other)
+    {
+        if (other == null) return;
+        if (personalGoldIcon == null) personalGoldIcon = other.personalGoldIcon;
+        if (sharedVaultIcon == null) sharedVaultIcon = other.sharedVaultIcon;
+        if (soulCurrencyIcon == null) soulCurrencyIcon = other.soulCurrencyIcon;
+        if (customHealthBarTrack == null) customHealthBarTrack = other.customHealthBarTrack;
+        if (customHealthBarFill == null) customHealthBarFill = other.customHealthBarFill;
+        if (customComboPlaque == null) customComboPlaque = other.customComboPlaque;
+        if (customComboBarFill == null) customComboBarFill = other.customComboBarFill;
+    }
+
     private void OnEnable()
     {
         Instance = this;
         GameSettingsManager.OnSettingsChanged -= SkinActiveSettingsPanels;
         GameSettingsManager.OnSettingsChanged += SkinActiveSettingsPanels;
+        UnityEngine.SceneManagement.SceneManager.sceneLoaded -= OnSceneLoaded;
+        UnityEngine.SceneManagement.SceneManager.sceneLoaded += OnSceneLoaded;
     }
 
     private void OnDisable()
     {
         GameSettingsManager.OnSettingsChanged -= SkinActiveSettingsPanels;
+        UnityEngine.SceneManagement.SceneManager.sceneLoaded -= OnSceneLoaded;
     }
 
     private void Start()
@@ -133,8 +176,21 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
         ApplyCompleteThemeToCurrentScene(false);
     }
 
+    private void OnSceneLoaded(UnityEngine.SceneManagement.Scene scene, UnityEngine.SceneManagement.LoadSceneMode mode)
+    {
+        inGameTabLayoutInitialized = false;
+        inGameHudLayoutInitialized = false;
+        inGameMapFramesInitialized = false;
+        cachedMenuCtrl = null;
+        cachedUIManager = null;
+        cachedMapManager = null;
+        ApplyCompleteThemeToCurrentScene(false);
+    }
+
     private void LateUpdate()
     {
+        if (!Application.isPlaying) return;
+
         DisableLegacyOverriders();
 
         if (cachedMenuCtrl == null) cachedMenuCtrl = FindFirstObjectByType<MainMenuController>();
@@ -182,9 +238,6 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
         }
     }
 
-    // =========================================================================================
-    // 1. 3D STÜDYO ÖNİZLEME KAMERASINI %100 ŞEFFAF YAPMA (1. FOTOĞRAFTAKİ MAVİ KAREYİ KALDIRIR)
-    // =========================================================================================
     private void Make3DCharacterStudioBackgroundTransparent(MainMenuController menu)
     {
         GameObject studioObj = GameObject.Find("3D_CharacterPreviewStudio");
@@ -195,7 +248,6 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
             {
                 if (cam == null) continue;
                 cam.clearFlags = CameraClearFlags.SolidColor;
-                // Koyu gece mavisi arka planı tamamen şeffaf (Alpha = 0) yapıyoruz!
                 cam.backgroundColor = new Color(0f, 0f, 0f, 0f);
             }
         }
@@ -204,25 +256,18 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
         {
             RemoveLegacyOutline(menu.preview3DRawImage.gameObject);
             menu.preview3DRawImage.color = Color.white;
-
-            // Eğer RawImage'ın altında veya üstünde ekstra bir çerçeve/fon varsa gizle
             SafeHideLegacyChild(menu.preview3DRawImage.transform, "Preview3D_StoneFrame");
         }
     }
 
-    // =========================================================================================
-    // 2. MİNİMAP VE BÜYÜK HARİTA (M TUŞU) İÇİN ORTASI ŞEFFAF TAŞ/DEMİR ÇERÇEVE SİSTEMİ (5. FOTOĞRAF)
-    // =========================================================================================
     public void SkinMinimapAndFullMapFrames(MapManager mapMgr = null)
     {
         if (mapMgr == null) mapMgr = FindFirstObjectByType<MapManager>();
         if (mapMgr == null) return;
 
-        // MapManager içindeki private serialized referansları güvenli şekilde al
         RectTransform minimapMaskRT = GetPrivateField<RectTransform>(mapMgr, "minimapMaskRect");
         RectTransform fullMapRT = GetPrivateField<RectTransform>(mapMgr, "fullMapRect");
 
-        // A) Sol Üst Minimap Çerçevesi (Oyundaki portrait_frame_normal taş çerçevesi)
         if (minimapMaskRT != null && portraitFrameNormal != null)
         {
             Sprite hollowMiniSpr = GetOrCreateHollowFrameSprite(
@@ -233,7 +278,6 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
             AttachNonClippingMapFrame(minimapMaskRT, "Minimap_ChaosStoneFrame", hollowMiniSpr, minimapFrameBorderPadding);
         }
 
-        // B) M Tuşu Büyük Harita Çerçevesi (Oyundaki settings_panel_frame perçinli demir/taş kale çerçevesi)
         Sprite fullSourceSpr = settingsPanelFrameOnly != null ? settingsPanelFrameOnly : portraitFrameReady;
         if (fullMapRT != null && fullSourceSpr != null)
         {
@@ -264,7 +308,6 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
             frameRT = fObj.GetComponent<RectTransform>();
             frameImg = fObj.GetComponent<Image>();
 
-            // Sadece ilk oluşturulduğunda haritanın kenarlarına oturt (Sonrasında sahnede elle istediğin gibi büyütüp kaydırabilirsin!)
             frameRT.anchorMin = Vector2.zero;
             frameRT.anchorMax = Vector2.one;
             frameRT.offsetMin = new Vector2(-borderExpandPixels, -borderExpandPixels);
@@ -281,7 +324,6 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
             frameImg.sprite = hollowFrameSprite;
             frameImg.color = Color.white;
             frameImg.raycastTarget = false;
-            // maskable = false sayesinde Minimap'in kendi Mask bileşeni bu dış taş çerçeveyi ASLA kesmez!
             frameImg.maskable = false;
         }
 
@@ -335,9 +377,6 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
         return fld != null ? fld.GetValue(target) as T : null;
     }
 
-    // =========================================================================================
-    // KARAKTER PORTRELERİNİN ARKA PLANINI ŞEFFAF YAPAN SİSTEM
-    // =========================================================================================
     public static Sprite GetOrCreateTransparentPortrait(Sprite sourceSprite)
     {
         if (sourceSprite == null) return null;
@@ -461,8 +500,13 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
         return transparentSpr;
     }
 
-    public void ApplyCompleteThemeToCurrentScene(bool resetInitialLayouts = true)
+    public void ApplyCompleteThemeToCurrentScene(bool resetInitialLayouts = false)
     {
+        // Senin sahnede elinle yaptığın hiçbir boyutu veya konumu ezmemesi için her zaman false zorluyoruz!
+        resetInitialLayouts = false;
+        inGameTabLayoutInitialized = true;
+        inGameHudLayoutInitialized = true;
+
         DisableLegacyOverriders();
 
         cachedMenuCtrl = FindFirstObjectByType<MainMenuController>();
@@ -471,12 +515,15 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
 
         if (cachedMenuCtrl != null)
         {
-            SkinMainMenuAndLobby(cachedMenuCtrl, resetInitialLayouts);
+            if (soulCurrencyIcon != null) cachedMenuCtrl.customSoulIconSprite = soulCurrencyIcon;
+            SkinMainMenuAndLobby(cachedMenuCtrl, false);
         }
 
         if (cachedUIManager != null)
         {
-            SkinInGameHUDAndModals(cachedUIManager, resetInitialLayouts);
+            if (personalGoldIcon != null) cachedUIManager.personalGoldIconSprite = personalGoldIcon;
+            if (sharedVaultIcon != null) cachedUIManager.sharedVaultIconSprite = sharedVaultIcon;
+            SkinInGameHUDAndModals(cachedUIManager, false);
         }
 
         if (cachedMapManager != null)
@@ -488,9 +535,6 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
         SkinActiveSettingsPanels();
     }
 
-    // =========================================================================================
-    // ANA MENÜ VE LOBİ KURULUMU
-    // =========================================================================================
     private void SkinMainMenuAndLobby(MainMenuController menu, bool applyDefaultSizes)
     {
         if (menu == null) return;
@@ -532,7 +576,6 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
             }
         }
 
-        // SAĞDAKİ 7 KARAKTER SEÇİM ÇERÇEVESİ (154x154 Daha Büyük!)
         HashSet<Button> gridBtns = new HashSet<Button>();
         if (menu.characterFrameButtons != null)
         {
@@ -545,7 +588,6 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
             }
         }
 
-        // SOLDAKİ OYUNCU KARTLARI (PlayerSlotFrame_1..4)
         if (menu.playerSlotPortraitImages != null)
         {
             for (int i = 0; i < menu.playerSlotPortraitImages.Length; i++)
@@ -568,6 +610,7 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
                 if (menu.mainPanel != null && btn.transform.parent == menu.mainPanel.transform) continue;
                 if (menu.settingsPanel != null && btn.transform.IsChildOf(menu.settingsPanel.transform)) continue;
                 if (btn == menu.capacity2Button || btn == menu.capacity3Button || btn == menu.capacity4Button) continue;
+                if (btn == menu.closeInspectTopRightButton || btn == menu.upgradeCharacterButton) continue;
 
                 Vector2 targetSize = Vector2.zero;
                 if (applyDefaultSizes)
@@ -600,7 +643,7 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
         RectTransform btnRT = btn.GetComponent<RectTransform>();
         if (btnRT != null && (applySize || btnRT.sizeDelta.x < 140f))
         {
-            btnRT.sizeDelta = lobbyCharacterGridButtonSize; // 154 x 154 Büyük Çerçeve!
+            btnRT.sizeDelta = lobbyCharacterGridButtonSize;
         }
 
         Image rootImg = btn.GetComponent<Image>();
@@ -1054,18 +1097,20 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
         return null;
     }
 
-    // =========================================================================================
-    // 3. OYUN İÇİ TAB MENÜSÜ (4. FOTOĞRAFA %100 UYUMLU + MANUEL KONUM KORUMALI!)
-    // =========================================================================================
     private void SkinInGameHUDAndModals(UIManager ui, bool applyInitialLayouts)
     {
         if (ui == null) return;
+
+        if (personalGoldIcon != null) ui.personalGoldIconSprite = personalGoldIcon;
+        if (sharedVaultIcon != null) ui.sharedVaultIconSprite = sharedVaultIcon;
 
         SkinTabScoreBoardLikePhoto4(ui, applyInitialLayouts || !inGameTabLayoutInitialized);
         inGameTabLayoutInitialized = true;
 
         SkinBottomRightPlayerHUD(ui, applyInitialLayouts || !inGameHudLayoutInitialized);
         inGameHudLayoutInitialized = true;
+
+        SkinKillStreakComboHUD(ui);
 
         SkinModalWindowFrame(ui.pauseMenuModalPanel, settingsPanelWithPlaque);
         SkinModalWindowFrame(ui.confirmLeaveModalPanel, settingsPanelFrameOnly != null ? settingsPanelFrameOnly : settingsPanelWithPlaque);
@@ -1085,9 +1130,39 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
         ApplyButtonSprites(ui.returnToLobbyButton, btnMedSlateNormal, btnMedSlateHover, btnMedSlatePressed, goBtnSz, 17.5f);
     }
 
-    // applyInitialTransforms = true SADECE ilk kurulumda çalışır!
-    // Sonrasında LateUpdate içinde applyInitialTransforms = false olarak çağrılır, böylece senin
-    // Hierarchy/Scene'de elle kaydırdığın hiçbir yazı, ikon veya çerçevenin YERİ DEĞİŞTİRİLMEZ!
+    // 5. FOTOĞRAF: KOMBO KUTUSU VE GERİ SAYIM BARI TASARIMI
+    private void SkinKillStreakComboHUD(UIManager ui)
+    {
+        if (ui == null || ui.killStreakContainer == null) return;
+
+        Image bg = ui.killStreakContainer.GetComponent<Image>();
+        if (bg != null)
+        {
+            Sprite targetPlaque = customComboPlaque != null ? customComboPlaque : (killCounterPlaque != null ? killCounterPlaque : optionRowBar);
+            if (targetPlaque != null)
+            {
+                bg.sprite = targetPlaque;
+                bg.color = Color.white;
+            }
+        }
+
+        if (ui.killStreakTimerBar != null)
+        {
+            Image trackImg = ui.killStreakTimerBar.GetComponent<Image>();
+            if (trackImg != null && sliderTrackEmpty != null)
+            {
+                trackImg.sprite = sliderTrackEmpty;
+                trackImg.color = Color.white;
+            }
+
+            if (ui.killStreakBarFill != null)
+            {
+                Sprite fillSpr = customComboBarFill != null ? customComboBarFill : GetOrCreateBeveledBarFillSprite();
+                ui.killStreakBarFill.sprite = fillSpr;
+            }
+        }
+    }
+
     private void SkinTabScoreBoardLikePhoto4(UIManager ui, bool applyInitialTransforms)
     {
         if (ui == null || ui.tabStatsPanel == null) return;
@@ -1105,7 +1180,6 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
             tabBg.color = Color.white;
         }
 
-        // SOL BÖLÜM: 4. Fotoğraftaki gibi dış metal çerçeveden içeride durur, asla kenara taşmaz!
         Transform leftContainer = ui.tabStatsPanel.transform.Find("LeftPlayersContainer");
         if (leftContainer != null && applyInitialTransforms)
         {
@@ -1161,7 +1235,6 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
                 SafeHideLegacyChild(card.transform, "TabNameBanner_BG");
                 SafeHideLegacyChild(card.transform, "TabKillPlaque_BG");
 
-                // 1. Üst İsim Plakası
                 if (ui.tabPlayerNameTexts != null && i < ui.tabPlayerNameTexts.Length && ui.tabPlayerNameTexts[i] != null)
                 {
                     TextMeshProUGUI nTxt = ui.tabPlayerNameTexts[i];
@@ -1179,7 +1252,6 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
                     nTxt.fontSizeMax = 14f;
                 }
 
-                // 2. Orta Karakter Portre Penceresi
                 Transform frameT = card.transform.Find("CharacterPortraitFrame");
                 if (frameT != null)
                 {
@@ -1227,7 +1299,6 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
                     }
                 }
 
-                // 3. Alt Kırmızı Elmasın Sağındaki Siyah Metin Yuvası (4. Fotoğraf Hizası: Y = 0.178f .. 0.246f)
                 if (ui.tabPlayerKillTexts != null && i < ui.tabPlayerKillTexts.Length && ui.tabPlayerKillTexts[i] != null)
                 {
                     TextMeshProUGUI kTxt = ui.tabPlayerKillTexts[i];
@@ -1296,7 +1367,6 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
             }
         }
 
-        // SAĞ BÖLÜM: 15 SATIRLIK İSTATİSTİK TABLETİ
         Transform rightContainer = ui.tabStatsPanel.transform.Find("RightStatsContainer");
         if (rightContainer != null)
         {
@@ -1511,7 +1581,7 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
         }
     }
 
-    private static Sprite GetOrCreateKillSkullIconSprite()
+    public static Sprite GetOrCreateKillSkullIconSprite()
     {
         if (proceduralKillSkullSprite != null) return proceduralKillSkullSprite;
 
@@ -1553,25 +1623,12 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
         if (ui == null || ui.modernPlayerHudRoot == null) return;
 
         GameObject hud = ui.modernPlayerHudRoot;
-        if (applyInitialTransforms)
-        {
-            RectTransform hudRT = hud.GetComponent<RectTransform>();
-            if (hudRT != null) hudRT.sizeDelta = new Vector2(440f, 94f);
-        }
-
         Image outerImg = hud.GetComponent<Image>();
         if (outerImg != null) outerImg.color = new Color(1f, 1f, 1f, 0f);
 
         Transform innerBg = hud.transform.Find("InnerDarkSlateBg");
         if (innerBg != null)
         {
-            if (applyInitialTransforms)
-            {
-                RectTransform inRT = innerBg.GetComponent<RectTransform>();
-                inRT.offsetMin = Vector2.zero;
-                inRT.offsetMax = Vector2.zero;
-            }
-
             Image inImg = innerBg.GetComponent<Image>();
             if (inImg != null && optionRowBar != null)
             {
@@ -1583,14 +1640,6 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
             if (portFrame != null)
             {
                 SafeHideLegacyChild(portFrame, "HUDPortrait_StoneRim");
-
-                if (applyInitialTransforms)
-                {
-                    RectTransform pfRT = portFrame.GetComponent<RectTransform>();
-                    pfRT.anchoredPosition = new Vector2(10f, 0f);
-                    pfRT.sizeDelta = new Vector2(78f, 78f);
-                }
-
                 Image pfImg = portFrame.GetComponent<Image>();
                 if (pfImg != null && portraitFrameReady != null)
                 {
@@ -1600,15 +1649,6 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
 
                 if (ui.hudPortraitImage != null)
                 {
-                    if (applyInitialTransforms)
-                    {
-                        RectTransform piRT = ui.hudPortraitImage.GetComponent<RectTransform>();
-                        piRT.anchorMin = new Vector2(0.18f, 0.18f);
-                        piRT.anchorMax = new Vector2(0.82f, 0.82f);
-                        piRT.offsetMin = Vector2.zero;
-                        piRT.offsetMax = Vector2.zero;
-                    }
-
                     if (ui.hudPortraitImage.sprite != null)
                     {
                         ui.hudPortraitImage.sprite = GetOrCreateTransparentPortrait(ui.hudPortraitImage.sprite);
@@ -1621,28 +1661,45 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
             Transform barTrack = innerBg.Find("HealthBarTrack");
             if (barTrack != null)
             {
-                if (applyInitialTransforms)
+                Image btImg = barTrack.GetComponent<Image>();
+                Sprite trackSpr = customHealthBarTrack != null ? customHealthBarTrack : (optionRowBar != null ? optionRowBar : sliderTrackEmpty);
+                if (btImg != null && trackSpr != null)
                 {
-                    RectTransform btRT = barTrack.GetComponent<RectTransform>();
-                    btRT.anchorMin = new Vector2(0f, 0.14f);
-                    btRT.anchorMax = new Vector2(1f, 0.54f);
-                    btRT.offsetMin = new Vector2(96f, 0f);
-                    btRT.offsetMax = new Vector2(-14f, 0f);
+                    btImg.sprite = trackSpr;
+                    btImg.color = Color.white;
                 }
 
-                Image btImg = barTrack.GetComponent<Image>();
-                if (btImg != null && sliderTrackEmpty != null)
+                Sprite mainFillSpr = customHealthBarFill != null ? customHealthBarFill : GetOrCreateBeveledBarFillSprite();
+                // HAYALET BAR İÇİN HER ZAMAN SAF BEYAZ DOKU KULLANIYORUZ Kİ KIRMIZI OLMASIN!
+                Sprite whiteGhostSpr = GetOrCreateBeveledBarFillSprite();
+
+                if (ui.hudGhostHealthFill != null)
                 {
-                    btImg.sprite = sliderTrackEmpty;
-                    btImg.color = Color.white;
+                    ui.hudGhostHealthFill.sprite = whiteGhostSpr;
+                    ui.hudGhostHealthFill.type = Image.Type.Filled;
+                    ui.hudGhostHealthFill.fillMethod = Image.FillMethod.Horizontal;
+                    ui.hudGhostHealthFill.fillOrigin = (int)Image.OriginHorizontal.Left;
+                    ui.hudGhostHealthFill.color = new Color(1f, 1f, 1f, 0.92f); // SAF BEYAZ HAYALET BAR!
+                }
+
+                if (ui.hudMainHealthFill != null)
+                {
+                    ui.hudMainHealthFill.sprite = mainFillSpr;
+                    ui.hudMainHealthFill.type = Image.Type.Filled;
+                    ui.hudMainHealthFill.fillMethod = Image.FillMethod.Horizontal;
+                    ui.hudMainHealthFill.fillOrigin = (int)Image.OriginHorizontal.Left;
+                    ui.hudMainHealthFill.color = customHealthBarFill != null ? Color.white : new Color(0.92f, 0.18f, 0.22f, 1f);
+                }
+
+                if (ui.hudHealthValueText != null)
+                {
+                    ui.hudHealthValueText.transform.SetAsLastSibling();
                 }
             }
 
-            if (ui.hudArmorBadgeText != null && applyInitialTransforms)
+            if (ui.hudArmorBadgeText != null)
             {
-                RectTransform abRT = ui.hudArmorBadgeText.GetComponent<RectTransform>();
-                abRT.offsetMin = new Vector2(98f, 0f);
-                abRT.offsetMax = new Vector2(-14f, -2f);
+                ui.hudArmorBadgeText.transform.SetAsLastSibling();
             }
         }
 
@@ -1661,11 +1718,54 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
         }
     }
 
+    // Düz çirkin kırmızı dikdörtgen yerine üstü parlak bevel ışıklı, altı derin gölgeli ve hafif segment çizgili RPG bar dokusu üretir
+    public static Sprite GetOrCreateBeveledBarFillSprite()
+    {
+        if (cachedBeveledBarFillSprite != null) return cachedBeveledBarFillSprite;
+
+        int w = 256, h = 32;
+        Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+        tex.wrapMode = TextureWrapMode.Clamp;
+        tex.filterMode = FilterMode.Bilinear;
+
+        for (int y = 0; y < h; y++)
+        {
+            float ny = y / (float)(h - 1);
+            // Üst %25 parlak bevel, orta gövde tok renk, alt %25 koyu metalik gölge
+            float verticalShade;
+            if (ny > 0.78f) verticalShade = 1.18f;
+            else if (ny > 0.25f) verticalShade = Mathf.Lerp(0.88f, 1.04f, (ny - 0.25f) / 0.53f);
+            else verticalShade = Mathf.Lerp(0.55f, 0.78f, ny / 0.25f);
+
+            bool isBorderY = (y == 0 || y == h - 1);
+
+            for (int x = 0; x < w; x++)
+            {
+                bool isBorderX = (x == 0 || x == w - 1);
+                if (isBorderX || isBorderY)
+                {
+                    tex.SetPixel(x, y, new Color(0.08f, 0.08f, 0.10f, 0.95f));
+                    continue;
+                }
+
+                // Hafif diyagonal RPG bar çentik dokusu
+                int diag = (x + (y / 2)) % 32;
+                float notch = (diag == 0) ? 0.86f : 1.0f;
+
+                float v = Mathf.Clamp01(verticalShade * notch);
+                tex.SetPixel(x, y, new Color(v, v, v, 1f));
+            }
+        }
+
+        tex.Apply();
+        cachedBeveledBarFillSprite = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f));
+        return cachedBeveledBarFillSprite;
+    }
+
     private void EnforceInGameLiveStates(UIManager ui)
     {
         if (ui.tabStatsPanel != null && ui.tabStatsPanel.activeSelf)
         {
-            // applyInitialTransforms = false -> Senin sahnede elle yaptığın konum ayarlarına ASLA dokunmaz!
             SkinTabScoreBoardLikePhoto4(ui, !inGameTabLayoutInitialized);
             inGameTabLayoutInitialized = true;
         }
@@ -1715,6 +1815,12 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
     {
         if (menu == null || menu.characterInspectPanel == null) return;
 
+        if (menu.soulHeaderPlaqueImage != null && headerPlaqueGems != null)
+        {
+            menu.soulHeaderPlaqueImage.sprite = headerPlaqueGems;
+            menu.soulHeaderPlaqueImage.color = Color.white;
+        }
+
         GameObject panel = menu.characterInspectPanel;
         RemoveLegacyOutline(panel);
 
@@ -1748,14 +1854,71 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
             }
         }
 
-        Button[] btns = panel.GetComponentsInChildren<Button>(true);
-        foreach (Button b in btns)
+        if (menu.masterySliderEmptyTrackImage != null && sliderTrackEmpty != null)
         {
-            if (b == null) continue;
-            if (b == menu.confirmCharacterButton)
-                ApplyButtonSprites(b, btnMedTealNormal, btnMedTealHover, btnMedTealPressed, Vector2.zero, 17.5f);
-            else
-                ApplyButtonSprites(b, btnMedCrimsonNormal, btnMedCrimsonHover, btnMedCrimsonPressed, Vector2.zero, 17.5f);
+            menu.masterySliderEmptyTrackImage.sprite = sliderTrackEmpty;
+            menu.masterySliderEmptyTrackImage.color = Color.white;
+        }
+        if (menu.masterySliderFilledSegmentsImage != null)
+        {
+            Sprite segSpr = sliderTrackFilled != null ? sliderTrackFilled : sliderFillBarTeal;
+            if (segSpr != null)
+            {
+                menu.masterySliderFilledSegmentsImage.sprite = segSpr;
+                menu.masterySliderFilledSegmentsImage.color = Color.white;
+                menu.masterySliderFilledSegmentsImage.type = Image.Type.Filled;
+                menu.masterySliderFilledSegmentsImage.fillMethod = Image.FillMethod.Horizontal;
+                menu.masterySliderFilledSegmentsImage.fillOrigin = (int)Image.OriginHorizontal.Left;
+            }
+        }
+
+        if (menu.confirmCharacterButton != null)
+        {
+            ApplyButtonSprites(menu.confirmCharacterButton, btnMedTealNormal, btnMedTealHover, btnMedTealPressed, Vector2.zero, 17.5f);
+        }
+
+        // GELİŞTİR Butonu: Üzerinde [GELİŞTİR] + [Ruh İkonu] + [Sayı] olduğu için metin hizalamasını bozmadan sadece arka plan taş görsellerini ata!
+        if (menu.upgradeCharacterButton != null)
+        {
+            Sprite slNorm = btnMedSlateNormal != null ? btnMedSlateNormal : btnSmallSlateNormal;
+            Sprite slHov = btnMedSlateHover != null ? btnMedSlateHover : btnSmallSlateHover;
+            Sprite slPrs = btnMedSlatePressed != null ? btnMedSlatePressed : btnSmallSlatePressed;
+
+            Image upgImg = menu.upgradeCharacterButton.GetComponent<Image>();
+            if (upgImg != null && slNorm != null)
+            {
+                upgImg.sprite = slNorm;
+                upgImg.color = Color.white;
+            }
+            menu.upgradeCharacterButton.transition = Selectable.Transition.SpriteSwap;
+            menu.upgradeCharacterButton.spriteState = new SpriteState
+            {
+                highlightedSprite = slHov != null ? slHov : slNorm,
+                pressedSprite = slPrs != null ? slPrs : slNorm,
+                selectedSprite = slHov != null ? slHov : slNorm,
+                disabledSprite = slNorm
+            };
+        }
+
+        if (menu.closeInspectTopRightButton != null)
+        {
+            Sprite crNorm = btnSmallCrimsonNormal != null ? btnSmallCrimsonNormal : btnMedCrimsonNormal;
+            Sprite crHov = btnSmallCrimsonHover != null ? btnSmallCrimsonHover : btnMedCrimsonHover;
+            Sprite crPrs = btnSmallCrimsonPressed != null ? btnSmallCrimsonPressed : btnMedCrimsonPressed;
+            ApplyButtonSprites(menu.closeInspectTopRightButton, crNorm, crHov, crPrs, new Vector2(58f, 58f), 24f);
+
+            TMP_Text xTxt = menu.closeInspectTopRightButton.GetComponentInChildren<TMP_Text>(true);
+            if (xTxt != null)
+            {
+                xTxt.text = "X";
+                xTxt.color = Color.white;
+                RectTransform xRT = xTxt.GetComponent<RectTransform>();
+                if (xRT != null)
+                {
+                    xRT.offsetMin = new Vector2(4f, 4f);
+                    xRT.offsetMax = new Vector2(-4f, -4f);
+                }
+            }
         }
     }
 
@@ -1780,7 +1943,11 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
         if (panelRoot == null) return;
 
         RectTransform rootRT = panelRoot.GetComponent<RectTransform>();
-        if (rootRT != null) rootRT.sizeDelta = new Vector2(1020f, 760f);
+        if (rootRT != null)
+        {
+            rootRT.localScale = Vector3.one;
+            if (rootRT.sizeDelta.x < 850f) rootRT.sizeDelta = new Vector2(1020f, 760f);
+        }
 
         Image rootImg = panelRoot.GetComponent<Image>();
         if (rootImg != null && settingsPanelWithPlaque != null)
@@ -1793,39 +1960,10 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
         Transform content = panelRoot.transform.Find("ModernSettings_Content");
         if (content == null) return;
 
-        Transform header = content.Find("Header_Title");
-        if (header != null)
-        {
-            RectTransform hRT = header.GetComponent<RectTransform>();
-            if (hRT != null) hRT.anchoredPosition = new Vector2(0f, 336f);
-            TextMeshProUGUI hTmp = header.GetComponent<TextMeshProUGUI>();
-            if (hTmp != null)
-            {
-                hTmp.fontSize = 27f;
-                hTmp.color = new Color(0.95f, 0.98f, 1f, 1f);
-            }
-        }
-
-        List<Transform> settingRows = new List<Transform>();
         for (int i = 0; i < content.childCount; i++)
         {
-            Transform ch = content.GetChild(i);
-            if (ch != null && ch.name.StartsWith("Row_"))
-                settingRows.Add(ch);
-        }
-
-        float startY = 266f;
-        float rowStep = 49.5f;
-
-        for (int i = 0; i < settingRows.Count; i++)
-        {
-            Transform row = settingRows[i];
-            RectTransform rowRT = row.GetComponent<RectTransform>();
-            if (rowRT != null)
-            {
-                rowRT.anchoredPosition = new Vector2(0f, startY - (i * rowStep));
-                rowRT.sizeDelta = new Vector2(890f, 45f);
-            }
+            Transform row = content.GetChild(i);
+            if (row == null || !row.name.StartsWith("Row_")) continue;
 
             Image rowBg = row.GetComponent<Image>();
             if (rowBg != null && optionRowBar != null)
@@ -1834,59 +1972,23 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
                 rowBg.color = Color.white;
             }
 
-            Transform lblT = row.Find("Label");
-            if (lblT != null)
-            {
-                RectTransform lRT = lblT.GetComponent<RectTransform>();
-                lRT.anchoredPosition = new Vector2(-225f, 0f);
-                lRT.sizeDelta = new Vector2(380f, 38f);
-                TextMeshProUGUI lTmp = lblT.GetComponent<TextMeshProUGUI>();
-                if (lTmp != null) lTmp.fontSize = 18.5f;
-            }
-
             Transform prevB = row.Find("Btn_Prev");
             Transform nextB = row.Find("Btn_Next");
-            Transform valT = row.Find("ValueText");
-
             if (prevB != null && nextB != null)
             {
-                prevB.GetComponent<RectTransform>().anchoredPosition = new Vector2(45f, 0f);
-                nextB.GetComponent<RectTransform>().anchoredPosition = new Vector2(395f, 0f);
-                if (valT != null)
-                {
-                    RectTransform vRT = valT.GetComponent<RectTransform>();
-                    vRT.anchoredPosition = new Vector2(220f, 0f);
-                    vRT.sizeDelta = new Vector2(280f, 36f);
-                    TextMeshProUGUI vTmp = valT.GetComponent<TextMeshProUGUI>();
-                    if (vTmp != null) vTmp.fontSize = 18f;
-                }
-                ApplyButtonSprites(prevB.GetComponent<Button>(), btnSmallSlateNormal, btnSmallSlateHover, btnSmallSlatePressed, new Vector2(44f, 40f), 18f);
-                ApplyButtonSprites(nextB.GetComponent<Button>(), btnSmallSlateNormal, btnSmallSlateHover, btnSmallSlatePressed, new Vector2(44f, 40f), 18f);
+                ApplyButtonSprites(prevB.GetComponent<Button>(), btnSmallSlateNormal, btnSmallSlateHover, btnSmallSlatePressed, Vector2.zero, 18f);
+                ApplyButtonSprites(nextB.GetComponent<Button>(), btnSmallSlateNormal, btnSmallSlateHover, btnSmallSlatePressed, Vector2.zero, 18f);
             }
 
             Slider slider = row.GetComponentInChildren<Slider>(true);
             if (slider != null)
             {
-                RectTransform sRT = slider.GetComponent<RectTransform>();
-                if (sRT != null)
-                {
-                    sRT.anchoredPosition = new Vector2(180f, 0f);
-                    sRT.sizeDelta = new Vector2(290f, 26f);
-                }
-
-                if (valT != null)
-                {
-                    RectTransform vRT = valT.GetComponent<RectTransform>();
-                    vRT.anchoredPosition = new Vector2(375f, 0f);
-                }
-
                 Image trackImg = slider.GetComponent<Image>();
                 if (trackImg != null && sliderTrackEmpty != null)
                 {
                     trackImg.sprite = sliderTrackEmpty;
                     trackImg.color = Color.white;
                 }
-
                 if (slider.fillRect != null)
                 {
                     Image fillImg = slider.fillRect.GetComponent<Image>();
@@ -1896,10 +1998,8 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
                         fillImg.color = Color.white;
                     }
                 }
-
                 if (slider.handleRect != null)
                 {
-                    slider.handleRect.sizeDelta = new Vector2(34f, 42f);
                     Image handleImg = slider.handleRect.GetComponent<Image>();
                     if (handleImg != null && sliderThumbGold != null)
                     {
@@ -1912,17 +2012,11 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
 
         Transform resetT = content.Find("Btn_ResetDefaults");
         if (resetT != null)
-        {
-            resetT.GetComponent<RectTransform>().anchoredPosition = new Vector2(-155f, -310f);
-            ApplyButtonSprites(resetT.GetComponent<Button>(), btnMedSlateNormal, btnMedSlateHover, btnMedSlatePressed, new Vector2(275f, 56f), 16.5f);
-        }
+            ApplyButtonSprites(resetT.GetComponent<Button>(), btnMedSlateNormal, btnMedSlateHover, btnMedSlatePressed, Vector2.zero, 16.5f);
 
         Transform closeT = content.Find("Btn_CloseSettings");
         if (closeT != null)
-        {
-            closeT.GetComponent<RectTransform>().anchoredPosition = new Vector2(155f, -310f);
-            ApplyButtonSprites(closeT.GetComponent<Button>(), btnMedTealNormal, btnMedTealHover, btnMedTealPressed, new Vector2(240f, 56f), 17.5f);
-        }
+            ApplyButtonSprites(closeT.GetComponent<Button>(), btnMedTealNormal, btnMedTealHover, btnMedTealPressed, Vector2.zero, 17.5f);
     }
 
     private void SafeHideLegacyChild(Transform parent, string childName)
@@ -1941,8 +2035,9 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
 
         RemoveLegacyOutline(btn.gameObject);
 
+        // Sadece size > 0 verildiğinde ve butonun kendi boyutu yoksa uygula; sahnedeki buton boyutlarını ve yazı konumlarını EZME!
         RectTransform rt = btn.GetComponent<RectTransform>();
-        if (rt != null && size.x > 0f && size.y > 0f)
+        if (rt != null && size.x > 0f && size.y > 0f && rt.sizeDelta.x < 10f)
         {
             rt.sizeDelta = size;
         }
@@ -1956,34 +2051,13 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
         }
 
         btn.transition = Selectable.Transition.SpriteSwap;
-        SpriteState st = new SpriteState
+        btn.spriteState = new SpriteState
         {
             highlightedSprite = hoverSpr != null ? hoverSpr : normalSpr,
             pressedSprite = pressedSpr != null ? pressedSpr : normalSpr,
             selectedSprite = hoverSpr != null ? hoverSpr : normalSpr,
             disabledSprite = normalSpr
         };
-        btn.spriteState = st;
-
-        TMP_Text txt = btn.GetComponentInChildren<TMP_Text>(true);
-        if (txt != null)
-        {
-            txt.color = new Color(0.96f, 0.98f, 1f, 1f);
-            txt.fontStyle = FontStyles.Bold;
-            txt.alignment = TextAlignmentOptions.Center;
-            txt.enableAutoSizing = true;
-            txt.fontSizeMin = 10f;
-            txt.fontSizeMax = maxFontSize;
-
-            RectTransform txtRT = txt.GetComponent<RectTransform>();
-            if (txtRT != null)
-            {
-                txtRT.anchorMin = Vector2.zero;
-                txtRT.anchorMax = Vector2.one;
-                txtRT.offsetMin = new Vector2(12f, 7f);
-                txtRT.offsetMax = new Vector2(-12f, -4f);
-            }
-        }
     }
 
     private void SkinModalWindowFrame(GameObject modalObj, Sprite frameSprite)
@@ -2098,22 +2172,20 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
         EditorSceneManager.MarkSceneDirty(installer.gameObject.scene);
         Selection.activeGameObject = installer.gameObject;
 
-        Debug.Log("[ChaosChanceUIThemeInstaller] 1. Şeffaf 3D Karakter Vitrini, 2. Büyük (154x154) Karakter Seçim Çerçeveleri, 3. TAB Hizalaması, 4. Manuel Konum Özgürlüğü ve 5. Minimap/FullMap Çerçeveleri başarıyla uygulandı!");
+        Debug.Log("[ChaosChanceUIThemeInstaller] Altınım, Ortak Kasa, Ruh İkonları ve Can Barı hizalamaları başarıyla uygulandı!");
     }
 
-    [ContextMenu("1. Klasördeki 48 PNG'yi Otomatik Sprite Yap ve Yükle")]
+    [ContextMenu("1. Klasördeki Tüm PNG'leri Otomatik Sprite Yap ve Yükle")]
     public void AutoLoadSpritesFromFolder()
     {
-        string[] guids = AssetDatabase.FindAssets("t:Texture2D", new[] { uiAssetFolderPath });
-        if (guids == null || guids.Length == 0)
-        {
-            guids = AssetDatabase.FindAssets("t:Texture2D");
-        }
+        string[] guids = AssetDatabase.FindAssets("t:Texture2D");
 
         foreach (string guid in guids)
         {
             string path = AssetDatabase.GUIDToAssetPath(guid);
-            if (!path.Replace("\\", "/").Contains("UI-UX")) continue;
+            string lowerPath = path.Replace("\\", "/").ToLowerInvariant();
+            bool isTargetIcon = lowerPath.Contains("ui-ux") || lowerPath.Contains("altinim") || lowerPath.Contains("ortakkasa") || lowerPath.Contains("soul") || lowerPath.Contains("ruh");
+            if (!isTargetIcon) continue;
 
             TextureImporter ti = AssetImporter.GetAtPath(path) as TextureImporter;
             if (ti != null && (ti.textureType != TextureImporterType.Sprite || ti.textureCompression != TextureImporterCompression.Uncompressed || !ti.isReadable))
@@ -2132,7 +2204,9 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
         foreach (string guid in guids)
         {
             string path = AssetDatabase.GUIDToAssetPath(guid);
-            if (!path.Replace("\\", "/").Contains("UI-UX")) continue;
+            string lowerPath = path.Replace("\\", "/").ToLowerInvariant();
+            bool isTargetIcon = lowerPath.Contains("ui-ux") || lowerPath.Contains("altinim") || lowerPath.Contains("ortakkasa") || lowerPath.Contains("soul") || lowerPath.Contains("ruh");
+            if (!isTargetIcon) continue;
 
             Sprite sp = AssetDatabase.LoadAssetAtPath<Sprite>(path);
             if (sp != null)
@@ -2159,6 +2233,15 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
             }
             return null;
         }
+
+        personalGoldIcon = FindSpr("altinim") ?? FindSpr("icon_gold") ?? personalGoldIcon;
+        sharedVaultIcon = FindSpr("ortakkasa") ?? FindSpr("shared_gold") ?? sharedVaultIcon;
+        soulCurrencyIcon = FindSpr("icon_ruh") ?? FindSpr("icon_soul") ?? soulCurrencyIcon;
+
+        customHealthBarTrack = FindSpr("health_bar", "track") ?? customHealthBarTrack;
+        customHealthBarFill = FindSpr("health_bar", "fill") ?? customHealthBarFill;
+        customComboPlaque = FindSpr("combo", "plaque") ?? FindSpr("combo", "banner") ?? customComboPlaque;
+        customComboBarFill = FindSpr("combo", "fill") ?? customComboBarFill;
 
         btnLargeTealNormal = FindSpr("btn_large", "teal", "normal");
         btnLargeTealHover = FindSpr("btn_large", "teal", "hover");
@@ -2243,7 +2326,7 @@ public class ChaosChanceUIThemeInstallerEditor : Editor
 
         EditorGUILayout.Space(12);
         GUI.backgroundColor = new Color(0.25f, 0.90f, 0.78f);
-        if (GUILayout.Button("1. KLASÖRDEKİ 48 PNG'Yİ OTOMATİK BUL VE YÜKLE", GUILayout.Height(36)))
+        if (GUILayout.Button("1. KLASÖRDEKİ PNG VE İKONLARI OTOMATİK BUL VE YÜKLE", GUILayout.Height(36)))
         {
             script.AutoLoadSpritesFromFolder();
         }

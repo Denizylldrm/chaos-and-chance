@@ -29,6 +29,6 @@ MonoBehaviour:
   customLiveHeightRatio: 0.752
   customLiveDistanceMult: 1.64
   customLivePitch: 4
-  customPortraitHeightRatio: 0.917
-  customPortraitDistanceMult: 1.18
+  customPortraitHeightRatio: 1.019
+  customPortraitDistanceMult: 0.98
   customPortraitPitch: 6.4

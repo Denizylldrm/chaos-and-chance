@@ -65,7 +65,12 @@ public class Enemy : MonoBehaviour
     public float ledgeVaultBoost = 1.65f;
 
     [Header("Loot ve MegaBonk Tarzı Çift Altın Ayarları")]
-    [SerializeField] private GameObject gold;
+    [Tooltip("Kişisel Mağaza Altını Prefabı (Gold_Personal)")]
+    public GameObject personalGoldPrefab;
+    [Tooltip("Ortak Kasa Jackpot Altını Prefabı (Gold_Shared)")]
+    public GameObject sharedGoldPrefab;
+    [HideInInspector][SerializeField] private GameObject gold;
+
     public GameObject damagePopUpPrefab;
     [Range(0.10f, 1f)] public float sharedJackpotDropChance = 0.85f;
     public int baseSharedJackpotGoldDrop = 12;
@@ -1158,9 +1163,36 @@ public class Enemy : MonoBehaviour
         sharedDeathSmokePS.Emit(burstCount);
     }
 
+    private void SpawnSingleGoldCoin(GameObject targetPrefab, Vector3 spawnPos, GoldPickupType type, int value, PlayerStats owner)
+    {
+        if (targetPrefab == null) targetPrefab = gold;
+        if (targetPrefab != null)
+        {
+            // Prefabın kendi dik açısını (X: -90) koruyarak oluştur!
+            GameObject coinObj = Instantiate(targetPrefab, spawnPos, targetPrefab.transform.rotation);
+            GoldPickup pickup = coinObj.GetComponentInChildren<GoldPickup>();
+            if (pickup == null) pickup = coinObj.AddComponent<GoldPickup>();
+            pickup.ConfigureDrop(type, value, owner);
+        }
+        else
+        {
+            if (type == GoldPickupType.SharedJackpotGold)
+            {
+                if (GameManager.Instance != null) GameManager.Instance.AddSharedGold(value);
+            }
+            else if (owner != null)
+            {
+                owner.AddPersonalGold(value);
+            }
+        }
+    }
+
     private void SpawnDualCurrencyDrops(PlayerStats killer)
     {
-        // 0. HAZİNE GOBLİNİ ALTIN YAĞMURU! (Yakalayıp kesersen etrafa 10 Ortak Kasa + 8 Kişisel Altın saçar)
+        GameObject pPrefab = personalGoldPrefab != null ? personalGoldPrefab : gold;
+        GameObject sPrefab = sharedGoldPrefab != null ? sharedGoldPrefab : pPrefab;
+
+        // 0. HAZİNE GOBLİNİ ALTIN YAĞMURU
         if (isTreasureGoblin)
         {
             UIManager.ShowJackpotRewardScreenBanner("HAZİNE GOBLİNİ YAKALANDI! (ALTIN YAĞMURU!)", JackpotRarity.Legendary, true);
@@ -1168,54 +1200,37 @@ public class Enemy : MonoBehaviour
             int gobSharedVal = 22 + (spawnedDifficultyLevel * 4);
             for (int i = 0; i < 10; i++)
             {
-                if (gold != null)
-                {
-                    Vector2 c = Random.insideUnitCircle * 2.4f;
-                    GameObject sObj = Instantiate(gold, transform.position + new Vector3(c.x, 0.35f, c.y), Quaternion.identity);
-                    GoldPickup sPickup = sObj.GetComponentInChildren<GoldPickup>();
-                    if (sPickup == null) sPickup = sObj.AddComponent<GoldPickup>();
-                    sPickup.ConfigureDrop(GoldPickupType.SharedJackpotGold, gobSharedVal, null);
-                }
-                else if (GameManager.Instance != null) GameManager.Instance.AddSharedGold(gobSharedVal);
+                Vector2 c = Random.insideUnitCircle * 2.4f;
+                SpawnSingleGoldCoin(sPrefab, transform.position + new Vector3(c.x, 0.55f, c.y), GoldPickupType.SharedJackpotGold, gobSharedVal, null);
             }
 
             int gobPersonalVal = 16 + (spawnedDifficultyLevel * 3);
             for (int i = 0; i < 8; i++)
             {
-                if (gold != null)
-                {
-                    Vector2 c = Random.insideUnitCircle * 2.0f;
-                    GameObject pObj = Instantiate(gold, transform.position + new Vector3(c.x, 0.25f, c.y), Quaternion.identity);
-                    GoldPickup pPickup = pObj.GetComponentInChildren<GoldPickup>();
-                    if (pPickup == null) pPickup = pObj.AddComponent<GoldPickup>();
-                    pPickup.ConfigureDrop(GoldPickupType.PersonalStoreGold, gobPersonalVal, killer);
-                }
-                else if (killer != null) killer.AddPersonalGold(gobPersonalVal);
+                Vector2 c = Random.insideUnitCircle * 2.0f;
+                SpawnSingleGoldCoin(pPrefab, transform.position + new Vector3(c.x, 0.45f, c.y), GoldPickupType.PersonalStoreGold, gobPersonalVal, killer);
             }
             return;
         }
 
-        // 1. BOSS ÖDÜL YAĞMURU
+        // 1. BOSS ÖDÜL YAĞMURU + KALICI RUH ÖDÜLÜ
         if (isBoss)
         {
+            int earnedSouls = MetaProgressionManager.AwardBossKillSouls(bossWaveNumber);
+            UIManager.ShowJackpotRewardScreenBanner(
+                $"BOSS YENİLDİ! +{earnedSouls} KALICI RUH KAZANILDI!",
+                JackpotRarity.Legendary,
+                true
+            );
+
             int bossSharedBurstCount = 6 + (bossWaveNumber * 2);
             int perCoinSharedVal = Mathf.RoundToInt((28 + (spawnedDifficultyLevel * 4)) * (1f + (bossWaveNumber - 1) * 0.4f));
 
             for (int i = 0; i < bossSharedBurstCount; i++)
             {
-                if (gold != null)
-                {
-                    Vector2 circle = Random.insideUnitCircle * 2.2f;
-                    Vector3 dropPos = transform.position + new Vector3(circle.x, 0.35f, circle.y);
-                    GameObject sObj = Instantiate(gold, dropPos, Quaternion.identity);
-                    GoldPickup sPickup = sObj.GetComponentInChildren<GoldPickup>();
-                    if (sPickup == null) sPickup = sObj.AddComponent<GoldPickup>();
-                    sPickup.ConfigureDrop(GoldPickupType.SharedJackpotGold, perCoinSharedVal, null);
-                }
-                else if (GameManager.Instance != null)
-                {
-                    GameManager.Instance.AddSharedGold(perCoinSharedVal);
-                }
+                Vector2 circle = Random.insideUnitCircle * 2.2f;
+                Vector3 dropPos = transform.position + new Vector3(circle.x, 0.55f, circle.y);
+                SpawnSingleGoldCoin(sPrefab, dropPos, GoldPickupType.SharedJackpotGold, perCoinSharedVal, null);
             }
 
             int bossPersonalBurstCount = 4 + bossWaveNumber;
@@ -1230,24 +1245,14 @@ public class Enemy : MonoBehaviour
                     if (candidate != null && !candidate.isDead) coinOwner = candidate;
                 }
 
-                if (gold != null)
-                {
-                    Vector2 circle = Random.insideUnitCircle * 1.8f;
-                    Vector3 dropPos = transform.position + new Vector3(circle.x, 0.25f, circle.y);
-                    GameObject pObj = Instantiate(gold, dropPos, Quaternion.identity);
-                    GoldPickup pPickup = pObj.GetComponentInChildren<GoldPickup>();
-                    if (pPickup == null) pPickup = pObj.AddComponent<GoldPickup>();
-                    pPickup.ConfigureDrop(GoldPickupType.PersonalStoreGold, perCoinPersonalVal, coinOwner);
-                }
-                else if (coinOwner != null)
-                {
-                    coinOwner.AddPersonalGold(perCoinPersonalVal);
-                }
+                Vector2 circle = Random.insideUnitCircle * 1.8f;
+                Vector3 dropPos = transform.position + new Vector3(circle.x, 0.45f, circle.y);
+                SpawnSingleGoldCoin(pPrefab, dropPos, GoldPickupType.PersonalStoreGold, perCoinPersonalVal, coinOwner);
             }
             return;
         }
 
-        // 2. ORTAK KASA (JACKPOT) ALTINI
+        // 2. ORTAK KASA (JACKPOT) ALTINI (Singleplayer ve Multiplayer'da aynı oranda düşer!)
         float killerLuck = killer != null ? Mathf.Max(0f, killer.luck) : 0f;
         float effectiveSharedChance = isElite ? 1.0f : Mathf.Clamp(sharedJackpotDropChance + (killerLuck * 0.003f), 0.80f, 0.98f);
 
@@ -1255,19 +1260,8 @@ public class Enemy : MonoBehaviour
         {
             int sharedEliteMult = isElite ? 3 : 1;
             int sharedVal = (baseSharedJackpotGoldDrop + (spawnedDifficultyLevel * 3)) * sharedEliteMult;
-
-            if (gold != null)
-            {
-                Vector3 offsetPos = transform.position + new Vector3(0.35f, 0.1f, 0.35f);
-                GameObject sharedDropObj = Instantiate(gold, offsetPos, Quaternion.identity);
-                GoldPickup sharedPickup = sharedDropObj.GetComponentInChildren<GoldPickup>();
-                if (sharedPickup == null) sharedPickup = sharedDropObj.AddComponent<GoldPickup>();
-                sharedPickup.ConfigureDrop(GoldPickupType.SharedJackpotGold, sharedVal, null);
-            }
-            else if (GameManager.Instance != null)
-            {
-                GameManager.Instance.AddSharedGold(sharedVal);
-            }
+            Vector3 offsetPos = transform.position + new Vector3(0.35f, 0.45f, 0.35f);
+            SpawnSingleGoldCoin(sPrefab, offsetPos, GoldPickupType.SharedJackpotGold, sharedVal, null);
         }
 
         // 3. ŞAHSİ MAĞAZA ALTINI
@@ -1289,19 +1283,8 @@ public class Enemy : MonoBehaviour
 
             int personalEliteMult = isElite ? 2 : 1;
             int personalVal = (basePersonalGoldDrop + (spawnedDifficultyLevel * 2)) * personalEliteMult;
-
-            if (gold != null)
-            {
-                Vector3 personalPos = transform.position + new Vector3(-0.25f, 0.05f, -0.25f);
-                GameObject personalDropObj = Instantiate(gold, personalPos, Quaternion.identity);
-                GoldPickup personalPickup = personalDropObj.GetComponentInChildren<GoldPickup>();
-                if (personalPickup == null) personalPickup = personalDropObj.AddComponent<GoldPickup>();
-                personalPickup.ConfigureDrop(GoldPickupType.PersonalStoreGold, personalVal, killer);
-            }
-            else if (killer != null)
-            {
-                killer.AddPersonalGold(personalVal);
-            }
+            Vector3 personalPos = transform.position + new Vector3(-0.35f, 0.45f, -0.35f);
+            SpawnSingleGoldCoin(pPrefab, personalPos, GoldPickupType.PersonalStoreGold, personalVal, killer);
         }
         else if (killer != null)
         {
