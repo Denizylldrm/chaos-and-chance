@@ -42,8 +42,6 @@ public class GoldPickup : MonoBehaviour
 
     private void Awake()
     {
-        spawnTime = Time.time;
-
         Rigidbody rb = GetComponent<Rigidbody>();
         if (rb != null)
         {
@@ -62,39 +60,16 @@ public class GoldPickup : MonoBehaviour
         {
             col.isTrigger = true;
         }
-
-        // Rastgele etrafa saçýlma mesafesi (Çok açýlmasýnlar ki toplamak keyifli olsun)
-        Vector2 randomSpread = Random.insideUnitCircle * 1.15f;
-        float targetX = transform.position.x + randomSpread.x;
-        float targetZ = transform.position.z + randomSpread.y;
-
-        // ÖNEMLÝ KISIM: Düþmanýn öldüðü yerin 4 metre yukarýsýndan aþaðýya Raycast atýyoruz.
-        // Böylece haritada hangi katta, rampada veya dað yamacýnda olursa olsun zemin yüksekliðini milimetrik bulur!
-        float rayStartPosY = transform.position.y + 4.0f;
-        float groundY = transform.position.y; // Yedek baþlangýç
-
-        // Zemin maskesi (Default, Terrain, Environment, Ground vb. her þeyi kapsar)
-        int groundMask = ~0;
-
-        if (Physics.Raycast(new Vector3(targetX, rayStartPosY, targetZ), Vector3.down, out RaycastHit hit, 25f, groundMask, QueryTriggerInteraction.Ignore))
-        {
-            // Zemin bulundu! Altýn modelinin pivot noktasýna göre tam yere oturmasý için +0.02m ekliyoruz
-            groundY = hit.point.y + 0.02f;
-        }
-        else
-        {
-            // Eðer ýþýn atýlamazsa en azýndan yere (y = 0.05) yakýn tut
-            groundY = Mathf.Max(0.05f, transform.position.y - 0.5f);
-        }
-
-        targetGroundPosition = new Vector3(targetX, groundY, targetZ);
-
-        // Doðduðu an havada kalmamasý için pozisyonunu hemen zemin hesaplanan yere eþitle
-        transform.position = new Vector3(targetX, groundY, targetZ);
     }
 
     private void OnEnable()
     {
+        spawnTime = Time.time;
+        isMagnetized = false;
+        forceFlyToOwner = false;
+        hasLanded = false;
+        targetPlayerStats = null;
+
         ActivePickups.Add(this);
         if (ActivePickups.Count > MAX_GROUND_COINS_BEFORE_AUTO_COLLECT)
         {
@@ -111,22 +86,72 @@ public class GoldPickup : MonoBehaviour
         ActivePickups.Remove(this);
     }
 
+    private float FindTrueGroundY(float x, float refY, float z)
+    {
+        // Yukarýdan (refY + 15m) aþaðýya tüm katmanlarý tarýyoruz
+        Vector3 rayOrigin = new Vector3(x, Mathf.Max(refY + 12f, 22f), z);
+        RaycastHit[] hits = Physics.RaycastAll(rayOrigin, Vector3.down, 45f, ~0, QueryTriggerInteraction.Ignore);
+
+        float bestFloorY = -999f;
+        float minVerticalDiff = float.MaxValue;
+
+        for (int i = 0; i < hits.Length; i++)
+        {
+            Collider c = hits[i].collider;
+            if (c == null || c.isTrigger) continue;
+
+            // Düþman, Oyuncu, Mermi, Altýn veya Dekoratif Aðaç/Kaya ise KESÝNLÝKLE zemin olarak kabul etme!
+            if (c.GetComponentInParent<Enemy>() != null) continue;
+            if (c.GetComponentInParent<PlayerStats>() != null) continue;
+            if (c.GetComponentInParent<Projectile>() != null) continue;
+            if (c.GetComponentInParent<GoldPickup>() != null) continue;
+
+            // Sadece yürünebilir eðimdeki düz zeminleri ve rampalarý kabul et
+            if (hits[i].normal.y >= 0.65f)
+            {
+                float hitY = hits[i].point.y;
+                // Düþmanýn öldüðü yüksekliðe (refY) en yakýn olan alt zemini seç
+                if (hitY <= refY + 2.5f)
+                {
+                    float diff = Mathf.Abs(refY - hitY);
+                    if (diff < minVerticalDiff)
+                    {
+                        minVerticalDiff = diff;
+                        bestFloorY = hitY;
+                    }
+                }
+            }
+        }
+
+        if (bestFloorY > -900f)
+        {
+            return bestFloorY + 0.05f;
+        }
+
+        return 0.05f;
+    }
+
     public void ConfigureDrop(GoldPickupType type, int value, PlayerStats killerOwner)
     {
-        // Singleplayer ve Multiplayer fark etmeksizin kendi türünde (Personal veya Shared) kalýr!
         pickupType = type;
         goldValue = Mathf.Max(1, value);
         ownerPlayer = killerOwner;
+        spawnTime = Time.time;
+        isMagnetized = false;
+        forceFlyToOwner = false;
+        hasLanded = false;
+        targetPlayerStats = null;
 
-        // Tripo 3D modellerinin kendi materyalini ve boyutunu asla bozma!
-        if (pickupType == GoldPickupType.SharedJackpotGold)
-        {
-            rotationSpeed = 165f;
-        }
-        else
-        {
-            rotationSpeed = 135f;
-        }
+        rotationSpeed = (pickupType == GoldPickupType.SharedJackpotGold) ? 165f : 135f;
+
+        // Havuzdan (Pool) çýktýðý an yeni konumuna göre gerçek zemini bul ve oturt!
+        Vector2 randomSpread = Random.insideUnitCircle * 1.15f;
+        float targetX = transform.position.x + randomSpread.x;
+        float targetZ = transform.position.z + randomSpread.y;
+        float groundY = FindTrueGroundY(targetX, transform.position.y, targetZ);
+
+        targetGroundPosition = new Vector3(targetX, groundY, targetZ);
+        transform.position = new Vector3(targetX, groundY + 0.35f, targetZ);
     }
 
     private void ApplyVisualTint(Color tint)
@@ -163,7 +188,6 @@ public class GoldPickup : MonoBehaviour
 
     private void Update()
     {
-        // 3D Modelin kendi dönme animasyonu (Kendi dik açýsýný bozmadan Y ekseninde döner)
         transform.Rotate(Vector3.up * rotationSpeed * Time.deltaTime, Space.World);
 
         if (!forceFlyToOwner && Time.time - spawnTime >= AUTO_HOMING_AFTER_SECONDS)
@@ -173,11 +197,11 @@ public class GoldPickup : MonoBehaviour
 
         if (!isMagnetized)
         {
-            if (!hasLanded)
+            // Eðer altýn herhangi bir sebeple (havada ölen düþman vb.) zeminden yüksekteyse her zaman gerçek zemine düþsün!
+            if (!hasLanded || Mathf.Abs(transform.position.y - targetGroundPosition.y) > 0.04f)
             {
-                // Yere düþerken hýzlýca hedef zemin pozisyonuna yaklaþýr
-                transform.position = Vector3.MoveTowards(transform.position, targetGroundPosition, 12f * Time.deltaTime);
-                if (Vector3.Distance(transform.position, targetGroundPosition) < 0.02f)
+                transform.position = Vector3.MoveTowards(transform.position, targetGroundPosition, 18f * Time.deltaTime);
+                if (Vector3.Distance(transform.position, targetGroundPosition) <= 0.02f)
                 {
                     transform.position = targetGroundPosition;
                     hasLanded = true;
@@ -203,12 +227,15 @@ public class GoldPickup : MonoBehaviour
 
                 isMagnetized = false;
                 forceFlyToOwner = false;
-                hasLanded = true;
-                targetGroundPosition = transform.position;
+                targetGroundPosition = new Vector3(
+                    transform.position.x,
+                    FindTrueGroundY(transform.position.x, transform.position.y, transform.position.z),
+                    transform.position.z
+                );
+                hasLanded = false;
                 return;
             }
 
-            // Oyuncu yaklaþtýðýnda mýknatýs gibi oyuncuya doðru uçup toplanýr
             Vector3 targetPos = targetPlayerStats.transform.position + Vector3.up * 1f;
             float speedBonus = forceFlyToOwner ? 14f : 0f;
             float pullSpeed = moveSpeed + speedBonus + (targetPlayerStats.bonusGoldMagnetRange * 0.65f);
@@ -265,29 +292,53 @@ public class GoldPickup : MonoBehaviour
 
     private void Collect(PlayerStats collector)
     {
-        // Pavlov Etkisi: Altýn toplandýðýnda her altýnda incelen kombo sesini çal!
-        AudioManager.PlayGoldPickup(pickupType);
+        PlayerStats recipient = ownerPlayer != null ? ownerPlayer : collector;
 
+        // 1. KÝÞÝSEL MAÐAZA ALTINI: Sadece düþmaný öldüren oyuncuya aittir ve SADECE onun altýnýný artýrýr!
         if (pickupType == GoldPickupType.PersonalStoreGold)
         {
-            PlayerStats recipient = ownerPlayer != null ? ownerPlayer : collector;
             if (recipient != null)
             {
-                recipient.AddPersonalGold(goldValue);
+                // Sadece altýnýn sahibi olan oyuncuda ses çalsýn ve kiþisel altýný artsýn
+                if (recipient.isLocalPlayer)
+                {
+                    AudioManager.PlayGoldPickup(pickupType);
+                    recipient.AddPersonalGold(goldValue);
+                }
+                else if (GameSessionManager.Instance == null || !GameSessionManager.Instance.isMultiplayer)
+                {
+                    AudioManager.PlayGoldPickup(pickupType);
+                    recipient.AddPersonalGold(goldValue);
+                }
             }
         }
+        // 2. ORTAK KASA (JACKPOT) ALTINI: Toplandýðýnda 4 oyuncunun tamamýnda ortak kasayý artýrýr!
         else
         {
-            if (collector != null)
+            AudioManager.PlayGoldPickup(pickupType);
+
+            // Multiplayer'da ayný ortak altýnýn 2 kiþi tarafýndan ayný anda toplanýp çift sayýlmasýný önlemek için:
+            // Toplama iþlemini toplayan yerel oyuncu (veya Singleplayer) tetikler, BroadcastSharedGold ile 4 oyuncuda birden artar!
+            bool shouldProcessSharedAdd = (collector == null) || collector.isLocalPlayer ||
+                                          (GameSessionManager.Instance == null || !GameSessionManager.Instance.isMultiplayer);
+
+            if (shouldProcessSharedAdd)
             {
-                collector.AddSharedJackpotGold(goldValue);
-            }
-            else if (GameManager.Instance != null)
-            {
-                GameManager.Instance.AddSharedGold(goldValue);
+                if (collector != null)
+                {
+                    collector.AddSharedJackpotGold(goldValue);
+                }
+                else if (GameManager.Instance != null)
+                {
+                    GameManager.Instance.AddSharedGold(goldValue);
+                }
             }
         }
 
-        Destroy(gameObject);
+        // Destroy yerine Sýfýr-GC ObjectPoolManager ile havuza geri gönder!
+        if (ObjectPoolManager.Instance != null)
+            ObjectPoolManager.Instance.Despawn(gameObject);
+        else
+            Destroy(gameObject);
     }
 }

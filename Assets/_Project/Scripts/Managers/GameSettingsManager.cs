@@ -676,7 +676,6 @@ public class UIPanelPopAnimator : MonoBehaviour
 
     private void Awake()
     {
-        // EÐER AYNI OBJEDE 2 TANE UIPanelPopAnimator VARSA FAZLA OLANLARI ANINDA SÝL!
         UIPanelPopAnimator[] allAnims = GetComponents<UIPanelPopAnimator>();
         if (allAnims.Length > 1 && allAnims[0] != this)
         {
@@ -691,12 +690,13 @@ public class UIPanelPopAnimator : MonoBehaviour
         if (initialized) return;
         initialized = true;
 
-        // Eðer scale 0.49 gibi bozuk kaydedildiyse zorla (1, 1, 1) yap!
-        if (transform.localScale.x < 0.85f || transform.localScale.x > 1.25f)
+        // SENÝN EDÝTÖRDE VERDÝÐÝN SCALE DEÐERÝNÝ KORUR! (Sadece 0 ise 1 yapar)
+        baseScale = transform.localScale;
+        if (baseScale.sqrMagnitude < 0.001f)
         {
-            transform.localScale = Vector3.one;
+            baseScale = Vector3.one;
+            transform.localScale = baseScale;
         }
-        baseScale = Vector3.one;
 
         canvasGroup = GetComponent<CanvasGroup>();
         if (canvasGroup == null) canvasGroup = gameObject.AddComponent<CanvasGroup>();
@@ -710,7 +710,8 @@ public class UIPanelPopAnimator : MonoBehaviour
     private void OnDisable()
     {
         isAnimating = false;
-        transform.localScale = Vector3.one;
+        if (initialized)
+            transform.localScale = baseScale;
         if (canvasGroup != null) canvasGroup.alpha = 1f;
     }
 
@@ -719,7 +720,6 @@ public class UIPanelPopAnimator : MonoBehaviour
         Init();
         animTimer = 0f;
         isAnimating = true;
-        baseScale = Vector3.one;
         transform.localScale = baseScale * 0.88f;
         if (canvasGroup != null) canvasGroup.alpha = 0f;
     }
@@ -741,7 +741,7 @@ public class UIPanelPopAnimator : MonoBehaviour
 
         if (t >= 1f)
         {
-            transform.localScale = Vector3.one;
+            transform.localScale = baseScale;
             if (canvasGroup != null) canvasGroup.alpha = 1f;
             isAnimating = false;
         }
