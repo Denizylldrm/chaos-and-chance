@@ -226,11 +226,17 @@ public static class GameSettingsManager
 
         RectTransform rootRT = settingsPanelRoot.GetComponent<RectTransform>();
         if (rootRT == null) rootRT = settingsPanelRoot.AddComponent<RectTransform>();
-        rootRT.anchorMin = new Vector2(0.5f, 0.5f);
-        rootRT.anchorMax = new Vector2(0.5f, 0.5f);
-        rootRT.pivot = new Vector2(0.5f, 0.5f);
-        rootRT.anchoredPosition = Vector2.zero;
-        rootRT.sizeDelta = new Vector2(820f, 640f);
+
+         rootRT.localScale = Vector3.one;
+
+         if (rootRT.sizeDelta.x < 100f || rootRT.sizeDelta.y < 100f)
+        {
+            rootRT.anchorMin = new Vector2(0.5f, 0.5f);
+            rootRT.anchorMax = new Vector2(0.5f, 0.5f);
+            rootRT.pivot = new Vector2(0.5f, 0.5f);
+            rootRT.anchoredPosition = Vector2.zero;
+            rootRT.sizeDelta = new Vector2(1020f, 760f);
+        }
 
         Image rootBg = settingsPanelRoot.GetComponent<Image>();
         if (rootBg == null) rootBg = settingsPanelRoot.AddComponent<Image>();
@@ -670,6 +676,13 @@ public class UIPanelPopAnimator : MonoBehaviour
 
     private void Awake()
     {
+        // EÐER AYNI OBJEDE 2 TANE UIPanelPopAnimator VARSA FAZLA OLANLARI ANINDA SÝL!
+        UIPanelPopAnimator[] allAnims = GetComponents<UIPanelPopAnimator>();
+        if (allAnims.Length > 1 && allAnims[0] != this)
+        {
+            Destroy(this);
+            return;
+        }
         Init();
     }
 
@@ -677,8 +690,14 @@ public class UIPanelPopAnimator : MonoBehaviour
     {
         if (initialized) return;
         initialized = true;
-        baseScale = transform.localScale;
-        if (baseScale.sqrMagnitude < 0.001f) baseScale = Vector3.one;
+
+        // Eðer scale 0.49 gibi bozuk kaydedildiyse zorla (1, 1, 1) yap!
+        if (transform.localScale.x < 0.85f || transform.localScale.x > 1.25f)
+        {
+            transform.localScale = Vector3.one;
+        }
+        baseScale = Vector3.one;
+
         canvasGroup = GetComponent<CanvasGroup>();
         if (canvasGroup == null) canvasGroup = gameObject.AddComponent<CanvasGroup>();
     }
@@ -688,12 +707,20 @@ public class UIPanelPopAnimator : MonoBehaviour
         PlayPopOpen();
     }
 
+    private void OnDisable()
+    {
+        isAnimating = false;
+        transform.localScale = Vector3.one;
+        if (canvasGroup != null) canvasGroup.alpha = 1f;
+    }
+
     public void PlayPopOpen()
     {
         Init();
         animTimer = 0f;
         isAnimating = true;
-        transform.localScale = baseScale * 0.84f;
+        baseScale = Vector3.one;
+        transform.localScale = baseScale * 0.88f;
         if (canvasGroup != null) canvasGroup.alpha = 0f;
     }
 
@@ -708,13 +735,13 @@ public class UIPanelPopAnimator : MonoBehaviour
         float c3 = c1 + 1f;
         float scaleT = 1f + c3 * Mathf.Pow(t - 1f, 3f) + c1 * Mathf.Pow(t - 1f, 2f);
 
-        transform.localScale = Vector3.LerpUnclamped(baseScale * 0.84f, baseScale, scaleT);
+        transform.localScale = Vector3.LerpUnclamped(baseScale * 0.88f, baseScale, scaleT);
         if (canvasGroup != null)
             canvasGroup.alpha = Mathf.Clamp01(t * 1.4f);
 
         if (t >= 1f)
         {
-            transform.localScale = baseScale;
+            transform.localScale = Vector3.one;
             if (canvasGroup != null) canvasGroup.alpha = 1f;
             isAnimating = false;
         }

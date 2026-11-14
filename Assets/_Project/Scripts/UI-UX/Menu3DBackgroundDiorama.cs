@@ -377,29 +377,7 @@ public class Menu3DBackgroundDiorama : MonoBehaviour
 
     private void SpaceOutMainMenuButtons(MainMenuController menuCtrl)
     {
-        if (menuCtrl == null || menuCtrl.mainPanel == null) return;
-
-        List<RectTransform> mainButtons = new List<RectTransform>();
-        for (int i = 0; i < menuCtrl.mainPanel.transform.childCount; i++)
-        {
-            Transform ch = menuCtrl.mainPanel.transform.GetChild(i);
-            if (ch != null && ch.GetComponent<Button>() != null)
-            {
-                mainButtons.Add(ch.GetComponent<RectTransform>());
-            }
-        }
-
-        if (mainButtons.Count >= 3)
-        {
-            mainButtons.Sort((a, b) => b.anchoredPosition.y.CompareTo(a.anchoredPosition.y));
-            float startY = mainButtons[0].anchoredPosition.y;
-            float xPos = mainButtons[0].anchoredPosition.x;
-
-            for (int i = 0; i < mainButtons.Count; i++)
-            {
-                mainButtons[i].anchoredPosition = new Vector2(xPos, startY - (i * 58f));
-            }
-        }
+         
     }
 
     public void SanitizeAllStageObjectsForMenu()

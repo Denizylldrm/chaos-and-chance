@@ -37,6 +37,8 @@ public class PlayerStats : MonoBehaviour
 
     [Header("Kiþisel Maðaza Altýný (Her Oyuncunun Kendi Kasasý)")]
     public int personalGold = 0;
+    [Tooltip("Maç boyunca toplanan toplam kiþisel altýn (Maðazada harcansa bile düþmez, maç sonu Ruh dönüþümünde kullanýlýr)")]
+    public int totalMatchGoldEarned = 0;
     private float fractionalPersonalGold = 0f;
 
     [Header("Güvenli Market Alaný (Kiþisel Sayaç)")]
@@ -86,7 +88,6 @@ public class PlayerStats : MonoBehaviour
     public float killStreakResetTimer = 0f;
     public const float KILL_STREAK_TIMEOUT = 8.0f;
 
-
     [Header("Elit Düþman ve Risk/Ödül Çarpanlarý")]
     public float eliteDamageMultiplier = 1f;
     public float eliteSpawnBonusMultiplier = 0f;
@@ -98,13 +99,14 @@ public class PlayerStats : MonoBehaviour
 
     private static readonly string[] lobbyTags = { "Player1", "Player2", "Player3", "Player4" };
     private bool initializedExternally = false;
+    private bool innatePassivesApplied = false;
 
     private void Awake()
     {
         if (!initializedExternally)
         {
             ApplySelectedCharacter();
-            ApplyCharacterInnatePassives();
+            ApplyCharacterInnatePassives(true);
             currentHealth = maxHealth;
             AssignPlayerTag();
         }
@@ -135,7 +137,7 @@ public class PlayerStats : MonoBehaviour
     {
         if (isKnockedDown && !isDead)
         {
-             if (!isBeingRevived)
+            if (!isBeingRevived)
             {
                 bleedoutTimer -= Time.deltaTime;
                 if (bleedoutTimer <= 0f)
@@ -163,7 +165,7 @@ public class PlayerStats : MonoBehaviour
         currentKillStreak++;
         killStreakResetTimer = KILL_STREAK_TIMEOUT;
 
-        if(isLocalPlayer)
+        if (isLocalPlayer)
         {
             UIManager.NotifyLocalKillStreak(currentKillStreak, GetKillStreakGoldBonusPercent());
         }
@@ -177,7 +179,6 @@ public class PlayerStats : MonoBehaviour
         if (currentKillStreak >= 10) return 5;
         return 0;
     }
-
 
     public int GetTotalUpgradePurchasesCount()
     {
@@ -325,20 +326,8 @@ public class PlayerStats : MonoBehaviour
         isLocalPlayer = isLocal;
         assignedCharacterData = data;
 
-        if (data != null)
-        {
-            maxHealth = data.baseMaxHealth;
-            moveSpeed = data.baseMoveSpeed;
-            jumpForce = data.baseJumpForce;
-            jumpDistance = data.baseJumpDistance;
-            damageMultiplier = data.baseDamageMultiplier;
-            baseMoveSpeedRef = Mathf.Max(1f, data.baseMoveSpeed);
-            baseJumpForceRef = Mathf.Max(1f, data.baseJumpForce);
-            characterDisplayName = data.GetLocalizedName();
-        }
-
-        // Karakterin doðuþtan gelen özel istatistik ve pasif yeteneklerini uygula
-        ApplyCharacterInnatePassives();
+        // Awake sýrasýnda boþ çalýþmýþ olsa bile burada karakter verisiyle ZORUNLU sýfýrdan uygula!
+        ApplyCharacterInnatePassives(true);
 
         playerDisplayName = GameSessionManager.Instance != null
             ? GameSessionManager.Instance.GetPlayerName(playerSlotIndex)
@@ -346,6 +335,7 @@ public class PlayerStats : MonoBehaviour
 
         currentHealth = maxHealth;
         personalGold = 0;
+        totalMatchGoldEarned = 0;
         fractionalPersonalGold = 0f;
 
         string targetTag = lobbyTags[playerSlotIndex];
@@ -360,13 +350,6 @@ public class PlayerStats : MonoBehaviour
         {
             CharacterData data = GameSessionManager.Instance.selectedCharacter;
             assignedCharacterData = data;
-            maxHealth = data.baseMaxHealth;
-            moveSpeed = data.baseMoveSpeed;
-            jumpForce = data.baseJumpForce;
-            jumpDistance = data.baseJumpDistance;
-            damageMultiplier = data.baseDamageMultiplier;
-            baseMoveSpeedRef = Mathf.Max(1f, data.baseMoveSpeed);
-            baseJumpForceRef = Mathf.Max(1f, data.baseJumpForce);
             characterDisplayName = data.GetLocalizedName();
         }
     }
@@ -425,10 +408,8 @@ public class PlayerStats : MonoBehaviour
 
         currentHealth -= finalDamage;
 
-        // Karakter hasar aldýðýnda kan partikülü çýkart!
         SpawnPlayerBloodVFX();
 
-        // Kamera sarsýntýsý SADECE kendi karakterimiz hasar aldýðýnda çalýþýr!
         if (isLocalPlayer)
         {
             AudioManager.PlayPlayerHurt();
@@ -500,7 +481,6 @@ public class PlayerStats : MonoBehaviour
 
     private void EnterKnockdownOrDie()
     {
-        // Tek oyunculuda veya odada ayakta kalan son oyuncuysa doðrudan ölür (Game Over tetiklenir)
         bool hasOtherStandingTeammate = false;
         for (int i = 0; i < ActivePlayers.Count; i++)
         {
@@ -514,7 +494,6 @@ public class PlayerStats : MonoBehaviour
 
         if (!hasOtherStandingTeammate)
         {
-            // Eðer diðer arkadaþlar da yerde knockdown bekliyorsa hepsi tamamen ölür ve Game Over açýlýr
             for (int i = 0; i < ActivePlayers.Count; i++)
             {
                 if (ActivePlayers[i] != null && ActivePlayers[i] != this && ActivePlayers[i].isKnockedDown)
@@ -526,7 +505,6 @@ public class PlayerStats : MonoBehaviour
             return;
         }
 
-        // Co-op modda yaþayan arkadaþ varsa 30 saniyelik Knockdown (Yere Düþme) baþlar!
         isKnockedDown = true;
         isDead = false;
         bleedoutTimer = maxBleedoutTime;
@@ -649,6 +627,7 @@ public class PlayerStats : MonoBehaviour
         if (wholeGoldToAdd > 0)
         {
             personalGold += wholeGoldToAdd;
+            totalMatchGoldEarned += wholeGoldToAdd;
             fractionalPersonalGold -= wholeGoldToAdd;
         }
     }
@@ -666,7 +645,10 @@ public class PlayerStats : MonoBehaviour
 
     public void AddSharedJackpotGold(int baseAmount)
     {
-        if (GameManager.Instance != null && baseAmount > 0)
+        if (baseAmount <= 0) return;
+
+        // Hem Singleplayer hem Multiplayer'da doðrudan Ortak Kasaya (sharedGold) eklenir!
+        if (GameManager.Instance != null)
         {
             int finalGold = Mathf.Max(1, Mathf.RoundToInt(baseAmount * GetEffectiveGoldMultiplier()));
             GameManager.Instance.AddSharedGold(finalGold);
@@ -678,17 +660,38 @@ public class PlayerStats : MonoBehaviour
         AddPersonalGold(amount);
     }
 
-    private bool innatePassivesApplied = false;
-
-    public void ApplyCharacterInnatePassives()
+    public void ApplyCharacterInnatePassives(bool forceReapply = false)
     {
-        if (innatePassivesApplied) return;
+        if (innatePassivesApplied && !forceReapply) return;
         innatePassivesApplied = true;
+
+        // Önce tüm pasif bonuslarý temizle ki forceReapply çaðrýldýðýnda iki kez üst üste binmesin
+        armor = 0f;
+        lifeStealPercent = 0f;
+        luck = 0f;
+        goldGainMultiplier = 1f;
+        bonusGoldMagnetRange = 0f;
+        critChance = 0f;
+        critDamageMultiplier = 1.5f;
+        bonusAirJumps = 0;
+        damageMultiplier = assignedCharacterData != null ? assignedCharacterData.baseDamageMultiplier : 1f;
+        attackSpeedMultiplier = 1f;
+        projectileSizeMultiplier = 1f;
+        projectileSpeedMultiplier = 1f;
+        ricochetUpgradeCount = 0;
+        knockbackForce = 0f;
+        eliteDamageMultiplier = 1f;
+
+        maxHealth = assignedCharacterData != null ? assignedCharacterData.baseMaxHealth : 100f;
+        moveSpeed = assignedCharacterData != null ? assignedCharacterData.baseMoveSpeed : 10f;
+        jumpForce = assignedCharacterData != null ? assignedCharacterData.baseJumpForce : 4f;
+        jumpDistance = assignedCharacterData != null ? assignedCharacterData.baseJumpDistance : 8f;
 
         string check = gameObject.name.ToLowerInvariant();
         if (assignedCharacterData != null)
         {
             check += " " + assignedCharacterData.name.ToLowerInvariant() + " " + assignedCharacterData.characterName.ToLowerInvariant();
+            characterDisplayName = assignedCharacterData.GetLocalizedName();
         }
 
         if (check.Contains("archer") || check.Contains("okcu") || check.Contains("okçu") || check.Contains("bow"))
@@ -716,7 +719,7 @@ public class PlayerStats : MonoBehaviour
             armor += 35f;
             lifeStealPercent += 5f;
             damageMultiplier = 1.15f;
-            knockbackForce += 2.5f; // Þövalye aðýr kýlýcýyla hafif geri itmeyle baþlar
+            knockbackForce += 2.5f;
         }
         else if (check.Contains("diver") || check.Contains("dalgic") || check.Contains("dalgýç"))
         {
@@ -725,7 +728,7 @@ public class PlayerStats : MonoBehaviour
             armor += 20f;
             eliteDamageMultiplier += 0.35f;
             projectileSizeMultiplier += 0.25f;
-            knockbackForce += 1.5f; // Aðýr zýpkýn hafif geri itme verir
+            knockbackForce += 1.5f;
         }
         else if (check.Contains("magic") || check.Contains("mage") || check.Contains("buyucu") || check.Contains("büyücü") || check.Contains("wizard"))
         {
@@ -752,8 +755,27 @@ public class PlayerStats : MonoBehaviour
             luck += 15f;
         }
 
+        // TAB ekranýnda hýz ve zýplama çarpanýnýn (Örn: x1.21) doðru görünmesi için HAM baz deðerleri referans alýyoruz!
         baseMoveSpeedRef = Mathf.Max(1f, moveSpeed);
         baseJumpForceRef = Mathf.Max(1f, jumpForce);
+
+        // KALICI RUH SEVÝYESÝ (META-PROGRESSION TIER 0..14) BONUSLARINI UYGULA!
+        string stableId = assignedCharacterData != null
+            ? MetaProgressionManager.GetCharacterStableId(assignedCharacterData)
+            : MetaProgressionManager.ResolveStableIdFromString(check);
+
+        int masteryLvl = MetaProgressionManager.GetCharacterLevelById(stableId);
+        if (masteryLvl > 0)
+        {
+            maxHealth = Mathf.Round(maxHealth * (1f + (masteryLvl * 0.04f)));
+            moveSpeed += masteryLvl * 0.15f;
+            jumpForce += masteryLvl * 0.08f;
+            damageMultiplier += masteryLvl * 0.04f;
+            armor += masteryLvl * 2f;
+            critChance = Mathf.Min(100f, critChance + (masteryLvl * 1f));
+        }
+
+        currentHealth = maxHealth;
         UpdateMitigationDisplay();
     }
 }

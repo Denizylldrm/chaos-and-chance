@@ -202,23 +202,20 @@ public class Projectile : MonoBehaviour
                     moveDirection = Vector3.Slerp(moveDirection, toTarget.normalized, 18f * Time.deltaTime).normalized;
                 }
             }
-            else if (moveDirection.y < -0.15f && transform.position.y <= minFlightHeight + 0.15f)
+
+            Vector3 prevPos = transform.position;
+            float stepDist = speed * Time.deltaTime;
+            Vector3 nextPos = prevPos + moveDirection * stepDist;
+
+            // DUVAR, DAÐ, TAÞ VE ZEMÝN ÇARPIÞMA KONTROLÜ (Continuous Raycast):
+            if (CheckEnvironmentObstacleHit(prevPos, moveDirection, stepDist))
             {
-                moveDirection.y = 0f;
-                if (moveDirection.sqrMagnitude > 0.001f) moveDirection.Normalize();
+                hasHit = true;
+                ReturnToPool();
+                return;
             }
 
-            transform.position += moveDirection * (speed * Time.deltaTime);
-
-            if (transform.position.y < minFlightHeight)
-            {
-                transform.position = new Vector3(transform.position.x, minFlightHeight, transform.position.z);
-                if (moveDirection.y < 0f)
-                {
-                    moveDirection.y = 0f;
-                    if (moveDirection.sqrMagnitude > 0.001f) moveDirection.Normalize();
-                }
-            }
+            transform.position = nextPos;
 
             if (useChaoticSpin)
             {
@@ -237,6 +234,24 @@ public class Projectile : MonoBehaviour
         {
             ReturnToPool();
         }
+    }
+
+    private bool CheckEnvironmentObstacleHit(Vector3 origin, Vector3 dir, float distance)
+    {
+        RaycastHit[] hits = Physics.SphereCastAll(origin, 0.16f, dir, distance, ~0, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < hits.Length; i++)
+        {
+            Collider c = hits[i].collider;
+            if (c == null || c.isTrigger) continue;
+            if (c.GetComponentInParent<PlayerStats>() != null) continue;
+            if (c.GetComponentInParent<Enemy>() != null) continue;
+            if (c.GetComponentInParent<Projectile>() != null) continue;
+            if (c.GetComponentInParent<GoldPickup>() != null) continue;
+
+            // Yere, duvara, daða, taþa veya aðaca çarptý!
+            return true;
+        }
+        return false;
     }
 
     private void CheckProximityHit()
@@ -277,6 +292,16 @@ public class Projectile : MonoBehaviour
         if (enemy != null)
         {
             ProcessEnemyHit(enemy);
+            return;
+        }
+
+        // Yakýn dövüþ kýlýcý deðilse ve fiziksel bir çevre objesine (duvar, zemin, dað, taþ, aðaç) deðdiyse mermiyi anýnda yok et!
+        if (!isMeleeSlash && !other.isTrigger &&
+            other.GetComponentInParent<Projectile>() == null &&
+            other.GetComponentInParent<GoldPickup>() == null)
+        {
+            hasHit = true;
+            ReturnToPool();
         }
     }
 
@@ -344,6 +369,8 @@ public class Projectile : MonoBehaviour
                 nextEnemy = candidate;
             }
         }
+
+
 
         if (nextEnemy == null) return false;
 

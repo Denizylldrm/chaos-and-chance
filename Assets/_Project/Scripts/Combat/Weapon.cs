@@ -357,7 +357,8 @@ public class Weapon : MonoBehaviour
                 Vector3 flatDirToEnemy = new Vector3(dirToEnemy.x, 0f, dirToEnemy.z).normalized;
                 float angle = Vector3.Angle(flatForward, flatDirToEnemy);
 
-                if (angle <= maxTargetAngle)
+                // Sadece görüþ açýsýnda olan VE önünde duvar/engel OLMAYAN düþmaný hedef al!
+                if (angle <= maxTargetAngle && HasClearLineOfSightToEnemy(enemy))
                 {
                     closestDistance = distance;
                     closestEnemy = enemy.transform;
@@ -366,6 +367,35 @@ public class Weapon : MonoBehaviour
         }
 
         currentTarget = closestEnemy;
+    }
+
+    private bool HasClearLineOfSightToEnemy(Enemy enemy)
+    {
+        if (enemy == null) return false;
+
+        Vector3 startPos = firePoint != null ? firePoint.position : (transform.position + Vector3.up * 1.1f);
+        if (startPos.y < transform.position.y + 0.95f)
+            startPos.y = transform.position.y + 0.95f;
+
+        Vector3 targetPos = enemy.transform.position + Vector3.up * 1.05f;
+        Vector3 toTarget = targetPos - startPos;
+        float dist = toTarget.magnitude;
+        if (dist < 0.2f) return true;
+
+        RaycastHit[] hits = Physics.RaycastAll(startPos, toTarget / dist, dist, ~0, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < hits.Length; i++)
+        {
+            Collider c = hits[i].collider;
+            if (c == null || c.isTrigger) continue;
+            if (c.GetComponentInParent<PlayerStats>() != null) continue;
+            if (c.GetComponentInParent<Enemy>() != null) continue;
+            if (c.GetComponentInParent<Projectile>() != null) continue;
+            if (c.GetComponentInParent<GoldPickup>() != null) continue;
+
+            // Arada duvar, dað, rampa, zemin veya aðaç var -> Düþman görünmüyor!
+            return false;
+        }
+        return true;
     }
 
     private Vector3 GetComfortableTPPAimPoint()
