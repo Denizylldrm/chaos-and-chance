@@ -415,10 +415,14 @@ public class MarketSafeZone : MonoBehaviour
     }
 
     // OPTÝMÝZASYON: FindObjectsByType yerine doðrudan PlayerStats.ActivePlayers listesini kullanýr!
+
+    // Sýnýrda veya fizik güncellemesinde tek karelik kopmalarý önleyen çýkýþ toleransý
+    private readonly Dictionary<PlayerStats, float> exitGraceTimers = new Dictionary<PlayerStats, float>();
+
     private void HandleAllPlayersAcrossZones()
     {
         PlayerStats activeLocalPlayerInZone = null;
-        float dt = Time.unscaledDeltaTime > 0.25f ? Time.deltaTime : Time.unscaledDeltaTime;
+        float dt = Time.deltaTime;
 
         for (int i = 0; i < PlayerStats.ActivePlayers.Count; i++)
         {
@@ -433,6 +437,7 @@ public class MarketSafeZone : MonoBehaviour
                     SetPlayerWeaponsEnabled(player, false);
                 }
                 player.remainingSafeZoneTime = maxStayDuration;
+                exitGraceTimers.Remove(player);
                 continue;
             }
 
@@ -442,11 +447,14 @@ public class MarketSafeZone : MonoBehaviour
                 player.safeZoneTimerInitialized = true;
             }
 
-            float checkMargin = player.isInSafeZone ? 0.25f : 0f;
+            // Ýçerideyken 0.6m ekstra tolerans taný ki sýnýrda yürürken titreme yapmasýn
+            float checkMargin = player.isInSafeZone ? 0.6f : 0f;
             bool insideAnyZone = IsPlayerInsideAnyActiveZone(player.transform.position, checkMargin);
 
             if (insideAnyZone)
             {
+                exitGraceTimers[player] = 0.25f; // Ýçeride olduðu sürece çýkýþ toleransýný dolu tut
+
                 if (!player.isInSafeZone)
                 {
                     player.remainingSafeZoneTime = maxStayDuration;
@@ -460,15 +468,15 @@ public class MarketSafeZone : MonoBehaviour
                     if (player.remainingSafeZoneTime <= 0f)
                     {
                         player.remainingSafeZoneTime = 0f;
-                        player.nextSafeZonePenaltyTime = Time.unscaledTime + overtimeTickInterval;
+                        player.nextSafeZonePenaltyTime = Time.time + overtimeTickInterval;
                     }
                 }
                 else
                 {
-                    if (Time.unscaledTime >= player.nextSafeZonePenaltyTime)
+                    if (Time.time >= player.nextSafeZonePenaltyTime)
                     {
                         player.TakeSafeZonePenaltyDamage(overtimeDamagePerTick);
-                        player.nextSafeZonePenaltyTime = Time.unscaledTime + overtimeTickInterval;
+                        player.nextSafeZonePenaltyTime = Time.time + overtimeTickInterval;
                     }
                 }
 
@@ -476,8 +484,20 @@ public class MarketSafeZone : MonoBehaviour
             }
             else
             {
+                // Tek karelik fizik/transform kaymalarýnda sayacý hemen sýfýrlama, 0.25 sn bekle!
                 if (player.isInSafeZone)
                 {
+                    float grace = exitGraceTimers.TryGetValue(player, out float g) ? g : 0f;
+                    grace -= dt;
+                    exitGraceTimers[player] = grace;
+
+                    if (grace > 0f)
+                    {
+                        player.remainingSafeZoneTime = Mathf.Max(0f, player.remainingSafeZoneTime - dt);
+                        if (player.isLocalPlayer) activeLocalPlayerInZone = player;
+                        continue;
+                    }
+
                     player.isInSafeZone = false;
                     SetPlayerWeaponsEnabled(player, true);
                 }
@@ -544,10 +564,13 @@ public class MarketSafeZone : MonoBehaviour
 
     public bool IsPointInsideZone(Vector3 worldPos, float extraWorldMargin = 0f)
     {
-        Vector3 localPos = transform.InverseTransformPoint(worldPos) - zoneCenterOffset;
+        // Karakterin pivotu ayak tabanýnda olduðu için gövde hizasýný (+0.8m) baz al
+        Vector3 samplePos = worldPos + Vector3.up * 0.8f;
+        Vector3 localPos = transform.InverseTransformPoint(samplePos) - zoneCenterOffset;
+
         Vector3 scale = transform.lossyScale;
         float marginX = extraWorldMargin / Mathf.Max(0.01f, Mathf.Abs(scale.x));
-        float marginY = (extraWorldMargin + 4f) / Mathf.Max(0.01f, Mathf.Abs(scale.y));
+        float marginY = (extraWorldMargin + 6f) / Mathf.Max(0.01f, Mathf.Abs(scale.y));
         float marginZ = extraWorldMargin / Mathf.Max(0.01f, Mathf.Abs(scale.z));
 
         Vector3 halfExtents = (zoneSize * 0.5f) + new Vector3(marginX, marginY, marginZ);

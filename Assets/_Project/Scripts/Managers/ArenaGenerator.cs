@@ -13,7 +13,8 @@ public class ArenaGenerator : MonoBehaviour
         RampUp,
         RampDown,
         Jackpot,
-        Market
+        Market,
+        Fountain
     }
 
     private struct CellData
@@ -36,6 +37,7 @@ public class ArenaGenerator : MonoBehaviour
     [SerializeField] private GameObject flatTilePrefab;
     [SerializeField] private GameObject rampTilePrefab;
     [SerializeField] private GameObject jackpotTilePrefab;
+    [SerializeField] private GameObject healingFountainPrefab;
     [SerializeField] private GameObject marketCabinPrefab;
     [SerializeField] private float marketYOffset = 0.88f;
     [Tooltip("Jackpot ve Market arasındaki minimum kare mesafesi (Örn: 4 kare = 160m)")]
@@ -77,6 +79,7 @@ public class ArenaGenerator : MonoBehaviour
     private CellData[,] gridPlan;
     private GameObject spawnedMarketInstance;
     private Vector2Int marketCenterCoord = new Vector2Int(-99, -99);
+    private Vector2Int fountainCoord = new Vector2Int(-99, -99);
 
     private void Awake()
     {
@@ -311,6 +314,28 @@ public class ArenaGenerator : MonoBehaviour
         {
             gridPlan[farthestSpot.x, farthestSpot.y].type = TileType.Jackpot;
         }
+
+        List<Vector2Int> validFountainSports = new List<Vector2Int>();
+        for(int x = 1; x < gridSize - 1; x++)
+        {
+            for(int z = 1; z < gridSize -1; z++)
+            {
+                if (Mathf.Abs(x - marketCenterCoord.x) <= 1 && Mathf.Abs(z - marketCenterCoord.y) <= 1)
+                    continue;
+                CellData c = gridPlan[x, z];
+                bool isvalidFlat = (c.type == TileType.Flat && HasValidEntryOrExit(x, z, dirs, dirAngles));
+                bool isRamp = (c.type == TileType.RampUp || c.type == TileType.RampDown);
+
+                if (isvalidFlat || isRamp)
+                {
+                    validFountainSports.Add(new Vector2Int(x, z));
+                }
+            }
+        }
+        if (validFountainSports.Count > 0)
+        {
+            fountainCoord = validFountainSports[Random.Range(0, validFountainSports.Count)];
+        }
     }
 
     private bool IsInnerCell(Vector2Int pos)
@@ -489,6 +514,14 @@ public class ArenaGenerator : MonoBehaviour
                     GameObject rampTile = Instantiate(rampTilePrefab, spawnPos, spawnRot, transform);
                     ApplySurfaceMaterial(rampTile, targetSurfaceMat);
                     CreateSupportToGround(spawnPos, posY, rampTile.transform, rampHeight);
+
+                    // Çeşme bu rampaya denk geldiyse rampanın tam orta yüksekliğine (+rampHeight * 0.5f) yerleştir
+                    if (x == fountainCoord.x && z == fountainCoord.y && healingFountainPrefab != null)
+                    {
+                        Vector3 rampMidPos = new Vector3(spawnPos.x, posY + (rampHeight * 0.5f), spawnPos.z);
+                        GameObject fountainObj = Instantiate(healingFountainPrefab, rampMidPos, Quaternion.identity, rampTile.transform);
+                        SnapObjectToGround(fountainObj, rampMidPos.y);
+                    }
                 }
                 else if (cell.type == TileType.Flat && flatTilePrefab != null)
                 {
@@ -496,7 +529,13 @@ public class ArenaGenerator : MonoBehaviour
                     ApplySurfaceMaterial(flatTile, targetSurfaceMat);
                     if (baseLevel > 0) CreateSupportToGround(spawnPos, posY, flatTile.transform);
 
-                    if (Mathf.Abs(x - marketCenterCoord.x) > 1 || Mathf.Abs(z - marketCenterCoord.y) > 1)
+                    // Çeşme bu düzlüğe denk geldiyse buraya çeşmeyi koy (içine ağaç/kaya çıkmasın diye dekoru atla)
+                    if (x == fountainCoord.x && z == fountainCoord.y && healingFountainPrefab != null)
+                    {
+                        GameObject fountainObj = Instantiate(healingFountainPrefab, spawnPos, Quaternion.identity, flatTile.transform);
+                        SnapObjectToGround(fountainObj, spawnPos.y);
+                    }
+                    else if (Mathf.Abs(x - marketCenterCoord.x) > 1 || Mathf.Abs(z - marketCenterCoord.y) > 1)
                     {
                         TrySpawnDecoration(spawnPos, flatTile.transform);
                     }
@@ -617,8 +656,9 @@ public class ArenaGenerator : MonoBehaviour
             marketObj.transform.position += offsetXZ;
         }
 
+        // Alt temel tahtasının zeminin altında kalıp karakterin takılmaması için 0.15f aşağı indiriyoruz
         Vector3 pos = marketObj.transform.position;
-        pos.y = tileSurfacePos.y + marketYOffset;
+        pos.y = tileSurfacePos.y + marketYOffset - 0.15f;
         marketObj.transform.position = pos;
     }
 
