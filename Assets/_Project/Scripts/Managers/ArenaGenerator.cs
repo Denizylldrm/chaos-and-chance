@@ -14,7 +14,9 @@ public class ArenaGenerator : MonoBehaviour
         RampDown,
         Jackpot,
         Market,
-        Fountain
+        Fountain,
+        BossAltar,
+        GivingStatue
     }
 
     private struct CellData
@@ -38,6 +40,8 @@ public class ArenaGenerator : MonoBehaviour
     [SerializeField] private GameObject rampTilePrefab;
     [SerializeField] private GameObject jackpotTilePrefab;
     [SerializeField] private GameObject healingFountainPrefab;
+    [SerializeField] private GameObject BossAltarPrefab;
+    [SerializeField] private GameObject givingStatuePrefab;
     [SerializeField] private GameObject marketCabinPrefab;
     [SerializeField] private float marketYOffset = 0.88f;
     [Tooltip("Jackpot ve Market arasındaki minimum kare mesafesi (Örn: 4 kare = 160m)")]
@@ -80,6 +84,8 @@ public class ArenaGenerator : MonoBehaviour
     private GameObject spawnedMarketInstance;
     private Vector2Int marketCenterCoord = new Vector2Int(-99, -99);
     private Vector2Int fountainCoord = new Vector2Int(-99, -99);
+    private Vector2Int bossAltarCoord = new Vector2Int(-99, -99);
+    private Vector2Int givingStatueCoord = new Vector2Int(-99, -99);
 
     private void Awake()
     {
@@ -334,7 +340,21 @@ public class ArenaGenerator : MonoBehaviour
         }
         if (validFountainSports.Count > 0)
         {
-            fountainCoord = validFountainSports[Random.Range(0, validFountainSports.Count)];
+            int fIndex = Random.Range(0, validFountainSports.Count);
+            fountainCoord = validFountainSports[fIndex];
+            validFountainSports.RemoveAt(fIndex);
+
+            if (validFountainSports.Count > 0)
+            {
+                int bIndex = Random.Range(0, validFountainSports.Count);
+                bossAltarCoord = validFountainSports[bIndex];
+                validFountainSports.RemoveAt(bIndex); // Boss Altar karesini de çıkar ki çakışmasın
+            }
+
+            if (validFountainSports.Count > 0)
+            {
+                givingStatueCoord = validFountainSports[Random.Range(0, validFountainSports.Count)];
+            }
         }
     }
 
@@ -522,6 +542,18 @@ public class ArenaGenerator : MonoBehaviour
                         GameObject fountainObj = Instantiate(healingFountainPrefab, rampMidPos, Quaternion.identity, rampTile.transform);
                         SnapObjectToGround(fountainObj, rampMidPos.y);
                     }
+                    else if (x == bossAltarCoord.x && z == bossAltarCoord.y && BossAltarPrefab != null)
+                    {
+                        Vector3 rampMidPos = new Vector3(spawnPos.x, posY + (rampHeight * 0.5f), spawnPos.z);
+                        GameObject altarObj = Instantiate(BossAltarPrefab, rampMidPos, Quaternion.identity, rampTile.transform);
+                        SnapObjectToGround(altarObj, rampMidPos.y);
+                    }
+                    else if (x == givingStatueCoord.x && z == givingStatueCoord.y && givingStatuePrefab != null)
+                    {
+                        Vector3 rampMidPos = new Vector3(spawnPos.x, posY + (rampHeight * 0.5f), spawnPos.z);
+                        GameObject statueObj = Instantiate(givingStatuePrefab, rampMidPos, Quaternion.identity, rampTile.transform);
+                        SnapObjectToGround(statueObj, rampMidPos.y);
+                    }
                 }
                 else if (cell.type == TileType.Flat && flatTilePrefab != null)
                 {
@@ -534,6 +566,16 @@ public class ArenaGenerator : MonoBehaviour
                     {
                         GameObject fountainObj = Instantiate(healingFountainPrefab, spawnPos, Quaternion.identity, flatTile.transform);
                         SnapObjectToGround(fountainObj, spawnPos.y);
+                    }
+                    else if (x == bossAltarCoord.x && z == bossAltarCoord.y && BossAltarPrefab != null)
+                    {
+                        GameObject altarObj = Instantiate(BossAltarPrefab, spawnPos, Quaternion.identity, flatTile.transform);
+                        SnapObjectToGround(altarObj, spawnPos.y);
+                    }
+                    else if (x == givingStatueCoord.x && z == givingStatueCoord.y && givingStatuePrefab != null)
+                    {
+                        GameObject statueObj = Instantiate(givingStatuePrefab, spawnPos, Quaternion.identity, flatTile.transform);
+                        SnapObjectToGround(statueObj, spawnPos.y);
                     }
                     else if (Mathf.Abs(x - marketCenterCoord.x) > 1 || Mathf.Abs(z - marketCenterCoord.y) > 1)
                     {

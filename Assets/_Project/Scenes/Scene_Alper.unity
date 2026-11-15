@@ -17468,6 +17468,8 @@ MonoBehaviour:
   rampTilePrefab: {fileID: 8797705406913894360, guid: 082dd3830b72e7943a6e43f51a51ff6a, type: 3}
   jackpotTilePrefab: {fileID: 3705674947414826907, guid: 49ace9d73f6a9db4d975f4dfba87cba8, type: 3}
   healingFountainPrefab: {fileID: 4089077954832864935, guid: 3ea7c40507c20b14299db4c4e8974ca9, type: 3}
+  BossAltarPrefab: {fileID: 7455997962661299043, guid: 1967b1d9d3a621840a0a971fe8a34bd6, type: 3}
+  givingStatuePrefab: {fileID: 1730286567903325570, guid: 17eda37919af0754389e7a788a40e485, type: 3}
   marketCabinPrefab: {fileID: 4491524971185988431, guid: 53988728b2afa3e45a2c9a4f18db3fde, type: 3}
   marketYOffset: 0.88
   minJackpotMarketDistance: 4

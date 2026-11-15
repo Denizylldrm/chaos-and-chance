@@ -112,7 +112,7 @@ SphereCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Radius: 3.5
+  m_Radius: 5
   m_Center: {x: 0, y: 1, z: 0}
 --- !u!114 &9001270130950882353
 MonoBehaviour:
@@ -127,6 +127,16 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::HealingFountain
   healAmount: 100
-  speedMultiplier: 1.4
-  speedDuration: 6
-  cooldownTime: 45
+  speedBonusMultiplier: 0.35
+  speedBuffDuration: 6
+  sharedCooldownDuration: 45
+  groundHeightOffset: 0.12
+  textForwardOffset: 1.85
+  textHeightOffset: 2.8
+  ringCount: 5
+  ringSpawnInterval: 0.18
+  ringRiseDuration: 0.85
+  startHeight: 2
+  endHeight: 5
+  startRadius: 0.85
+  endRadius: 0.18
