@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 10777dd5e524b35409ff2a1d04a6ff70, type: 3}
+  m_Name: Char_Alien
+  m_EditorClassIdentifier: Assembly-CSharp::CharacterData
+  characterName: "Plazma El\xE7isi (Alien)"
+  description: "M\u0131zra\u011F\u0131n\u0131n ucundan patlay\u0131c\u0131 mavi plazma k\xFCreleri f\u0131rlatarak alan hasar\u0131 (AoE) verir."
+  characterNameKey: CHAR_ALIEN_NAME
+  descriptionKey: CHAR_ALIEN_DESC
+  baseMaxHealth: 115
+  baseMoveSpeed: 11
+  baseJumpForce: 4
+  baseJumpDistance: 8
+  baseDamageMultiplier: 1.15
+  startingWeaponPrefab: {fileID: 7754568580677500828, guid: 6439683489b4ac54f980375df01cced5, type: 3}
+  characterPrefab: {fileID: 5379859123193542662, guid: 7cb497f3fd5d4b345a22be18031d89f6, type: 3}
+  characterIcon: {fileID: 0}
+  previewPositionOffset: {x: 0, y: 0, z: 0}
+  previewScale: 1
+  customLiveHeightRatio: 0.444
+  customLiveDistanceMult: 1.79
+  customLivePitch: -7.1
+  customPortraitHeightRatio: 0.931
+  customPortraitDistanceMult: 1.29
+  customPortraitPitch: 6

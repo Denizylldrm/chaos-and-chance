@@ -236,6 +236,10 @@ public class PlayerStats : MonoBehaviour
         if (string.IsNullOrEmpty(rawName)) return LocalizationManager.Get("CHAR_DEFAULT_NAME");
         string lower = rawName.ToLowerInvariant();
 
+        if (lower.Contains("magma") || lower.Contains("pyro") || lower.Contains("ates") || lower.Contains("ateþ"))
+            return LocalizationManager.CurrentLanguage == "TR" ? "Magma Elçisi" : "Magma Envoy";
+        if (lower.Contains("alien") || lower.Contains("uzay"))
+            return LocalizationManager.Get("CHAR_ALIEN_NAME");
         if (lower.Contains("diver") || lower.Contains("dalgic") || lower.Contains("dalgýç"))
             return LocalizationManager.Get("CHAR_DIVER_NAME");
         if (lower.Contains("chimp") || lower.Contains("monkey") || lower.Contains("maymun") || lower.Contains("muz") || lower.Contains("fast"))
@@ -669,7 +673,6 @@ public class PlayerStats : MonoBehaviour
         if (innatePassivesApplied && !forceReapply) return;
         innatePassivesApplied = true;
 
-        // Önce tüm pasif bonuslarý temizle ki forceReapply çaðrýldýðýnda iki kez üst üste binmesin
         armor = 0f;
         lifeStealPercent = 0f;
         luck = 0f;
@@ -698,7 +701,25 @@ public class PlayerStats : MonoBehaviour
             characterDisplayName = assignedCharacterData.GetLocalizedName();
         }
 
-        if (check.Contains("archer") || check.Contains("okcu") || check.Contains("okçu") || check.Contains("bow"))
+        if (check.Contains("magma") || check.Contains("pyro") || check.Contains("ates") || check.Contains("ateþ"))
+        {
+            maxHealth = 105f;
+            moveSpeed = 10.6f;
+            damageMultiplier = 1.10f; 
+            critChance += 10f;
+            knockbackForce += 1.5f;
+        }
+
+        else if (check.Contains("alien") || check.Contains("uzay"))
+        {
+            maxHealth = 115f;
+            moveSpeed = 11.0f;
+            damageMultiplier = 1.15f;
+            projectileSizeMultiplier += 0.0f; 
+            eliteDamageMultiplier += 0.25f;
+            knockbackForce += 2.0f;
+        }
+        else if (check.Contains("archer") || check.Contains("okcu") || check.Contains("okçu") || check.Contains("bow"))
         {
             maxHealth = 90f;
             moveSpeed = 11.2f;
@@ -759,11 +780,9 @@ public class PlayerStats : MonoBehaviour
             luck += 15f;
         }
 
-        // TAB ekranýnda hýz ve zýplama çarpanýnýn (Örn: x1.21) doðru görünmesi için HAM baz deðerleri referans alýyoruz!
         baseMoveSpeedRef = Mathf.Max(1f, moveSpeed);
         baseJumpForceRef = Mathf.Max(1f, jumpForce);
 
-        // KALICI RUH SEVÝYESÝ (META-PROGRESSION TIER 0..14) BONUSLARINI UYGULA!
         string stableId = assignedCharacterData != null
             ? MetaProgressionManager.GetCharacterStableId(assignedCharacterData)
             : MetaProgressionManager.ResolveStableIdFromString(check);

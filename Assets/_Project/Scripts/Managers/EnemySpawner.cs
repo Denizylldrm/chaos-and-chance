@@ -61,7 +61,13 @@ public class EnemySpawner : MonoBehaviour
     {
         if (baseSpawnInterval > 4.0f || baseSpawnInterval < 1.5f) baseSpawnInterval = 3.2f;
         if (timePerDifficultyLevel < 25f) timePerDifficultyLevel = 35f;
-        if (bossSpawnInterval < 60f) bossSpawnInterval = 600f;
+
+         if (bossSpawnInterval < 60f || Mathf.Approximately(bossSpawnInterval, 600f))
+        {
+            bossSpawnInterval = 300f;
+        }
+
+        EnsureProportionalEnemyProgressionSetup();
     }
 
     private float nextFarEnemyCheckTime = 0f;
@@ -327,6 +333,12 @@ public class EnemySpawner : MonoBehaviour
         float baseHp = enemyPrefabScript != null ? enemyPrefabScript.maxHealth : 50f;
         float baseDmg = enemyPrefabScript != null ? enemyPrefabScript.attackDamage : 15f;
 
+        // Düþmanýn listedeki sýrasýna (Tier) göre ekstra kademe gücü (Sonradan açýlan düþmanlar orantýlý daha güçlü doðar)
+        int tierIndex = GetEnemyTierIndex(enemyPrefabScript);
+        float tierHpMultiplier = 1f + (tierIndex * 0.18f);
+        float tierDmgMultiplier = 1f + (tierIndex * 0.12f);
+        float tierArmorBonus = tierIndex * 2.5f;
+
         float earlyOnboardingT = Mathf.Clamp01(timer / 90f);
         float earlyHpRatio = Mathf.Lerp(0.70f, 1.0f, earlyOnboardingT);
         float earlyDmgRatio = Mathf.Lerp(0.65f, 1.0f, earlyOnboardingT);
@@ -340,16 +352,16 @@ public class EnemySpawner : MonoBehaviour
             adaptiveMultiplier = 1f + ((cachedActualPowerFactor - expectedPowerByTime) * 0.28f);
         }
 
-        float targetHpMultiplier = earlyHpRatio * expectedPowerByTime * adaptiveMultiplier;
+        float targetHpMultiplier = earlyHpRatio * expectedPowerByTime * adaptiveMultiplier * tierHpMultiplier;
         float targetTotalHp = baseHp * targetHpMultiplier;
         extraHp = targetTotalHp - baseHp;
 
-        float targetDmgMultiplier = earlyDmgRatio * (1f + (diffLevel * 0.18f) + (Mathf.Pow(diffLevel, 1.35f) * 0.06f));
+        float targetDmgMultiplier = earlyDmgRatio * (1f + (diffLevel * 0.18f) + (Mathf.Pow(diffLevel, 1.35f) * 0.06f)) * tierDmgMultiplier;
         float targetTotalDmg = baseDmg * targetDmgMultiplier;
         extraDmg = targetTotalDmg - baseDmg;
 
-        extraArmor = diffLevel >= 2 ? ((diffLevel - 1) * bonusArmorPerLevel * 1.25f) : 0f;
-        extraSpd = earlySpeedOffset + (diffLevel * bonusSpeedPerLevel);
+        extraArmor = (diffLevel >= 2 ? ((diffLevel - 1) * bonusArmorPerLevel * 1.25f) : 0f) + tierArmorBonus;
+        extraSpd = earlySpeedOffset + (diffLevel * bonusSpeedPerLevel) + Mathf.Min(0.6f, tierIndex * 0.08f);
     }
 
     private bool IsSpawnableElite(SpawnableEnemy et)
@@ -366,46 +378,91 @@ public class EnemySpawner : MonoBehaviour
 
     private float GetEffectiveSpawnWeight(SpawnableEnemy et)
     {
+        if (et == null || et.enemyPrefab == null) return 0f;
+
+        float timeSinceUnlock = timer - et.unlockTime;
+        if (timeSinceUnlock < 0f) return 0f;
+
+        // 1. Seviye Kilidi: Düþmanýn açýlma süresi hangi zorluk seviyesine denk geliyorsa o seviyeden önce çýkmasýn
+        int requiredLevel = Mathf.FloorToInt(et.unlockTime / Mathf.Max(10f, timePerDifficultyLevel));
+        if (currentDifficultyLevel < requiredLevel) return 0f;
+
         float weight = et.spawnWeight;
+
+        // 2. Yumuþak Giriþ (Smooth Ramp-In): Yeni açýlan düþman bir anda %100 aðýrlýkla haritayý basmasýn,
+        // açýldýktan sonraki 45 saniye içinde %20'den %100 aðýrlýða pürüzsüzce yükselsin!
+        float rampInFactor = (et.unlockTime <= 0.1f)
+            ? 1f
+            : Mathf.SmoothStep(0.20f, 1.0f, Mathf.Clamp01(timeSinceUnlock / 45f));
+        weight *= rampInFactor;
+
+        // 3. Dalga Dengesi: Çok ileriki dakikalarda yeni düþmanlar açýldýkça, en eski düþmanlarýn aðýrlýðý hafifçe (%50'ye kadar) dengelenir
+        if (timeSinceUnlock > 150f && enemyTypes != null && enemyTypes.Length > 2)
+        {
+            float ageDecay = Mathf.Lerp(1.0f, 0.50f, Mathf.Clamp01((timeSinceUnlock - 150f) / 300f));
+            weight *= ageDecay;
+        }
+
+        // 4. Elit Kota Kontrolü: Haritada ayný anda aþýrý sayýda Elit birikmesini engeller
         if (IsSpawnableElite(et))
         {
+            int activeElites = 0;
+            for (int i = 0; i < Enemy.ActiveEnemies.Count; i++)
+            {
+                Enemy e = Enemy.ActiveEnemies[i];
+                if (e != null && e.isElite && !e.isBoss && !e.isTreasureGoblin)
+                    activeElites++;
+            }
+
+            int maxAllowedElites = Mathf.Max(2, Mathf.RoundToInt(Enemy.ActiveEnemies.Count * 0.28f));
+            if (activeElites >= maxAllowedElites)
+            {
+                return 0f;
+            }
+
             float timeEliteBoost = 1f + (currentDifficultyLevel * 0.08f);
             weight *= PlayerStats.GetGlobalEliteSpawnMultiplier() * timeEliteBoost;
         }
-        return weight;
+
+        return Mathf.Max(0f, weight);
     }
 
     private void SpawnEnemy()
     {
         if (enemyTypes == null || enemyTypes.Length == 0) return;
 
-        float currentTime = timer;
         List<SpawnableEnemy> unlockedEnemies = new List<SpawnableEnemy>();
+        List<float> calculatedWeights = new List<float>();
         float totalWeight = 0f;
 
-        foreach (var et in enemyTypes)
+        for (int i = 0; i < enemyTypes.Length; i++)
         {
-            if (currentTime >= et.unlockTime)
+            SpawnableEnemy et = enemyTypes[i];
+            if (et == null || et.enemyPrefab == null) continue;
+
+            float w = GetEffectiveSpawnWeight(et);
+            if (w > 0.001f)
             {
                 unlockedEnemies.Add(et);
-                totalWeight += GetEffectiveSpawnWeight(et);
+                calculatedWeights.Add(w);
+                totalWeight += w;
             }
         }
 
-        if (unlockedEnemies.Count == 0) return;
+        if (unlockedEnemies.Count == 0 || totalWeight <= 0.001f) return;
 
         float randomVal = Random.Range(0f, totalWeight);
         GameObject selectedPrefab = null;
         bool selectedIsElite = false;
 
         float currentWeight = 0f;
-        foreach (var et in unlockedEnemies)
+        for (int i = 0; i < unlockedEnemies.Count; i++)
         {
-            currentWeight += GetEffectiveSpawnWeight(et);
+            currentWeight += calculatedWeights[i];
             if (randomVal <= currentWeight)
             {
-                selectedPrefab = et.enemyPrefab;
-                selectedIsElite = IsSpawnableElite(et);
+                selectedPrefab = unlockedEnemies[i].enemyPrefab;
+                selectedIsElite = IsSpawnableElite(unlockedEnemies[i]);
                 break;
             }
         }
@@ -426,7 +483,6 @@ public class EnemySpawner : MonoBehaviour
             ComputeScaledEnemyBonuses(enemyScript, currentDifficultyLevel, out float extraHealth, out float extraDamage, out float extraArmor, out float extraSpeed);
             enemyScript.InitializeDifficulty(extraHealth, extraDamage, extraArmor, extraSpeed);
 
-            // Elit düþmanlarýn %45'i (veya 1. dakikadan sonra düþük ihtimalle normal düþmanlar) Kalkanlý/Zýrhlý Tank olarak doðar!
             bool makeShieldTank = (enemyScript.isElite && Random.value <= eliteShieldedTankChance) ||
                                   (!enemyScript.isElite && timer > 45f && Random.value <= 0.08f);
             if (makeShieldTank)
@@ -623,5 +679,55 @@ public class EnemySpawner : MonoBehaviour
             enemyScript.InitializeDifficulty(extraHp, extraDmg, extraArmor, extraSpd);
             enemyScript.SetupAsTreasureGoblin();
         }
+    }
+
+    // Listeye eklenen tüm düþmanlarýn ayný anda çýkmamasý için süre ve aðýrlýklarýný otomatik dengeler
+    private void EnsureProportionalEnemyProgressionSetup()
+    {
+        if (enemyTypes == null || enemyTypes.Length == 0) return;
+
+        float lastUnlockTime = 0f;
+        for (int i = 0; i < enemyTypes.Length; i++)
+        {
+            SpawnableEnemy et = enemyTypes[i];
+            if (et == null) continue;
+
+            if (i == 0)
+            {
+                et.unlockTime = Mathf.Max(0f, et.unlockTime);
+                lastUnlockTime = et.unlockTime;
+            }
+            else
+            {
+                // Eðer yeni eklenen düþmanýn süresi 0 býrakýldýysa veya bir öncekiyle aynýysa,
+                // ayný anda çýkmamalarý için otomatik olarak +35 sn (1 zorluk seviyesi) sonraya kademelendir!
+                if (et.unlockTime <= lastUnlockTime)
+                {
+                    et.unlockTime = lastUnlockTime + timePerDifficultyLevel;
+                }
+                lastUnlockTime = et.unlockTime;
+            }
+
+            if (et.spawnWeight <= 0f)
+            {
+                et.spawnWeight = IsSpawnableElite(et) ? 25f : 80f;
+            }
+        }
+    }
+
+    private int GetEnemyTierIndex(Enemy enemyPrefabScript)
+    {
+        if (enemyPrefabScript == null || enemyTypes == null) return 0;
+        string targetName = enemyPrefabScript.transform.root.name.Replace("(Clone)", "").Trim();
+
+        for (int i = 0; i < enemyTypes.Length; i++)
+        {
+            if (enemyTypes[i] != null && enemyTypes[i].enemyPrefab != null)
+            {
+                if (enemyTypes[i].enemyPrefab.name == targetName)
+                    return i;
+            }
+        }
+        return 0;
     }
 }

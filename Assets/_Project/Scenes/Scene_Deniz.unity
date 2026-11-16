@@ -8545,7 +8545,16 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   defaultSpawnSpacing: 3.5
-  fallbackCharacters: []
+  fallbackCharacters:
+  - {fileID: 11400000, guid: 5f5b9ade35de23d45879492d2ef3a693, type: 2}
+  - {fileID: 11400000, guid: 130b47071891335419655192b2a03cf0, type: 2}
+  - {fileID: 11400000, guid: cd9376dc516c96047a8e0e1d9dd2eca5, type: 2}
+  - {fileID: 11400000, guid: 928d443227138e6448bf6f880f032a76, type: 2}
+  - {fileID: 11400000, guid: 28aad580db73cc648b9c4946bc58603a, type: 2}
+  - {fileID: 11400000, guid: 4901a0881b176a7468576b3ad8daa3ad, type: 2}
+  - {fileID: 11400000, guid: e74829da8c7cba947ae2723671fc5504, type: 2}
+  - {fileID: 11400000, guid: c00ad8d4ead96314890e653488d342dd, type: 2}
+  - {fileID: 11400000, guid: 9af7ad6ea7cdb0343b5ac325285a8154, type: 2}
   activeLocalPlayerSlot: 0
 --- !u!4 &528427126
 Transform:
@@ -13352,10 +13361,33 @@ MonoBehaviour:
   - enemyPrefab: {fileID: 4717053061818849719, guid: 50ba03932f66b52489c8b19e569639b6, type: 3}
     spawnWeight: 20
     unlockTime: 30
+    isEliteEnemy: 1
+  - enemyPrefab: {fileID: 787713191101275794, guid: 36a780fbf1d1f2c489c99e351defe865, type: 3}
+    spawnWeight: 80
+    unlockTime: 60
+    isEliteEnemy: 0
+  - enemyPrefab: {fileID: 787713191101275794, guid: 36a780fbf1d1f2c489c99e351defe865, type: 3}
+    spawnWeight: 80
+    unlockTime: 60
+    isEliteEnemy: 0
+  - enemyPrefab: {fileID: 7064423965493899327, guid: d05037c3859fb6f4f9f8b8ab1b45ff5e, type: 3}
+    spawnWeight: 80
+    unlockTime: 60
+    isEliteEnemy: 0
+  - enemyPrefab: {fileID: 2054400773318410478, guid: 6a64297e20a4a9e429fa0e714c6c26c8, type: 3}
+    spawnWeight: 80
+    unlockTime: 60
+    isEliteEnemy: 1
+  - enemyPrefab: {fileID: 255297707832928207, guid: d349cc28120858541902ac08a33283cb, type: 3}
+    spawnWeight: 80
+    unlockTime: 60
     isEliteEnemy: 0
   spawnRadius: 25
   scaleWithPlayerCount: 1
-  bossPrefabs: []
+  bossPrefabs:
+  - {fileID: 7648245590544550969, guid: e953a2257045af8409bdd623c10cc7dc, type: 3}
+  - {fileID: 3481351265657290790, guid: 794422e41c8a1234c888c8fc10e97993, type: 3}
+  - {fileID: 5647353250909200615, guid: 33884b5f1068cfe46803bdc800735680, type: 3}
   bossSpawnInterval: 600
   baseBossHealth: 2200
   baseBossDamage: 32

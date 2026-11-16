@@ -12,15 +12,15 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 10777dd5e524b35409ff2a1d04a6ff70, type: 3}
   m_Name: Char_Magician
   m_EditorClassIdentifier: Assembly-CSharp::CharacterData
-  characterName: "Sava\u015F\xE7\u0131"
-  description: Dengeli istatistiklere sahip standart karakter.
-  characterNameKey: 
-  descriptionKey: 
-  baseMaxHealth: 100
-  baseMoveSpeed: 10
+  characterName: Sihirbaz
+  description: "Keskin iskambil kartlar\u0131 ve ill\xFCzyonlarla d\xFC\u015Fmanlar\u0131 yok eder."
+  characterNameKey: CHAR_MAGE_NAME
+  descriptionKey: CHAR_MAGE_DESC
+  baseMaxHealth: 85
+  baseMoveSpeed: 10.2
   baseJumpForce: 4
   baseJumpDistance: 8
-  baseDamageMultiplier: 1
+  baseDamageMultiplier: 1.15
   startingWeaponPrefab: {fileID: 738653380776412483, guid: f340a3024e2bdf44fbbcc0bc82d521e7, type: 3}
   characterPrefab: {fileID: 8470204475393518626, guid: b7103d21cf859b2439da3f5c49df96c2, type: 3}
   characterIcon: {fileID: 0}
@@ -29,6 +29,6 @@ MonoBehaviour:
   customLiveHeightRatio: 0.799
   customLiveDistanceMult: 1.74
   customLivePitch: 6.6
-  customPortraitHeightRatio: 0.974
+  customPortraitHeightRatio: 0.998
   customPortraitDistanceMult: 0.93
   customPortraitPitch: 6

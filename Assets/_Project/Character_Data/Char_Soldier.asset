@@ -13,14 +13,14 @@ MonoBehaviour:
   m_Name: Char_Soldier
   m_EditorClassIdentifier: Assembly-CSharp::CharacterData
   characterName: Asker
-  description: Asker
-  characterNameKey: Asker
-  descriptionKey: 
-  baseMaxHealth: 100
+  description: "Y\xFCksek h\u0131zl\u0131 mermiler ate\u015Fleyen ni\u015Fanc\u0131."
+  characterNameKey: CHAR_SOLDIER_NAME
+  descriptionKey: CHAR_SOLDIER_DESC
+  baseMaxHealth: 110
   baseMoveSpeed: 10
   baseJumpForce: 4
   baseJumpDistance: 8
-  baseDamageMultiplier: 1
+  baseDamageMultiplier: 1.2
   startingWeaponPrefab: {fileID: 919132149155446097, guid: 83434cb0640729c4b9fba8139abccbf6, type: 3}
   characterPrefab: {fileID: 6905319592648007706, guid: e933b2d06d456ff4993109f0dcea42ab, type: 3}
   characterIcon: {fileID: 0}

@@ -13,22 +13,22 @@ MonoBehaviour:
   m_Name: Char_Chimpanzee
   m_EditorClassIdentifier: Assembly-CSharp::CharacterData
   characterName: "\u015Eempanze"
-  description: Muz atar yok eder.
-  characterNameKey: Chimpanzee
-  descriptionKey: 
-  baseMaxHealth: 100
-  baseMoveSpeed: 10
-  baseJumpForce: 4
-  baseJumpDistance: 8
+  description: "\xC7ok h\u0131zl\u0131 ko\u015Far ve \xE7eviktir."
+  characterNameKey: CHAR_FAST_NAME
+  descriptionKey: CHAR_FAST_DESC
+  baseMaxHealth: 95
+  baseMoveSpeed: 13.5
+  baseJumpForce: 5.2
+  baseJumpDistance: 10.5
   baseDamageMultiplier: 1
   startingWeaponPrefab: {fileID: 7140350378686564705, guid: 69bdc726918e62e4386d44e43fef2d9a, type: 3}
   characterPrefab: {fileID: 193309279781306584, guid: 2840e81e8df53f040a10741bcd28f313, type: 3}
   characterIcon: {fileID: 0}
   previewPositionOffset: {x: 0, y: 0, z: 0}
   previewScale: 1
-  customLiveHeightRatio: 0.629
+  customLiveHeightRatio: 0.719
   customLiveDistanceMult: 1.91
   customLivePitch: -2
-  customPortraitHeightRatio: 1.051
+  customPortraitHeightRatio: 1.165
   customPortraitDistanceMult: 1.48
   customPortraitPitch: 6

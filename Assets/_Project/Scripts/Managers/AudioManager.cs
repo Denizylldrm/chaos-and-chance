@@ -24,6 +24,11 @@ public class AudioManager : MonoBehaviour
     public AudioClip knightSwordClip;       // 10. Kýlýç savurma
     public AudioClip magicianCardClip;      // 11. Ýskambil kartý atma
     public AudioClip soldierBulletClip;     // 12. Mermi gitmesi
+    public AudioClip alienStaffShootClip;       // Alien asa ateþ sesi
+    public AudioClip alienPlasmaExplosionClip;  // Alien plazma alan patlama sesi
+    public AudioClip magmaStaffShootClip;       // Magma asa ateþ sesi
+    public AudioClip magmaFireExplosionClip;
+    private float lastAreaExplosionSoundTime = 0f;
 
     [Header("3. Vuruþ, Hasar ve Ölüm Sesleri (5 Adet)")]
     public AudioClip enemyHitNormalClip;    // 13. Normal vuruþ
@@ -149,6 +154,11 @@ public class AudioManager : MonoBehaviour
         if (knightSwordClip != null) target.knightSwordClip = knightSwordClip;
         if (magicianCardClip != null) target.magicianCardClip = magicianCardClip;
         if (soldierBulletClip != null) target.soldierBulletClip = soldierBulletClip;
+
+        if (alienStaffShootClip != null) target.alienStaffShootClip = alienStaffShootClip;
+        if (alienPlasmaExplosionClip != null) target.alienPlasmaExplosionClip = alienPlasmaExplosionClip;
+        if (magmaStaffShootClip != null) target.magmaStaffShootClip = magmaStaffShootClip;
+        if (magmaFireExplosionClip != null) target.magmaFireExplosionClip = magmaFireExplosionClip;
 
         if (enemyHitNormalClip != null) target.enemyHitNormalClip = enemyHitNormalClip;
         if (enemyHitCritClip != null) target.enemyHitCritClip = enemyHitCritClip;
@@ -355,6 +365,14 @@ public class AudioManager : MonoBehaviour
             case WeaponCharacterPreset.Knight: clip = Instance.knightSwordClip; baseVol = 0.72f; break;
             case WeaponCharacterPreset.Magician: clip = Instance.magicianCardClip; break;
             case WeaponCharacterPreset.Soldier: clip = Instance.soldierBulletClip; baseVol = 0.75f; break;
+            case WeaponCharacterPreset.Alien:
+                clip = Instance.alienStaffShootClip != null ? Instance.alienStaffShootClip : Instance.magicianCardClip;
+                baseVol = 0.70f;
+                break;
+            case WeaponCharacterPreset.Magma:
+                clip = Instance.magmaStaffShootClip != null ? Instance.magmaStaffShootClip : Instance.magicianCardClip;
+                baseVol = 0.72f;
+                break;
             default:
                 clip = isMelee ? Instance.knightSwordClip : Instance.archerArrowClip;
                 break;
@@ -423,6 +441,18 @@ public class AudioManager : MonoBehaviour
     {
         if (Instance == null) EnsureExists();
         Instance.PlaySfxInternal(Instance.landClip, 0.50f, 0.92f, 1.04f);
+    }
+
+    public static void PlayAreaExplosion(bool isMagmaFire)
+    {
+        if (Instance == null) EnsureExists();
+        if (Time.time - Instance.lastAreaExplosionSoundTime < 0.045f) return;
+        Instance.lastAreaExplosionSoundTime = Time.time;
+
+        AudioClip clip = isMagmaFire ? Instance.magmaFireExplosionClip : Instance.alienPlasmaExplosionClip;
+        if (clip == null) return;
+
+        Instance.PlaySfxInternal(clip, 0.74f, 0.93f, 1.07f);
     }
 
 #if UNITY_EDITOR

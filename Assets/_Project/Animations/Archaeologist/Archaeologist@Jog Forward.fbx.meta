@@ -3,7 +3,22 @@ guid: 8f9d7b9c29344554da8b1863fe7d75ef
 ModelImporter:
   serializedVersion: 24600
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: ClothMat
+    second: {fileID: 2100000, guid: 52ff3f15f48293d438bd631203d86691, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: PantsBagMat
+    second: {fileID: 2100000, guid: 6f1726a83b3eaf840a6f434f1722d82b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: SkinMat
+    second: {fileID: 2100000, guid: 796608434f8636744927d33d36686cb4, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

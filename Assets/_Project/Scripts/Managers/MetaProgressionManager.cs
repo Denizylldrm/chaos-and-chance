@@ -72,7 +72,7 @@ public static class MetaProgressionManager
         tempSessionCharLevels.Clear();
 
         PlayerPrefs.DeleteKey(PREFS_SOULS_KEY);
-        string[] knownIds = { "Archaeologist", "Archer", "Chimpanzee", "Diver", "Knight", "Magician", "Soldier", "Warrior", "Default" };
+        string[] knownIds = { "Archaeologist", "Archer", "Chimpanzee", "Diver", "Knight", "Magician", "Soldier", "Alien", "Magma", "Warrior", "Default" };
         foreach (string id in knownIds)
         {
             PlayerPrefs.DeleteKey(PREFS_CHAR_LEVEL_PREFIX + id);
@@ -138,6 +138,11 @@ public static class MetaProgressionManager
         if (string.IsNullOrEmpty(rawCheck)) return fallbackName;
         string check = rawCheck.ToLowerInvariant();
 
+
+        if (check.Contains("magma") || check.Contains("pyro") || check.Contains("ates") || check.Contains("ateþ"))
+            return "Magma";
+        if (check.Contains("alien") || check.Contains("uzay"))
+            return "Alien";
         if (check.Contains("archer") || check.Contains("okcu") || check.Contains("okçu") || check.Contains("bow"))
             return "Archer";
         if (check.Contains("chimp") || check.Contains("monkey") || check.Contains("maymun") || check.Contains("muz") || check.Contains("fast"))
@@ -243,6 +248,12 @@ public static class MetaProgressionManager
 
         switch (id)
         {
+            case "Magma":
+                innateMaxHp = 105f; innateMoveSpeed = 10.6f; innateDamageMult = 1.10f; innateCritChance = 10f;
+                break;
+            case "Alien":
+                innateMaxHp = 115f; innateMoveSpeed = 11.0f; innateDamageMult = 1.15f;
+                break;
             case "Archer":
                 innateMaxHp = 90f; innateMoveSpeed = 11.2f; innateCritChance = 20f;
                 break;

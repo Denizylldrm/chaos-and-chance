@@ -40,6 +40,25 @@ public class PlayerMovement : MonoBehaviour
     private Vector3 initialModelLocalPos;
     private Quaternion initialModelLocalRot;
 
+    [Header("Model Yön Düzeltmesi (Sola Eðimli Koþan Mixamo Modelleri Ýçin)")]
+    [Tooltip("Karakter W ile düz giderken sola dönük duruyorsa buradan açýsýný düzeltir (Alien için otomatik +32 derece uygulanýr)")]
+    [Range(-90f, 90f)] public float modelYawCorrection = 0f;
+
+    [Header("Zýplamada Sað El Asa / Silah Tutuþunu Koru (Alien & Magma)")]
+    [Tooltip("Açýksa karakter zýpladýðýnda veya havada süzülürken sað kolu asayý koþarkenki açýsýyla tutmaya devam eder.")]
+    public bool preserveRightHandWeaponGrip = false;
+    private Transform rightShoulderBone;
+    private Transform rightUpperArmBone;
+    private Transform rightLowerArmBone;
+    private Transform rightHandBone;
+    private Quaternion groundedRightShoulderRot;
+    private Quaternion groundedRightUpperArmRot;
+    private Quaternion groundedRightLowerArmRot;
+    private Quaternion groundedRightHandRot;
+    private bool hasCapturedGroundedArmPose = false;
+
+    private float jumpAnimGraceTimer = 0f;
+
     private Transform leftFootBone;
     private Transform rightFootBone;
     private Quaternion groundedLeftFootLocalRot;
@@ -82,8 +101,15 @@ public class PlayerMovement : MonoBehaviour
             {
                 leftFootBone = animator.GetBoneTransform(HumanBodyBones.LeftFoot);
                 rightFootBone = animator.GetBoneTransform(HumanBodyBones.RightFoot);
+                rightShoulderBone = animator.GetBoneTransform(HumanBodyBones.RightShoulder);
+                rightUpperArmBone = animator.GetBoneTransform(HumanBodyBones.RightUpperArm);
+                rightLowerArmBone = animator.GetBoneTransform(HumanBodyBones.RightLowerArm);
+                rightHandBone = animator.GetBoneTransform(HumanBodyBones.RightHand);
             }
         }
+
+        // Yeþil kapsülü (CharacterController) karakterin boyuna tam oturt ve çakýþan Rigidbody'yi düzelt!
+        AutoFitCharacterControllerToMesh();
 
         DetectIfSoldierAndCaptureGroundedState();
 
@@ -92,6 +118,52 @@ public class PlayerMovement : MonoBehaviour
             cameraTransform = Camera.main.transform;
         }
         SetupFootstepDustVFX();
+    }
+
+    [ContextMenu("Yeþil Kapsülü (CharacterController) Karakter Boyuna Þimdi Oturt")]
+    public void AutoFitCharacterControllerToMesh()
+    {
+        if (controller == null) controller = GetComponent<CharacterController>();
+        if (controller == null) return;
+
+        // 1. Eðer karakterde Rigidbody varsa, CharacterController ile çakýþmamasý için Kinematic yap ve yerçekimini kapat
+        Rigidbody rb = GetComponent<Rigidbody>();
+        if (rb != null)
+        {
+            rb.useGravity = false;
+            rb.isKinematic = true;
+        }
+
+        // 2. Ayaklarýn altýnda ikinci bir yeþil kapsül olarak görünen fazladan CapsuleCollider varsa devre dýþý býrak
+        CapsuleCollider[] extraCapsules = GetComponentsInChildren<CapsuleCollider>(true);
+        for (int i = 0; i < extraCapsules.Length; i++)
+        {
+            if (extraCapsules[i] != null && !extraCapsules[i].isTrigger)
+            {
+                extraCapsules[i].enabled = false;
+            }
+        }
+
+        // 3. Karakterin gerçek Mesh yüksekliðini (ayak tabanýndan tepeye) ölç ve CharacterController'ý tam üstüne oturt
+        SkinnedMeshRenderer[] skinnedMeshes = GetComponentsInChildren<SkinnedMeshRenderer>(true);
+        if (skinnedMeshes != null && skinnedMeshes.Length > 0)
+        {
+            Bounds combinedBounds = skinnedMeshes[0].bounds;
+            for (int i = 1; i < skinnedMeshes.Length; i++)
+            {
+                if (skinnedMeshes[i] != null)
+                    combinedBounds.Encapsulate(skinnedMeshes[i].bounds);
+            }
+
+            float scaleY = Mathf.Max(0.01f, transform.lossyScale.y);
+            float localMinY = (combinedBounds.min.y - transform.position.y) / scaleY;
+            float localMaxY = (combinedBounds.max.y - transform.position.y) / scaleY;
+            float measuredHeight = Mathf.Clamp(localMaxY - localMinY, 1.4f, 2.8f);
+
+            controller.height = measuredHeight;
+            controller.radius = Mathf.Clamp(measuredHeight * 0.18f, 0.28f, 0.45f);
+            controller.center = new Vector3(0f, localMinY + (measuredHeight * 0.5f), 0f);
+        }
     }
 
     private void Start()
@@ -112,10 +184,31 @@ public class PlayerMovement : MonoBehaviour
         }
 
         Weapon weapon = GetComponentInChildren<Weapon>(true);
-        if (checkName.Contains("soldier") || checkName.Contains("asker") ||
+        bool isAlien = checkName.Contains("alien") || checkName.Contains("uzay") ||
+                       (weapon != null && weapon.characterPreset == WeaponCharacterPreset.Alien);
+        bool isMagma = checkName.Contains("magma") || checkName.Contains("pyro") || checkName.Contains("fire") || checkName.Contains("ates") || checkName.Contains("ateþ") ||
+                       (weapon != null && weapon.characterPreset == WeaponCharacterPreset.Magma);
+
+        if (isAlien || isMagma)
+        {
+            preserveRightHandWeaponGrip = true;
+        }
+
+        // TÜM KARAKTERLER KAMERANIN BAKTIÐI YERE DÜMDÜZ (0 DERECE) BAKSIN:
+        if (isAlien)
+        {
+            modelYawCorrection = 0f;
+        }
+
+        if (checkName.Contains("soldier") || checkName.Contains("asker") || isAlien || isMagma ||
             (weapon != null && weapon.characterPreset == WeaponCharacterPreset.Soldier))
         {
             isSoldierCharacter = true;
+            faceCameraDirection = true;
+
+            ShooterCameraSync camSync = GetComponent<ShooterCameraSync>();
+            if (camSync == null) camSync = gameObject.AddComponent<ShooterCameraSync>();
+            camSync.syncWithCamera = true;
         }
 
         if (isSoldierCharacter && animator != null && !hasCapturedSoldierBlendTree)
@@ -214,6 +307,12 @@ public class PlayerMovement : MonoBehaviour
     private void UpdateCharacterAnimatorGroundedState(bool isGroundedNow)
     {
         if (animator == null) return;
+
+        if (jumpAnimGraceTimer > 0f)
+        {
+            jumpAnimGraceTimer -= Time.deltaTime;
+            isGroundedNow = false;
+        }
 
         if (!isSoldierCharacter)
         {
@@ -517,6 +616,19 @@ public class PlayerMovement : MonoBehaviour
             jumpForwardMomentum = moveDir.normalized * stats.jumpDistance;
         }
 
+        // SPACE'E BASILDIÐI AN (veya havada 2. kez zýplandýðýnda) ÖNCE YENÝ JUMP ANÝMASYONUNU OYNAT!
+        // Ardýndan Animator'daki Exit Time geçiþiyle otomatik olarak süzülmeye (Falling Idle) geçer.
+        jumpAnimGraceTimer = 0.15f;
+        if (animator != null)
+        {
+            animator.SetBool("IsGrounded", false);
+            int jumpHash = Animator.StringToHash("Jump");
+            if (animator.HasState(0, jumpHash))
+            {
+                animator.Play(jumpHash, 0, 0f);
+            }
+        }
+
         if (stats == null || stats.isLocalPlayer)
         {
             AudioManager.PlayJump();
@@ -525,17 +637,31 @@ public class PlayerMovement : MonoBehaviour
 
     private void LateUpdate()
     {
+        if (faceCameraDirection && !UIManager.IsGamePausedOrModalOpen &&
+            (stats == null || (stats.isLocalPlayer && !stats.IsIncapacitated)))
+        {
+            Transform camTr = cameraTransform != null ? cameraTransform : (Camera.main != null ? Camera.main.transform : null);
+            if (camTr != null)
+            {
+                Vector3 camForward = camTr.forward;
+                camForward.y = 0f;
+                if (camForward.sqrMagnitude > 0.001f)
+                {
+                    Quaternion targetRot = Quaternion.LookRotation(camForward.normalized);
+                    transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, 25f * Time.deltaTime);
+                }
+            }
+        }
+
         if (animator == null) return;
 
         bool isDown = stats != null && (stats.isKnockedDown || stats.isDead);
 
         if (isDown)
         {
-            // Karakter yerdeyken Hips (Kalça) ve Ellerin yerin altýna girmesini engelleyen canlý kemik hizalama:
             Transform hips = animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.Hips) : null;
             if (hips != null)
             {
-                // 1. Kalçayý ve elleri yerin üstüne çýkar
                 Transform leftHand = animator.GetBoneTransform(HumanBodyBones.LeftHand);
                 Transform rightHand = animator.GetBoneTransform(HumanBodyBones.RightHand);
 
@@ -550,7 +676,6 @@ public class PlayerMovement : MonoBehaviour
 
                 hips.position += Vector3.up * currentKnockdownVerticalLift;
 
-                // 2. Havada kalan bacaklarý/ayaklarý zemine doðru doðal açýyla indir
                 Transform leftUpperLeg = animator.GetBoneTransform(HumanBodyBones.LeftUpperLeg);
                 Transform rightUpperLeg = animator.GetBoneTransform(HumanBodyBones.RightUpperLeg);
                 if (leftUpperLeg != null)
@@ -566,18 +691,64 @@ public class PlayerMovement : MonoBehaviour
         if (animator.transform != transform)
         {
             animator.transform.localPosition = initialModelLocalPos;
-            animator.transform.localRotation = initialModelLocalRot;
+            animator.transform.localRotation = initialModelLocalRot * Quaternion.Euler(0f, modelYawCorrection, 0f);
+        }
+        else if (Mathf.Abs(modelYawCorrection) > 0.01f && animator.isHuman)
+        {
+            Transform hips = animator.GetBoneTransform(HumanBodyBones.Hips);
+            if (hips != null)
+            {
+                hips.rotation = Quaternion.AngleAxis(modelYawCorrection, Vector3.up) * hips.rotation;
+            }
+        }
+
+        // SAÐ EL ASA / MIZRAK TUTUÞ KÝLÝDÝ (Alien ve Magma zýpladýðýnda asayý asla býrakmaz / savurmaz):
+        if (preserveRightHandWeaponGrip && rightUpperArmBone != null && rightLowerArmBone != null && rightHandBone != null)
+        {
+            if (controller.isGrounded && jumpAnimGraceTimer <= 0f)
+            {
+                if (rightShoulderBone != null) groundedRightShoulderRot = rightShoulderBone.localRotation;
+                groundedRightUpperArmRot = rightUpperArmBone.localRotation;
+                groundedRightLowerArmRot = rightLowerArmBone.localRotation;
+                groundedRightHandRot = rightHandBone.localRotation;
+                hasCapturedGroundedArmPose = true;
+            }
+            else if (hasCapturedGroundedArmPose)
+            {
+                if (rightShoulderBone != null) rightShoulderBone.localRotation = groundedRightShoulderRot;
+                rightUpperArmBone.localRotation = groundedRightUpperArmRot;
+                rightLowerArmBone.localRotation = groundedRightLowerArmRot;
+                rightHandBone.localRotation = groundedRightHandRot;
+            }
         }
 
         if (leftFootBone == null || rightFootBone == null) return;
 
-        if (controller.isGrounded)
+        float currentInputY = animator.GetFloat("InputY");
+        bool isMovingBackward = currentInputY < -0.1f;
+
+        // Sadece düz/ileri giderken veya dururken referans saðlam ayak açýsýný kaydet
+        if (controller.isGrounded && !isMovingBackward)
         {
             groundedLeftFootLocalRot = leftFootBone.localRotation;
             groundedRightFootLocalRot = rightFootBone.localRotation;
             hasCapturedGroundedFootPose = true;
         }
-        else if (fixAirborneFeet && hasCapturedGroundedFootPose)
+        else if (isMovingBackward && hasCapturedGroundedFootPose)
+        {
+            // Diver vb. karakterlerde geriye giderken (S tuþu) sol ayaðýn içe/ters burkulmasýný engeller, düz tutar!
+            leftFootBone.localRotation = Quaternion.Slerp(
+                leftFootBone.localRotation,
+                groundedLeftFootLocalRot,
+                0.90f
+            );
+            rightFootBone.localRotation = Quaternion.Slerp(
+                rightFootBone.localRotation,
+                groundedRightFootLocalRot,
+                0.55f
+            );
+        }
+        else if (!controller.isGrounded && fixAirborneFeet && hasCapturedGroundedFootPose)
         {
             Quaternion pitchOffset = Quaternion.Euler(airFootPitchOffset, 0f, 0f);
 

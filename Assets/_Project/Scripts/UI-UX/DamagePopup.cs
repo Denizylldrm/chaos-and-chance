@@ -22,35 +22,42 @@ public class DamagePopUp : MonoBehaviour
         initialScale = transform.localScale;
     }
 
-    public void Setup(int damageAmount, bool isCrit = false, bool isArmoredHit = false)
+    public void Setup(int damageAmount, bool isCrit = false, bool isArmoredHit = false, bool isBurnDamage = false)
     {
         if (textMesh == null) textMesh = GetComponentInChildren<TMP_Text>();
 
         textMesh.SetText(isCrit ? $"{damageAmount}!" : damageAmount.ToString());
 
-        if (isCrit)
+        if (isBurnDamage)
         {
-            // Kritik Vuruþ: Parlak Altýn Sarýsý
+            // Magma Yanma (Fire DoT) Hasarý: Anlýk küçük sarý ve koyu alev turuncusu tonlarý
+            textColor = (Random.value > 0.45f)
+                ? new Color(1.00f, 0.80f, 0.14f, 1f)  // Parlak Alev Sarýsý
+                : new Color(1.00f, 0.36f, 0.05f, 1f); // Koyu Alev Turuncusu
+        }
+        else if (isCrit)
+        {
             textColor = new Color(1f, 0.78f, 0.15f, 1f);
         }
         else if (isArmoredHit)
         {
-            // Zýrhlý Tank / Kalkanlý Ýskelet Vuruþu: Çelik Mavisi - Turkuaz
             textColor = new Color(0.35f, 0.82f, 1f, 1f);
         }
         else
         {
-            // Normal Vuruþ: Standart renk
             textColor = initialColor;
         }
 
         textColor.a = 1f;
         textMesh.color = textColor;
 
-        transform.localScale = isCrit ? (initialScale * 1.35f) : initialScale;
-        disappearTimer = DISAPPEAR_TIME_MAX;
+        // Yanma hasarý popuplarý küçük ve seri görünür (0.68x boyut)
+        float scaleMult = isCrit ? 1.35f : (isBurnDamage ? 0.68f : 1f);
+        transform.localScale = initialScale * scaleMult;
+        disappearTimer = isBurnDamage ? 0.45f : DISAPPEAR_TIME_MAX;
 
-        moveVelocity = new Vector3(Random.Range(-1.8f, 1.8f), isCrit ? 5.4f : 4.5f, Random.Range(-1.8f, 1.8f));
+        float upVel = isCrit ? 5.4f : (isBurnDamage ? 3.2f : 4.5f);
+        moveVelocity = new Vector3(Random.Range(-1.4f, 1.4f), upVel, Random.Range(-1.4f, 1.4f));
     }
 
     private void LateUpdate()

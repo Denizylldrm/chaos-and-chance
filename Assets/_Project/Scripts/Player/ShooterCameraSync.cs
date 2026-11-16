@@ -18,6 +18,14 @@ public class ShooterCameraSync : MonoBehaviour
 
     private void LateUpdate()
     {
+        // Ana menü 3D sahnesindeyse (MenuProp) veya PlayerMovement devre dýþýysa ASLA rotasyona müdahale etme!
+        PlayerMovement pm = GetComponent<PlayerMovement>();
+        if ((pm != null && !pm.enabled) || gameObject.name.Contains("MenuProp") || transform.root.name.Contains("Menu_3D"))
+        {
+            enabled = false;
+            return;
+        }
+
         // Sadece yerel oyuncu VE ayaktayken (yerde knockdown deðilken) kameraya döner!
         if (stats != null && (!stats.isLocalPlayer || stats.IsIncapacitated)) return;
 

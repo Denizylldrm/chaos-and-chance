@@ -14,11 +14,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::CharacterData
   characterName: Arkeolog
   description: "Kemik atar ve kemik k\u0131rar bir tarih\xE7i."
-  characterNameKey: Arcaeolog
-  descriptionKey: 
-  baseMaxHealth: 100
-  baseMoveSpeed: 10
-  baseJumpForce: 2
+  characterNameKey: CHAR_ARCH_NAME
+  descriptionKey: CHAR_ARCH_DESC
+  baseMaxHealth: 105
+  baseMoveSpeed: 10.5
+  baseJumpForce: 4
   baseJumpDistance: 8
   baseDamageMultiplier: 1
   startingWeaponPrefab: {fileID: 660455210556711225, guid: d9c65312583247b4f9cc852eca0544b2, type: 3}
@@ -26,9 +26,9 @@ MonoBehaviour:
   characterIcon: {fileID: 0}
   previewPositionOffset: {x: 0, y: 0, z: 0}
   previewScale: 1
-  customLiveHeightRatio: 0.655
+  customLiveHeightRatio: 0.712
   customLiveDistanceMult: 1.74
   customLivePitch: 1.1
-  customPortraitHeightRatio: 0.814
+  customPortraitHeightRatio: 0.912
   customPortraitDistanceMult: 1.05
   customPortraitPitch: -3.8

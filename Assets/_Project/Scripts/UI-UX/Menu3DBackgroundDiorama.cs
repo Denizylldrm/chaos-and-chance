@@ -74,6 +74,8 @@ public class Menu3DBackgroundDiorama : MonoBehaviour
         {
             UpgradeAllMenuButtonsToSettingsStyle();
         }
+        // PlayerMovement.Awake() tarafýndan sonradan eklenen ShooterCameraSync'i kesin olarak susturur:
+        SanitizeAllStageObjectsForMenu();
     }
 
     private void Update()
@@ -419,12 +421,21 @@ public class Menu3DBackgroundDiorama : MonoBehaviour
         {
             Animator anim = anims[i];
             if (anim == null) continue;
+
+            // Alt modelin kendi local rotasyonunu sýfýrla ki Spot_Character_4'ün (-155 / 205) açýsýyla tam sana baksýn!
+            if (anim.transform != stageEnvironmentRoot && anim.transform.parent != stageEnvironmentRoot)
+            {
+                anim.transform.localPosition = Vector3.zero;
+                anim.transform.localRotation = Quaternion.identity;
+            }
+
             anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
             anim.applyRootMotion = false;
             anim.SetFloat("InputX", 0f);
             anim.SetFloat("InputY", 0f);
             anim.SetBool("IsGrounded", true);
             anim.speed = Random.Range(0.92f, 1.08f);
+            anim.Update(0.05f);
         }
     }
 

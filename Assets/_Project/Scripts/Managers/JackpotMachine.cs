@@ -1596,24 +1596,77 @@ public class JackpotMachine : MonoBehaviour
 
         Color primarySpark;
         Color secondarySpark;
+        float minLife, maxLife;
+        float minSpeed, maxSpeed;
+        float minSize, maxSize;
+        float coneAngle;
+        float stretchLength;
+        ParticleSystem.Burst[] bursts;
 
         switch (rarity)
         {
-            case JackpotRarity.Rare: // Mavi Kıvılcım
+            case JackpotRarity.Rare: // Ender (Mavi): Orta yoğunlukta 2 dalga
                 primarySpark = new Color(0.18f, 0.68f, 1.00f, 1f);
                 secondarySpark = new Color(0.65f, 0.92f, 1.00f, 1f);
+                minLife = 0.50f; maxLife = 0.95f;
+                minSpeed = 7.5f; maxSpeed = 14.0f;
+                minSize = 0.11f; maxSize = 0.24f;
+                coneAngle = 30f;
+                stretchLength = 2.4f;
+                bursts = new ParticleSystem.Burst[]
+                {
+                    new ParticleSystem.Burst(0.00f, 60),
+                    new ParticleSystem.Burst(0.16f, 35)
+                };
                 break;
-            case JackpotRarity.Epic: // Mor Kıvılcım
+
+            case JackpotRarity.Epic: // Nadir (Mor): Yüksek yoğunlukta 3 dalga
                 primarySpark = new Color(0.75f, 0.22f, 1.00f, 1f);
                 secondarySpark = new Color(0.95f, 0.65f, 1.00f, 1f);
+                minLife = 0.65f; maxLife = 1.20f;
+                minSpeed = 9.5f; maxSpeed = 18.0f;
+                minSize = 0.14f; maxSize = 0.30f;
+                coneAngle = 38f;
+                stretchLength = 2.8f;
+                bursts = new ParticleSystem.Burst[]
+                {
+                    new ParticleSystem.Burst(0.00f, 110),
+                    new ParticleSystem.Burst(0.15f, 75),
+                    new ParticleSystem.Burst(0.30f, 55)
+                };
+                CameraController.TriggerShake(0.12f, 0.14f);
                 break;
-            case JackpotRarity.Legendary: // Altın Sarısı Kıvılcım
-                primarySpark = new Color(1.00f, 0.84f, 0.12f, 1f);
-                secondarySpark = new Color(1.00f, 0.98f, 0.65f, 1f);
+
+            case JackpotRarity.Legendary: // Efsanevi (Altın Sarısı): Devasa 4 dalgalı altın patlaması!
+                primarySpark = new Color(1.00f, 0.84f, 0.10f, 1f);
+                secondarySpark = new Color(1.00f, 0.98f, 0.70f, 1f);
+                minLife = 0.85f; maxLife = 1.60f;
+                minSpeed = 12.0f; maxSpeed = 24.0f;
+                minSize = 0.18f; maxSize = 0.38f;
+                coneAngle = 48f;
+                stretchLength = 3.4f;
+                bursts = new ParticleSystem.Burst[]
+                {
+                    new ParticleSystem.Burst(0.00f, 240),
+                    new ParticleSystem.Burst(0.14f, 180),
+                    new ParticleSystem.Burst(0.28f, 150),
+                    new ParticleSystem.Burst(0.44f, 110)
+                };
+                CameraController.TriggerShake(0.24f, 0.28f);
                 break;
-            default: // Sıradan (Common): Duman Grisi / Gri-Beyaz Arası
+
+            default: // Sıradan (Common - Gri): Sakin ve mütevazı tek dalga
                 primarySpark = new Color(0.76f, 0.78f, 0.82f, 1f);
                 secondarySpark = new Color(0.94f, 0.95f, 0.97f, 1f);
+                minLife = 0.35f; maxLife = 0.68f;
+                minSpeed = 5.0f; maxSpeed = 9.5f;
+                minSize = 0.08f; maxSize = 0.16f;
+                coneAngle = 22f;
+                stretchLength = 1.9f;
+                bursts = new ParticleSystem.Burst[]
+                {
+                    new ParticleSystem.Burst(0.00f, 28)
+                };
                 break;
         }
 
@@ -1621,25 +1674,22 @@ public class JackpotMachine : MonoBehaviour
         var main = ps.main;
         main.loop = false;
         main.playOnAwake = false;
-        main.startLifetime = new ParticleSystem.MinMaxCurve(0.45f, 0.95f);
-        main.startSpeed = new ParticleSystem.MinMaxCurve(6.5f, 13.5f);
-        main.startSize = new ParticleSystem.MinMaxCurve(0.10f, 0.24f);
-        main.gravityModifier = 1.85f;
+        main.maxParticles = 1200;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(minLife, maxLife);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(minSpeed, maxSpeed);
+        main.startSize = new ParticleSystem.MinMaxCurve(minSize, maxSize);
+        main.gravityModifier = 1.75f;
         main.simulationSpace = ParticleSystemSimulationSpace.World;
         main.startColor = new ParticleSystem.MinMaxGradient(primarySpark, secondarySpark);
 
         var emission = ps.emission;
         emission.rateOverTime = 0f;
-        short burstCount = rarity == JackpotRarity.Legendary ? (short)65 : (rarity == JackpotRarity.Epic ? (short)52 : (short)42);
-        emission.SetBursts(new ParticleSystem.Burst[] {
-            new ParticleSystem.Burst(0f, burstCount),
-            new ParticleSystem.Burst(0.18f, (short)(burstCount / 2))
-        });
+        emission.SetBursts(bursts);
 
         var shape = ps.shape;
         shape.shapeType = ParticleSystemShapeType.Cone;
-        shape.angle = 32f;
-        shape.radius = 0.28f;
+        shape.angle = coneAngle;
+        shape.radius = rarity == JackpotRarity.Legendary ? 0.42f : 0.28f;
 
         var sizeOverLifetime = ps.sizeOverLifetime;
         sizeOverLifetime.enabled = true;
@@ -1654,14 +1704,13 @@ public class JackpotMachine : MonoBehaviour
         }
         renderer.sharedMaterial = sharedDustMaterial;
 
-        // Kıvılcım (Spark) uzama efekti
         renderer.renderMode = ParticleSystemRenderMode.Stretch;
-        renderer.velocityScale = 0.055f;
-        renderer.lengthScale = 2.4f;
+        renderer.velocityScale = 0.06f;
+        renderer.lengthScale = stretchLength;
         renderer.shadowCastingMode = ShadowCastingMode.Off;
 
         ps.Play();
-        Destroy(sparksObj, 1.8f);
+        Destroy(sparksObj, 2.5f);
     }
 
     private void RefreshReelsInitialStaticIcons()

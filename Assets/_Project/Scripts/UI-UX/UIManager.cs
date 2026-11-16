@@ -164,6 +164,11 @@ public class UIManager : MonoBehaviour
     private static Sprite cachedVignetteSprite;
     private static float damageTakenFlashAlpha = 0f;
 
+    [Header("Boss Göstergeleri")]
+    private static float bossGhostHealthDisplayRatio = 1f;
+    private static float bossGhostHealthHoldTimer = 0f;
+    private static float lastRecordedBossHp = -1f;
+
     [Header("Kombo / Katliam Sayacı (Kill Streak UI)")]
     public GameObject killStreakContainer;
     public TextMeshProUGUI killStreakTitleText;
@@ -633,62 +638,218 @@ public class UIManager : MonoBehaviour
         OnClickReturnToLobby();
     }
 
-    private void RefreshBossHealthBarHUD()
+    private void EnsureBossHealthBarExists()
     {
-        Enemy activeBoss = null;
-        for (int i = Enemy.ActiveBosses.Count - 1; i >= 0; i--)
+        // 1. Her zaman gerçek 2B Ekran (HUD) Canvas'ını bul (Jackpot'un 3D WorldCanvas'ını asla seçme!)
+        Canvas canvas = null;
+        if (modernPlayerHudRoot != null) canvas = modernPlayerHudRoot.GetComponentInParent<Canvas>();
+        if (canvas == null && timerText != null) canvas = timerText.canvas;
+        if (canvas == null && personalGoldText != null) canvas = personalGoldText.canvas;
+        if (canvas == null) canvas = GetComponentInParent<Canvas>();
+
+        if (canvas == null || canvas.renderMode == RenderMode.WorldSpace)
         {
-            Enemy candidate = Enemy.ActiveBosses[i];
-            if (candidate != null && candidate.currentHealth > 0f)
+            Canvas[] allCanvases = FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            for (int i = 0; i < allCanvases.Length; i++)
             {
-                activeBoss = candidate;
-                break;
+                Canvas c = allCanvases[i];
+                if (c != null && c.isRootCanvas && c.renderMode != RenderMode.WorldSpace && !c.name.Contains("Jackpot"))
+                {
+                    canvas = c;
+                    break;
+                }
             }
         }
 
-        if (activeBoss == null)
+        if (canvas == null) return;
+
+        // Zaten doğru HUD Canvas altında ve yeni yapıda kuruluysa dokunma
+        if (bossHealthBarContainer != null &&
+            bossHealthBarContainer.transform.parent == canvas.transform &&
+            bossHealthBarContainer.transform.Find("InnerDarkSlateBg/HealthBarTrack/MainHealthFill") != null &&
+            bossHealthBarContainer.transform.Find("PortraitFrame/PortraitMask/PortraitImage") != null &&
+            bossHealthBarContainer.transform.Find("PortraitFrame/FrameRimOverlay") == null)
         {
-            if (bossHealthBarContainer != null && bossHealthBarContainer.activeSelf)
-            {
-                bossHealthBarContainer.SetActive(false);
-                lastDisplayedBossWave = -1;
-            }
             return;
         }
 
-        if (bossHealthBarContainer == null)
-            EnsureBossHealthBarExists();
-
-        if (bossHealthBarContainer != null && !bossHealthBarContainer.activeSelf)
+        // Sahnede eskiden kalma veya yanlış Canvas'a gitmiş BossHealthBar_Container objelerini temizle
+        if (bossHealthBarContainer != null)
         {
-            bossHealthBarContainer.SetActive(true);
-            lastDisplayedBossWave = -1;
+            bossHealthBarContainer.name = "Old_BossBar_Destroyed";
+            bossHealthBarContainer.SetActive(false);
+            if (Application.isPlaying) Destroy(bossHealthBarContainer);
+            else DestroyImmediate(bossHealthBarContainer);
+            bossHealthBarContainer = null;
         }
 
-        if (bossHealthSlider != null)
+        for (int i = canvas.transform.childCount - 1; i >= 0; i--)
         {
-            bossHealthSlider.maxValue = Mathf.Max(1f, activeBoss.maxHealth);
-            bossHealthSlider.value = Mathf.Clamp(activeBoss.currentHealth, 0f, activeBoss.maxHealth);
-        }
-
-        if (bossHealthValueText != null)
-        {
-            int curHp = Mathf.CeilToInt(Mathf.Max(0f, activeBoss.currentHealth));
-            int maxHp = Mathf.CeilToInt(Mathf.Max(1f, activeBoss.maxHealth));
-            bossHealthValueText.text = $"{curHp} / {maxHp}";
-        }
-
-        if (bossNameText != null)
-        {
-            string curLang = LocalizationManager.CurrentLanguage;
-            if (lastDisplayedBossWave != activeBoss.bossWaveNumber || lastDisplayedBossLang != curLang)
+            Transform ch = canvas.transform.GetChild(i);
+            if (ch != null && ch.name == "BossHealthBar_Container")
             {
-                lastDisplayedBossWave = activeBoss.bossWaveNumber;
-                lastDisplayedBossLang = curLang;
-                LocalizationManager.EnsureFontSupportForText(bossNameText);
-                bossNameText.text = LocalizationManager.Get("UI_BOSS_HEADER", activeBoss.bossWaveNumber);
+                ch.name = "Old_BossBar_Destroyed";
+                ch.gameObject.SetActive(false);
+                if (Application.isPlaying) Destroy(ch.gameObject);
+                else DestroyImmediate(ch.gameObject);
             }
         }
+
+        ChaosChanceUIThemeInstaller theme = FindFirstObjectByType<ChaosChanceUIThemeInstaller>();
+
+        Sprite plaqueSpr = theme != null ? theme.optionRowBar : null;
+        Sprite frameSpr = theme != null ? (theme.portraitFrameNormal != null ? theme.portraitFrameNormal : theme.portraitFrameReady) : null;
+        Sprite trackSpr = theme != null ? (theme.customHealthBarTrack != null ? theme.customHealthBarTrack : theme.sliderTrackEmpty) : null;
+        Sprite fillSpr = theme != null ? theme.customHealthBarFill : null;
+
+        if (modernPlayerHudRoot != null)
+        {
+            if (plaqueSpr == null) plaqueSpr = modernPlayerHudRoot.transform.Find("InnerDarkSlateBg")?.GetComponent<Image>()?.sprite;
+            if (frameSpr == null) frameSpr = modernPlayerHudRoot.transform.Find("InnerDarkSlateBg/PortraitFrame")?.GetComponent<Image>()?.sprite;
+            if (trackSpr == null) trackSpr = modernPlayerHudRoot.transform.Find("InnerDarkSlateBg/HealthBarTrack")?.GetComponent<Image>()?.sprite;
+            if (fillSpr == null && hudMainHealthFill != null) fillSpr = hudMainHealthFill.sprite;
+        }
+
+        bossHealthBarContainer = new GameObject("BossHealthBar_Container", typeof(RectTransform));
+        bossHealthBarContainer.transform.SetParent(canvas.transform, false);
+
+        RectTransform rootRT = bossHealthBarContainer.GetComponent<RectTransform>();
+        rootRT.localScale = Vector3.one;
+        rootRT.localRotation = Quaternion.identity;
+        rootRT.anchorMin = new Vector2(0.5f, 1f);
+        rootRT.anchorMax = new Vector2(0.5f, 1f);
+        rootRT.pivot = new Vector2(0.5f, 1f);
+        rootRT.anchoredPosition3D = new Vector3(0f, -22f, 0f);
+        rootRT.sizeDelta = new Vector2(420f, 82f);
+
+        // 1. ARKA PLAN TAŞ PLAKA
+        GameObject innerBgObj = new GameObject("InnerDarkSlateBg", typeof(RectTransform), typeof(Image));
+        innerBgObj.transform.SetParent(bossHealthBarContainer.transform, false);
+        RectTransform innerRT = innerBgObj.GetComponent<RectTransform>();
+        innerRT.anchorMin = new Vector2(0f, 0.08f);
+        innerRT.anchorMax = new Vector2(1f, 0.92f);
+        innerRT.offsetMin = new Vector2(26f, 0f);
+        innerRT.offsetMax = Vector2.zero;
+
+        Image innerBg = innerBgObj.GetComponent<Image>();
+        innerBg.raycastTarget = false;
+        if (plaqueSpr != null)
+        {
+            innerBg.sprite = plaqueSpr;
+            innerBg.color = Color.white;
+        }
+        else innerBg.color = new Color(0.07f, 0.09f, 0.14f, 0.96f);
+
+        // 2. CAN BARI YUVASI
+        GameObject barTrackObj = new GameObject("HealthBarTrack", typeof(RectTransform), typeof(Image));
+        barTrackObj.transform.SetParent(innerBgObj.transform, false);
+        RectTransform btRT = barTrackObj.GetComponent<RectTransform>();
+        btRT.anchorMin = new Vector2(0f, 0.20f);
+        btRT.anchorMax = new Vector2(1f, 0.80f);
+        btRT.offsetMin = new Vector2(58f, 0f);
+        btRT.offsetMax = new Vector2(-14f, 0f);
+
+        Image btBg = barTrackObj.GetComponent<Image>();
+        btBg.raycastTarget = false;
+        if (trackSpr != null)
+        {
+            btBg.sprite = trackSpr;
+            btBg.color = Color.white;
+        }
+        else btBg.color = new Color(0.04f, 0.05f, 0.08f, 1f);
+
+        // 3. BEYAZ HAYALET BAR
+        GameObject ghostObj = new GameObject("GhostDamageFill", typeof(RectTransform), typeof(Image));
+        ghostObj.transform.SetParent(barTrackObj.transform, false);
+        RectTransform ghRT = ghostObj.GetComponent<RectTransform>();
+        ghRT.anchorMin = Vector2.zero;
+        ghRT.anchorMax = Vector2.one;
+        ghRT.offsetMin = new Vector2(3f, 3f);
+        ghRT.offsetMax = new Vector2(-3f, -3f);
+
+        Image ghostFill = ghostObj.GetComponent<Image>();
+        ghostFill.sprite = ChaosChanceUIThemeInstaller.GetOrCreateBeveledBarFillSprite();
+        ghostFill.type = Image.Type.Filled;
+        ghostFill.fillMethod = Image.FillMethod.Horizontal;
+        ghostFill.fillOrigin = (int)Image.OriginHorizontal.Left;
+        ghostFill.color = new Color(1f, 1f, 1f, 0.96f);
+        ghostFill.raycastTarget = false;
+
+        // 4. ANA KIRMIZI CAN BARI
+        GameObject mainFillObj = new GameObject("MainHealthFill", typeof(RectTransform), typeof(Image));
+        mainFillObj.transform.SetParent(barTrackObj.transform, false);
+        RectTransform mfRT = mainFillObj.GetComponent<RectTransform>();
+        mfRT.anchorMin = Vector2.zero;
+        mfRT.anchorMax = Vector2.one;
+        mfRT.offsetMin = new Vector2(3f, 3f);
+        mfRT.offsetMax = new Vector2(-3f, -3f);
+
+        Image mainFill = mainFillObj.GetComponent<Image>();
+        mainFill.sprite = fillSpr != null ? fillSpr : ChaosChanceUIThemeInstaller.GetOrCreateBeveledBarFillSprite();
+        mainFill.type = Image.Type.Filled;
+        mainFill.fillMethod = Image.FillMethod.Horizontal;
+        mainFill.fillOrigin = (int)Image.OriginHorizontal.Left;
+        mainFill.color = fillSpr != null ? Color.white : new Color(0.92f, 0.18f, 0.22f, 1f);
+        mainFill.raycastTarget = false;
+
+        // 5. CAN DEĞERİ YAZISI
+        GameObject valObj = new GameObject("BossHealthValueText", typeof(RectTransform), typeof(TextMeshProUGUI));
+        valObj.transform.SetParent(barTrackObj.transform, false);
+        RectTransform vRT = valObj.GetComponent<RectTransform>();
+        vRT.anchorMin = Vector2.zero;
+        vRT.anchorMax = Vector2.one;
+        vRT.offsetMin = Vector2.zero;
+        vRT.offsetMax = Vector2.zero;
+
+        bossHealthValueText = valObj.GetComponent<TextMeshProUGUI>();
+        LocalizationManager.EnsureFontSupportForText(bossHealthValueText);
+        bossHealthValueText.fontSize = 16.5f;
+        bossHealthValueText.fontStyle = FontStyles.Bold;
+        bossHealthValueText.alignment = TextAlignmentOptions.Center;
+        bossHealthValueText.color = Color.white;
+        bossHealthValueText.raycastTarget = false;
+
+        // 6. SOL PORTRE ÇERÇEVESİ
+        GameObject portFrameObj = new GameObject("PortraitFrame", typeof(RectTransform), typeof(Image));
+        portFrameObj.transform.SetParent(bossHealthBarContainer.transform, false);
+        RectTransform pfRT = portFrameObj.GetComponent<RectTransform>();
+        pfRT.anchorMin = new Vector2(0f, 0.5f);
+        pfRT.anchorMax = new Vector2(0f, 0.5f);
+        pfRT.pivot = new Vector2(0f, 0.5f);
+        pfRT.anchoredPosition = new Vector2(0f, 0f);
+        pfRT.sizeDelta = new Vector2(78f, 78f);
+
+        Image pfBg = portFrameObj.GetComponent<Image>();
+        pfBg.raycastTarget = false;
+        if (frameSpr != null)
+        {
+            pfBg.sprite = frameSpr;
+            pfBg.color = Color.white;
+        }
+        else pfBg.color = new Color(0.12f, 0.16f, 0.23f, 1f);
+
+        GameObject maskObj = new GameObject("PortraitMask", typeof(RectTransform), typeof(RectMask2D));
+        maskObj.transform.SetParent(portFrameObj.transform, false);
+        RectTransform mRT = maskObj.GetComponent<RectTransform>();
+        mRT.anchorMin = new Vector2(0.195f, 0.195f);
+        mRT.anchorMax = new Vector2(0.805f, 0.805f);
+        mRT.offsetMin = Vector2.zero;
+        mRT.offsetMax = Vector2.zero;
+
+        GameObject portImgObj = new GameObject("PortraitImage", typeof(RectTransform), typeof(Image));
+        portImgObj.transform.SetParent(maskObj.transform, false);
+        RectTransform piRT = portImgObj.GetComponent<RectTransform>();
+        piRT.anchorMin = Vector2.zero;
+        piRT.anchorMax = Vector2.one;
+        piRT.offsetMin = Vector2.zero;
+        piRT.offsetMax = Vector2.zero;
+
+        Image pImg = portImgObj.GetComponent<Image>();
+        pImg.preserveAspect = true;
+        pImg.color = Color.white;
+        pImg.raycastTarget = false;
+
+        bossHealthBarContainer.SetActive(false);
     }
 
     private void RefreshCurrencyHUD()
@@ -913,13 +1074,15 @@ public class UIManager : MonoBehaviour
     {
         if (sourceObj == null) return null;
 
+        Enemy bossComp = sourceObj.GetComponentInChildren<Enemy>();
+
         GameObject studio = new GameObject("Temp_TabPortraitStudio");
         studio.transform.position = new Vector3(900f, -900f, 900f);
 
         GameObject clone = Instantiate(sourceObj, studio.transform);
-        // Yüz çekiminde karakterin lobi offset'inden etkilenmemesi için tam merkeze koyuyoruz
         clone.transform.localPosition = onlyFaceCloseUp ? Vector3.zero : (data != null ? data.previewPositionOffset : Vector3.zero);
-        clone.transform.localRotation = Quaternion.identity;
+        float yawOffset = (bossComp != null && data == null) ? bossComp.bossPortraitYawOffset : 0f;
+        clone.transform.localRotation = Quaternion.Euler(0f, yawOffset, 0f);
         clone.transform.localScale = Vector3.one * (data != null ? data.previewScale : 1f);
         clone.SetActive(true);
 
@@ -939,16 +1102,18 @@ public class UIManager : MonoBehaviour
         Animator anim = clone.GetComponentInChildren<Animator>();
         if (anim != null)
         {
+            if (anim.transform != clone.transform)
+            {
+                anim.transform.localPosition = Vector3.zero;
+                anim.transform.localRotation = Quaternion.identity;
+            }
             anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
-            anim.SetFloat("InputX", 0f);
-            anim.SetFloat("InputY", 0f);
-            anim.SetBool("IsGrounded", true);
-            anim.Update(0.08f);
+            anim.speed = 0f;
+            anim.Play(0, 0, 0f);
+            anim.Update(0.02f);
         }
 
         Renderer[] renderers = clone.GetComponentsInChildren<Renderer>(true);
-        float minY = 0f;
-        float height = 2f;
         bool foundMesh = false;
         Bounds b = new Bounds(clone.transform.position, Vector3.zero);
 
@@ -965,25 +1130,46 @@ public class UIManager : MonoBehaviour
             }
         }
 
-        if (foundMesh)
+        if (foundMesh && b.size.y > 0.1f && onlyFaceCloseUp && data == null)
         {
-            minY = b.min.y - studio.transform.position.y;
-            height = Mathf.Clamp(b.size.y, 0.8f, 3.5f);
+            float normalizeFactor = 2.0f / b.size.y;
+            clone.transform.localScale *= normalizeFactor;
+            Physics.SyncTransforms();
+
+            foundMesh = false;
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Renderer r = renderers[i];
+                if (r == null || r is ParticleSystemRenderer || r is TrailRenderer) continue;
+                if (!foundMesh) { b = r.bounds; foundMesh = true; }
+                else b.Encapsulate(r.bounds);
+            }
         }
+
+        float minY = foundMesh ? (b.min.y - studio.transform.position.y) : 0f;
+        float height = foundMesh ? Mathf.Clamp(b.size.y, 0.8f, 4.0f) : 2f;
 
         GameObject lightObj = new GameObject("PortraitLight");
         lightObj.transform.SetParent(studio.transform, false);
-        lightObj.transform.localEulerAngles = new Vector3(22f, -160f, 0f);
+        lightObj.transform.localEulerAngles = new Vector3(18f, -165f, 0f);
         Light l = lightObj.AddComponent<Light>();
         l.type = LightType.Directional;
-        l.intensity = 1.38f;
+        l.intensity = 1.45f;
 
         GameObject camObj = new GameObject("PortraitCam");
         camObj.transform.SetParent(studio.transform, false);
 
-        if (onlyFaceCloseUp)
+        if (onlyFaceCloseUp && data == null && bossComp != null)
         {
-            // Karakterin kafasının (Head) stüdyodaki gerçek X, Y ve Z konumunu bul
+            Vector3 boundsCenterLocal = foundMesh ? (b.center - studio.transform.position) : Vector3.zero;
+            float targetY = minY + (height * bossComp.bossPortraitHeightRatio);
+            float dist = height * bossComp.bossPortraitDistanceMult;
+
+            camObj.transform.localPosition = new Vector3(boundsCenterLocal.x, targetY, boundsCenterLocal.z + dist);
+            camObj.transform.localEulerAngles = new Vector3(bossComp.bossPortraitPitch, 180f, 0f);
+        }
+        else if (onlyFaceCloseUp)
+        {
             Transform headBone = (anim != null && anim.isHuman) ? anim.GetBoneTransform(HumanBodyBones.Head) : null;
             Transform neckBone = (anim != null && anim.isHuman) ? anim.GetBoneTransform(HumanBodyBones.Neck) : null;
 
@@ -992,7 +1178,6 @@ public class UIManager : MonoBehaviour
             {
                 Vector3 worldFocus = neckBone != null ? Vector3.Lerp(neckBone.position, headBone.position, 0.72f) : headBone.position;
                 headLocalToStudio = worldFocus - studio.transform.position;
-                // Kafa kemiği genelde çene/ense hizasında olduğu için şapka ve alnın tam ortalanması adına hafif yukarı kaydır
                 headLocalToStudio.y += height * 0.045f;
             }
             else
@@ -1001,8 +1186,6 @@ public class UIManager : MonoBehaviour
                 headLocalToStudio = new Vector3(boundsCenterLocal.x, minY + (height * 0.82f), boundsCenterLocal.z);
             }
 
-            // Şempanze gibi öne eğik karakterlerde bile asla yüze yapışmaması için:
-            // Kamerayı kafanın kendi Z konumundan (veya modelin en ön sınırından) güvenli bir mesafe (0.82m) ileriye koy!
             float frontMostLocalZ = foundMesh ? (b.max.z - studio.transform.position.z) : headLocalToStudio.z;
             float safeBaseZ = Mathf.Max(headLocalToStudio.z, frontMostLocalZ * 0.65f);
             float cameraDistanceFromHead = Mathf.Clamp(height * 0.42f, 0.72f, 1.05f);
@@ -1026,10 +1209,10 @@ public class UIManager : MonoBehaviour
 
         Camera cam = camObj.AddComponent<Camera>();
         cam.clearFlags = CameraClearFlags.SolidColor;
-        cam.backgroundColor = new Color(0.12f, 0.16f, 0.23f, 1f);
+        cam.backgroundColor = new Color(0.08f, 0.10f, 0.14f, 1f);
         cam.fieldOfView = onlyFaceCloseUp ? 38f : 40f;
         cam.nearClipPlane = 0.03f;
-        cam.farClipPlane = 20f;
+        cam.farClipPlane = 25f;
 
         RenderTexture rt = RenderTexture.GetTemporary(256, 256, 24, RenderTextureFormat.ARGB32);
         cam.targetTexture = rt;
@@ -1045,6 +1228,12 @@ public class UIManager : MonoBehaviour
         cam.targetTexture = null;
         RenderTexture.ReleaseTemporary(rt);
         DestroyImmediate(studio);
+
+        // Stüdyo klonu silindiğinde gerçek Boss'un listede kalmasını garantiye al
+        if (bossComp != null && bossComp.isBoss && !Enemy.ActiveBosses.Contains(bossComp))
+        {
+            Enemy.ActiveBosses.Add(bossComp);
+        }
 
         return Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f));
     }
@@ -1329,121 +1518,7 @@ public class UIManager : MonoBehaviour
         }
     }
 
-    private void EnsureBossHealthBarExists()
-    {
-        Canvas canvas = GetComponentInParent<Canvas>();
-        if (canvas == null) canvas = FindFirstObjectByType<Canvas>();
-        if (canvas == null) return;
-
-        if (bossHealthBarContainer == null)
-        {
-            Transform existing = canvas.transform.Find("BossHealthBar_Container");
-            if (existing != null) bossHealthBarContainer = existing.gameObject;
-        }
-
-        if (bossHealthBarContainer == null)
-        {
-            bossHealthBarContainer = new GameObject("BossHealthBar_Container");
-            bossHealthBarContainer.transform.SetParent(canvas.transform, false);
-
-            RectTransform rt = bossHealthBarContainer.AddComponent<RectTransform>();
-            rt.anchorMin = new Vector2(0.5f, 1f);
-            rt.anchorMax = new Vector2(0.5f, 1f);
-            rt.pivot = new Vector2(0.5f, 1f);
-            rt.anchoredPosition = new Vector2(0f, -54f);
-            rt.sizeDelta = new Vector2(560f, 54f);
-
-            Image frameBg = bossHealthBarContainer.AddComponent<Image>();
-            frameBg.color = new Color(0.08f, 0.08f, 0.12f, 0.92f);
-
-            GameObject titleObj = new GameObject("BossNameText");
-            titleObj.transform.SetParent(bossHealthBarContainer.transform, false);
-            RectTransform tRT = titleObj.AddComponent<RectTransform>();
-            tRT.anchorMin = new Vector2(0f, 0.56f);
-            tRT.anchorMax = new Vector2(1f, 0.98f);
-            tRT.offsetMin = new Vector2(10f, 0f);
-            tRT.offsetMax = new Vector2(-10f, -2f);
-
-            bossNameText = titleObj.AddComponent<TextMeshProUGUI>();
-            bossNameText.fontSize = 16.5f;
-            bossNameText.fontStyle = FontStyles.Bold;
-            bossNameText.alignment = TextAlignmentOptions.Center;
-            bossNameText.color = new Color(1f, 0.82f, 0.28f, 1f);
-            bossNameText.text = "BOSS — DALGA 1";
-
-            GameObject sliderObj = new GameObject("BossHealthSlider");
-            sliderObj.transform.SetParent(bossHealthBarContainer.transform, false);
-            RectTransform sRT = sliderObj.AddComponent<RectTransform>();
-            sRT.anchorMin = new Vector2(0.025f, 0.10f);
-            sRT.anchorMax = new Vector2(0.975f, 0.54f);
-            sRT.offsetMin = Vector2.zero;
-            sRT.offsetMax = Vector2.zero;
-
-            Image sBg = sliderObj.AddComponent<Image>();
-            sBg.color = new Color(0.18f, 0.05f, 0.07f, 1f);
-
-            GameObject fillArea = new GameObject("Fill Area");
-            fillArea.transform.SetParent(sliderObj.transform, false);
-            RectTransform faRT = fillArea.AddComponent<RectTransform>();
-            faRT.anchorMin = Vector2.zero;
-            faRT.anchorMax = Vector2.one;
-            faRT.offsetMin = new Vector2(2f, 2f);
-            faRT.offsetMax = new Vector2(-2f, -2f);
-
-            GameObject fillObj = new GameObject("Fill");
-            fillObj.transform.SetParent(fillArea.transform, false);
-            RectTransform fRT = fillObj.AddComponent<RectTransform>();
-            fRT.anchorMin = Vector2.zero;
-            fRT.anchorMax = Vector2.one;
-            fRT.offsetMin = Vector2.zero;
-            fRT.offsetMax = Vector2.zero;
-
-            Image fillImg = fillObj.AddComponent<Image>();
-            fillImg.color = new Color(0.88f, 0.14f, 0.22f, 1f);
-
-            bossHealthSlider = sliderObj.AddComponent<Slider>();
-            bossHealthSlider.interactable = false;
-            bossHealthSlider.transition = Selectable.Transition.None;
-            bossHealthSlider.fillRect = fRT;
-            bossHealthSlider.targetGraphic = fillImg;
-            bossHealthSlider.direction = Slider.Direction.LeftToRight;
-            bossHealthSlider.minValue = 0f;
-            bossHealthSlider.maxValue = 2200f;
-            bossHealthSlider.value = 2200f;
-
-            GameObject valObj = new GameObject("BossHealthValueText");
-            valObj.transform.SetParent(sliderObj.transform, false);
-            RectTransform vRT = valObj.AddComponent<RectTransform>();
-            vRT.anchorMin = Vector2.zero;
-            vRT.anchorMax = Vector2.one;
-            vRT.offsetMin = Vector2.zero;
-            vRT.offsetMax = Vector2.zero;
-
-            bossHealthValueText = valObj.AddComponent<TextMeshProUGUI>();
-            bossHealthValueText.fontSize = 14f;
-            bossHealthValueText.fontStyle = FontStyles.Bold;
-            bossHealthValueText.alignment = TextAlignmentOptions.Center;
-            bossHealthValueText.color = Color.white;
-            bossHealthValueText.text = "2200 / 2200";
-        }
-        else
-        {
-            if (bossNameText == null)
-            {
-                Transform t = bossHealthBarContainer.transform.Find("BossNameText");
-                if (t != null) bossNameText = t.GetComponent<TextMeshProUGUI>();
-            }
-            if (bossHealthSlider == null)
-            {
-                bossHealthSlider = bossHealthBarContainer.GetComponentInChildren<Slider>(true);
-            }
-            if (bossHealthValueText == null && bossHealthSlider != null)
-            {
-                Transform v = bossHealthSlider.transform.Find("BossHealthValueText");
-                if (v != null) bossHealthValueText = v.GetComponent<TextMeshProUGUI>();
-            }
-        }
-    }
+    
 
     private void EnsureTabPanelExists()
     {
@@ -1917,6 +1992,21 @@ public class UIManager : MonoBehaviour
 
     public void OnClickPlayAgain()
     {
+        Time.timeScale = 1f;
+        IsGamePausedOrModalOpen = false;
+
+        // ArenaGenerator'ın sabitlediği Random zincirini kırıp %100 benzersiz yeni bir harita Seed'i üret!
+        Random.InitState(System.Guid.NewGuid().GetHashCode());
+        if (GameSessionManager.Instance != null && (!GameSessionManager.Instance.isMultiplayer || (NetworkManager.Instance != null && NetworkManager.Instance.isRoomHost)))
+        {
+            int previousSeed = GameSessionManager.Instance.sharedMapSeed;
+            int newSeed = Random.Range(10000, 999999);
+            if (newSeed == previousSeed)
+                newSeed = (newSeed + Random.Range(137, 89999)) % 900000 + 10000;
+
+            GameSessionManager.Instance.sharedMapSeed = newSeed;
+        }
+
         UnityEngine.SceneManagement.SceneManager.LoadScene(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name);
     }
 
@@ -3202,6 +3292,129 @@ public class UIManager : MonoBehaviour
         Sprite spr = Sprite.Create(tex, new Rect(0, 0, res, res), new Vector2(0.5f, 0.5f));
         proceduralBuffIcons[type] = spr;
         return spr;
+    }
+
+    private void RefreshBossHealthBarHUD()
+    {
+        Enemy activeBoss = null;
+
+        // 1. ActiveBosses listesini kontrol et
+        for (int i = Enemy.ActiveBosses.Count - 1; i >= 0; i--)
+        {
+            Enemy candidate = Enemy.ActiveBosses[i];
+            if (candidate != null && candidate.gameObject.activeInHierarchy && candidate.currentHealth > 0f)
+            {
+                activeBoss = candidate;
+                break;
+            }
+        }
+
+        // 2. Yedek Kontrol: ActiveEnemies içinde isBoss olan bir düşman varsa onu da yakala
+        if (activeBoss == null)
+        {
+            for (int i = Enemy.ActiveEnemies.Count - 1; i >= 0; i--)
+            {
+                Enemy candidate = Enemy.ActiveEnemies[i];
+                if (candidate != null && candidate.isBoss && candidate.gameObject.activeInHierarchy && candidate.currentHealth > 0f)
+                {
+                    if (!Enemy.ActiveBosses.Contains(candidate))
+                        Enemy.ActiveBosses.Add(candidate);
+                    activeBoss = candidate;
+                    break;
+                }
+            }
+        }
+
+        if (activeBoss == null)
+        {
+            if (bossHealthBarContainer != null && bossHealthBarContainer.activeSelf)
+            {
+                bossHealthBarContainer.SetActive(false);
+            }
+            lastRecordedBossHp = -1f;
+            return;
+        }
+
+        EnsureBossHealthBarExists();
+        if (bossHealthBarContainer == null) return;
+
+        if (!bossHealthBarContainer.activeSelf)
+        {
+            bossHealthBarContainer.SetActive(true);
+            bossGhostHealthDisplayRatio = 1f;
+            bossGhostHealthHoldTimer = 0f;
+            lastRecordedBossHp = activeBoss.currentHealth;
+        }
+
+        Transform trackT = bossHealthBarContainer.transform.Find("InnerDarkSlateBg/HealthBarTrack");
+        Image bossMainFill = trackT != null ? trackT.Find("MainHealthFill")?.GetComponent<Image>() : null;
+        Image bossGhostFill = trackT != null ? trackT.Find("GhostDamageFill")?.GetComponent<Image>() : null;
+        Image bossPortrait = bossHealthBarContainer.transform.Find("PortraitFrame/PortraitMask/PortraitImage")?.GetComponent<Image>();
+
+        float maxHp = Mathf.Max(1f, activeBoss.maxHealth);
+        float curHp = Mathf.Clamp(activeBoss.currentHealth, 0f, maxHp);
+        float targetRatio = curHp / maxHp;
+
+        if (lastRecordedBossHp < 0f) lastRecordedBossHp = curHp;
+
+        if (curHp < lastRecordedBossHp - 0.1f)
+        {
+            bossGhostHealthHoldTimer = 0.28f;
+        }
+        lastRecordedBossHp = curHp;
+
+        if (bossMainFill != null)
+            bossMainFill.fillAmount = targetRatio;
+
+        if (bossGhostHealthDisplayRatio < targetRatio)
+        {
+            bossGhostHealthDisplayRatio = targetRatio;
+        }
+        else if (bossGhostHealthDisplayRatio > targetRatio)
+        {
+            if (bossGhostHealthHoldTimer > 0f)
+                bossGhostHealthHoldTimer -= Time.unscaledDeltaTime;
+            else
+                bossGhostHealthDisplayRatio = Mathf.MoveTowards(bossGhostHealthDisplayRatio, targetRatio, Time.unscaledDeltaTime * 0.65f);
+        }
+
+        if (bossGhostFill != null)
+            bossGhostFill.fillAmount = bossGhostHealthDisplayRatio;
+
+        if (bossHealthValueText != null)
+            bossHealthValueText.text = $"{Mathf.CeilToInt(curHp)} / {Mathf.CeilToInt(maxHp)}";
+
+        if (bossPortrait != null)
+        {
+            if (activeBoss.customBossPortrait != null)
+            {
+                bossPortrait.sprite = activeBoss.customBossPortrait;
+                bossPortrait.color = Color.white;
+                bossPortrait.enabled = true;
+            }
+            else
+            {
+                string bossKey = string.Format("{0}_{1:F3}_{2:F3}_{3:F1}_{4:F1}",
+                    activeBoss.gameObject.name.Replace("(Clone)", "").Trim(),
+                    activeBoss.bossPortraitHeightRatio,
+                    activeBoss.bossPortraitDistanceMult,
+                    activeBoss.bossPortraitPitch,
+                    activeBoss.bossPortraitYawOffset);
+
+                if (!cachedPortraitSprites.TryGetValue(bossKey, out Sprite bSpr) || bSpr == null)
+                {
+                    bSpr = CaptureRuntimePortraitSnapshot(activeBoss.gameObject, null, true);
+                    if (bSpr != null) cachedPortraitSprites[bossKey] = bSpr;
+                }
+
+                if (bSpr != null)
+                {
+                    bossPortrait.sprite = bSpr;
+                    bossPortrait.color = Color.white;
+                    bossPortrait.enabled = true;
+                }
+            }
+        }
     }
 }
 

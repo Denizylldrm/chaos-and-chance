@@ -56,13 +56,13 @@ CharacterController:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Height: 2
-  m_Radius: 0.35
+  m_Height: 3.58
+  m_Radius: 0.62
   m_SlopeLimit: 45
   m_StepOffset: 0.3
   m_SkinWidth: 0.01
   m_MinMoveDistance: 0.001
-  m_Center: {x: 0, y: 0.99, z: 0}
+  m_Center: {x: 0, y: 2.25, z: 0.18}
 --- !u!114 &6604797844861604278
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -92,6 +92,7 @@ MonoBehaviour:
   reviverSlotIndex: -1
   isStandingUp: 0
   personalGold: 0
+  totalMatchGoldEarned: 0
   isInSafeZone: 0
   remainingSafeZoneTime: 120
   safeZoneTimerInitialized: 0
@@ -120,6 +121,9 @@ MonoBehaviour:
   projectileSizeMultiplier: 1
   projectileSpeedMultiplier: 1
   ricochetUpgradeCount: 0
+  knockbackForce: 0
+  currentKillStreak: 0
+  killStreakResetTimer: 0
   eliteDamageMultiplier: 1
   eliteSpawnBonusMultiplier: 0
   enemySpeedIncreaseBonus: 0
@@ -146,6 +150,8 @@ MonoBehaviour:
   airFootPitchOffset: 10
   knockdownHeightOffset: 0.22
   knockdownFootDownPitch: 12
+  modelYawCorrection: 0
+  preserveRightHandWeaponGrip: 0
 --- !u!54 &7765288142662341827
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -474,15 +480,15 @@ MonoBehaviour:
   autoAimAndFire: 1
   isMeleeWeapon: 0
   alwaysSwingMelee: 1
-  baseDamage: 25
+  baseDamage: 32
   useCooldownInSeconds: 1
-  baseFireCooldown: 2
+  baseFireCooldown: 1.9
   minFireCooldown: 0.22
-  fireRate: 2
-  projectileSpeed: 12
+  fireRate: 1.8
+  projectileSpeed: 16
   attackRange: 25
   baseProjectileCount: 1
-  baseProjectileSize: 1
+  baseProjectileSize: 1.2
   burstInterval: 0.12
   maxTargetAngle: 60
   manualAimAssistAngle: 20

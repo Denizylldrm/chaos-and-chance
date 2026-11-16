@@ -12,12 +12,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 10777dd5e524b35409ff2a1d04a6ff70, type: 3}
   m_Name: Char_Archer
   m_EditorClassIdentifier: Assembly-CSharp::CharacterData
-  characterName: "Sava\u015F\xE7\u0131"
-  description: Dengeli istatistiklere sahip standart karakter.
-  characterNameKey: 
-  descriptionKey: 
-  baseMaxHealth: 100
-  baseMoveSpeed: 10
+  characterName: "Ok\xE7u"
+  description: "Uzak mesafeden keskin oklar f\u0131rlat\u0131r."
+  characterNameKey: CHAR_ARCHER_NAME
+  descriptionKey: CHAR_ARCHER_DESC
+  baseMaxHealth: 90
+  baseMoveSpeed: 11.2
   baseJumpForce: 4
   baseJumpDistance: 8
   baseDamageMultiplier: 1

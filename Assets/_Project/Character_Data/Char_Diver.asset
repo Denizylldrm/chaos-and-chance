@@ -13,22 +13,22 @@ MonoBehaviour:
   m_Name: Char_Diver
   m_EditorClassIdentifier: Assembly-CSharp::CharacterData
   characterName: "Dalg\u0131\xE7"
-  description: Dengeli istatistiklere sahip standart karakter.
-  characterNameKey: "Dalg\u0131\xE7"
-  descriptionKey: 
-  baseMaxHealth: 100
-  baseMoveSpeed: 10
+  description: "Derin sular\u0131n dayan\u0131kl\u0131 sava\u015F\xE7\u0131s\u0131."
+  characterNameKey: CHAR_DIVER_NAME
+  descriptionKey: CHAR_DIVER_DESC
+  baseMaxHealth: 130
+  baseMoveSpeed: 9.5
   baseJumpForce: 4
   baseJumpDistance: 8
   baseDamageMultiplier: 1
-  startingWeaponPrefab: {fileID: 0}
+  startingWeaponPrefab: {fileID: 529931861741233294, guid: 9c340b05786e7f64fb29bc57ef1aa6fe, type: 3}
   characterPrefab: {fileID: 94707367058355664, guid: 85bce6a62a4f69745ae8649057648d5e, type: 3}
   characterIcon: {fileID: 0}
   previewPositionOffset: {x: 0, y: 0, z: 0}
   previewScale: 1
   customLiveHeightRatio: 0.768
-  customLiveDistanceMult: 1.64
+  customLiveDistanceMult: 1.68
   customLivePitch: 4
-  customPortraitHeightRatio: 1.022
+  customPortraitHeightRatio: 1.055
   customPortraitDistanceMult: 0.96
   customPortraitPitch: 6
