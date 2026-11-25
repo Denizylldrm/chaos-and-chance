@@ -17470,8 +17470,9 @@ MonoBehaviour:
   healingFountainPrefab: {fileID: 4089077954832864935, guid: 3ea7c40507c20b14299db4c4e8974ca9, type: 3}
   BossAltarPrefab: {fileID: 7455997962661299043, guid: 1967b1d9d3a621840a0a971fe8a34bd6, type: 3}
   givingStatuePrefab: {fileID: 1730286567903325570, guid: 17eda37919af0754389e7a788a40e485, type: 3}
-  marketCabinPrefab: {fileID: 4491524971185988431, guid: 53988728b2afa3e45a2c9a4f18db3fde, type: 3}
+  marketCabinPrefab: {fileID: 5497938544304269699, guid: 2f61e2309853b6b429f3e030ce922dc4, type: 3}
   marketYOffset: 0.88
+  marketEntranceYawOffset: 0
   minJackpotMarketDistance: 4
   lowGroundMaterial: {fileID: 2100000, guid: a409f2b5aa3ebab468f130a4eebf60de, type: 2}
   highGroundMaterial: {fileID: 2100000, guid: 7a788bd809b9bc14199d24e1a94e1edb, type: 2}
@@ -17491,6 +17492,8 @@ MonoBehaviour:
   treeSpawnChance: 0.45
   minTreesPerTile: 1
   maxTreesPerTile: 2
+  minTreeScale: 1.6
+  maxTreeScale: 2.4
   foliagePrefabs:
   - {fileID: 8852562978341083883, guid: 700608791c13771489346b46d069213f, type: 3}
   - {fileID: 3960838985158645431, guid: 07316dad7a33b5641835f7ff6e94869e, type: 3}
@@ -17504,6 +17507,16 @@ MonoBehaviour:
   foliageSpawnChance: 0.85
   minFoliagePerTile: 3
   maxFoliagePerTile: 7
+  rockPrefabs:
+  - {fileID: 2266693280928566757, guid: aedc098c74ad5ac41bc2fc7a6975de97, type: 3}
+  - {fileID: 4297782394709967540, guid: f402e7d948e80324182541c8c7564eb0, type: 3}
+  - {fileID: 1567293664005964093, guid: 021955fa53ddca242b94038976aa647c, type: 3}
+  rockSpawnChance: 0.9
+  minRocksPerTile: 1
+  maxRocksPerTile: 3
+  minRockScale: 1
+  maxRockScale: 1.8
+  minObstacleSpacing: 8.5
   mapSeed: 0
 --- !u!1 &1134237761
 GameObject:

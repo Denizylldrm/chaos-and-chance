@@ -17,6 +17,7 @@ public class ArenaGenerator : MonoBehaviour
         Fountain,
         BossAltar,
         GivingStatue
+       
     }
 
     private struct CellData
@@ -44,6 +45,8 @@ public class ArenaGenerator : MonoBehaviour
     [SerializeField] private GameObject givingStatuePrefab;
     [SerializeField] private GameObject marketCabinPrefab;
     [SerializeField] private float marketYOffset = 0.88f;
+    [Tooltip("Giriş kapısı +z bakıyorsa 0, +x ise -90, -z ise -180,-x ise 90 gir")]
+    [SerializeField] private float marketEntranceYawOffset = 0f;
     [Tooltip("Jackpot ve Market arasındaki minimum kare mesafesi (Örn: 4 kare = 160m)")]
     [SerializeField] private float minJackpotMarketDistance = 4f;
 
@@ -69,6 +72,8 @@ public class ArenaGenerator : MonoBehaviour
     [SerializeField] private float treeSpawnChance = 0.45f;
     [SerializeField] private int minTreesPerTile = 1;
     [SerializeField] private int maxTreesPerTile = 2;
+    [SerializeField] private float minTreeScale = 1.6f;
+    [SerializeField] private float maxTreeScale = 2.4f;
 
     [Header("3. Çiçek ve Çimen Prefableri (Yüksek Olasılık)")]
     [SerializeField] private GameObject[] foliagePrefabs;
@@ -76,6 +81,18 @@ public class ArenaGenerator : MonoBehaviour
     [SerializeField] private float foliageSpawnChance = 0.85f;
     [SerializeField] private int minFoliagePerTile = 3;
     [SerializeField] private int maxFoliagePerTile = 7;
+
+    [Header("4. Kayalar")]
+    [SerializeField] private GameObject[] rockPrefabs;
+    [Range(0f, 1f)]
+    [SerializeField] private float rockSpawnChance = 0.9f;
+    [SerializeField] private int minRocksPerTile = 2;
+    [SerializeField] private int maxRocksPerTile = 5;
+    [SerializeField] private float minRockScale = 1.0f;
+    [SerializeField] private float maxRockScale = 1.8f;
+    [Tooltip("kaya,ağaç ve dekorlar arasındaki minimum mesafe")]
+    [SerializeField] private float minObstacleSpacing = 8.5f;
+
 
     [Header("Seed ayarı")]
     [SerializeField] private int mapSeed = 0;
@@ -146,27 +163,15 @@ public class ArenaGenerator : MonoBehaviour
         marketCenterCoord = new Vector2Int(Random.Range(2, gridSize - 2), Random.Range(2, gridSize - 2));
         int marketHeight = minHeightLevel;
 
-        for (int dx = -1; dx <= 1; dx++)
+        visited[marketCenterCoord.x, marketCenterCoord.y] = true;
+        gridPlan[marketCenterCoord.x, marketCenterCoord.y] = new CellData
         {
-            for (int dz = -1; dz <= 1; dz++)
-            {
-                Vector2Int mPos = new Vector2Int(marketCenterCoord.x + dx, marketCenterCoord.y + dz);
-                visited[mPos.x, mPos.y] = true;
-
-                gridPlan[mPos.x, mPos.y] = new CellData
-                {
-                    type = (dx == 0 && dz == 0) ? TileType.Market : TileType.Flat,
-                    startHeight = marketHeight,
-                    endHeight = marketHeight,
-                    rotationY = (dx == 0 && dz == 0) ? Random.Range(0, 4) * 90f : 0f
-                };
-
-                if (dx != 0 || dz != 0)
-                {
-                    activeFlats.Add(mPos);
-                }
-            }
-        }
+            type = TileType.Market,
+            startHeight = marketHeight,
+            endHeight = marketHeight,
+            rotationY = Random.Range(0, 4) * 90f
+        };
+        activeFlats.Add(marketCenterCoord);
 
         for (int i = 0; i < 3; i++)
         {
@@ -282,6 +287,7 @@ public class ArenaGenerator : MonoBehaviour
             }
         }
 
+        OrientMarketToOpenSide(dirs, dirAngles);
         List<Vector2Int> farJackpotSpots = new List<Vector2Int>();
         float maxDistFound = -1f;
         Vector2Int farthestSpot = new Vector2Int(1, 1);
@@ -290,7 +296,7 @@ public class ArenaGenerator : MonoBehaviour
         {
             for (int z = 1; z < gridSize - 1; z++)
             {
-                if (Mathf.Abs(x - marketCenterCoord.x) <= 1 && Mathf.Abs(z - marketCenterCoord.y) <= 1)
+                if (x == marketCenterCoord.x && z == marketCenterCoord.y)
                     continue;
 
                 if (gridPlan[x, z].type == TileType.Flat && HasValidEntryOrExit(x, z, dirs, dirAngles))
@@ -326,7 +332,7 @@ public class ArenaGenerator : MonoBehaviour
         {
             for(int z = 1; z < gridSize -1; z++)
             {
-                if (Mathf.Abs(x - marketCenterCoord.x) <= 1 && Mathf.Abs(z - marketCenterCoord.y) <= 1)
+                if (x == marketCenterCoord.x && z == marketCenterCoord.y)
                     continue;
                 CellData c = gridPlan[x, z];
                 bool isvalidFlat = (c.type == TileType.Flat && HasValidEntryOrExit(x, z, dirs, dirAngles));
@@ -397,7 +403,51 @@ public class ArenaGenerator : MonoBehaviour
 
         return false;
     }
+    private void OrientMarketToOpenSide(Vector2Int[] dirs, float[] dirAngles)
+    {
+        int mx = marketCenterCoord.x;
+        int mz = marketCenterCoord.y;
+        int marketHeight = gridPlan[mx, mz].startHeight;
 
+        List<float> openAngles = new List<float>();
+
+        for (int i = 0; i < 4; i++)
+        {
+            Vector2Int nPos = new Vector2Int(mx + dirs[i].x, mz + dirs[i].y);
+            if (!IsInnerCell(nPos)) continue;
+
+            CellData neighbor = gridPlan[nPos.x, nPos.y];
+
+            // 1. Komşu aynı yükseklikte düz bir kare ise açık kabul et
+            if ((neighbor.type == TileType.Flat || neighbor.type == TileType.Jackpot)
+                && neighbor.startHeight == marketHeight)
+            {
+                openAngles.Add(dirAngles[i]);
+                continue;
+            }
+
+            // 2. Komşu rampa ise ve doğrudan market yüksekliğine bağlanıyorsa açık kabul et
+            if (neighbor.type == TileType.RampUp || neighbor.type == TileType.RampDown)
+            {
+                float angleFromMarketToNeighbor = dirAngles[i];
+                float angleFromNeighborToMarket = (angleFromMarketToNeighbor + 180f) % 360f;
+
+                bool connectsFromStart = Mathf.Abs(Mathf.DeltaAngle(neighbor.rotationY, angleFromMarketToNeighbor)) < 5f && neighbor.startHeight == marketHeight;
+                bool connectsFromEnd = Mathf.Abs(Mathf.DeltaAngle(neighbor.rotationY, angleFromNeighborToMarket)) < 5f && neighbor.endHeight == marketHeight;
+
+                if (connectsFromStart || connectsFromEnd)
+                {
+                    openAngles.Add(dirAngles[i]);
+                }
+            }
+        }
+
+        if (openAngles.Count > 0)
+        {
+            float chosenAngle = openAngles[Random.Range(0, openAngles.Count)];
+            gridPlan[mx, mz].rotationY = (chosenAngle + marketEntranceYawOffset + 360f) % 360f;
+        }
+    }
     private int GetAccessibleNeighborFlatHeight(int x, int z, Vector2Int[] dirs)
     {
         int bestHeight = gridPlan[x, z].startHeight;
@@ -554,6 +604,10 @@ public class ArenaGenerator : MonoBehaviour
                         GameObject statueObj = Instantiate(givingStatuePrefab, rampMidPos, Quaternion.identity, rampTile.transform);
                         SnapObjectToGround(statueObj, rampMidPos.y);
                     }
+                    else 
+                    {
+                        TrySpawnRampRocks(spawnPos, rampTile.transform);
+                    }
                 }
                 else if (cell.type == TileType.Flat && flatTilePrefab != null)
                 {
@@ -577,7 +631,7 @@ public class ArenaGenerator : MonoBehaviour
                         GameObject statueObj = Instantiate(givingStatuePrefab, spawnPos, Quaternion.identity, flatTile.transform);
                         SnapObjectToGround(statueObj, spawnPos.y);
                     }
-                    else if (Mathf.Abs(x - marketCenterCoord.x) > 1 || Mathf.Abs(z - marketCenterCoord.y) > 1)
+                    else 
                     {
                         TrySpawnDecoration(spawnPos, flatTile.transform);
                     }
@@ -744,9 +798,11 @@ public class ArenaGenerator : MonoBehaviour
 
     private void TrySpawnDecoration(Vector3 tileCenterPos, Transform parentTile)
     {
+        List<Vector3> placedSolidPositions = new List<Vector3>();
+
         if (decorativePrefabs != null && decorativePrefabs.Length > 0 && Random.value <= decorationChance)
         {
-            SpawnSingleEnvironmentItem(decorativePrefabs, tileCenterPos, parentTile, 0.3f);
+            SpawnSingleEnvironmentItem(decorativePrefabs, tileCenterPos, parentTile, 0.32f, 1f, 1f, 0f, false, placedSolidPositions, minObstacleSpacing);
         }
 
         if (treePrefabs != null && treePrefabs.Length > 0 && Random.value <= treeSpawnChance)
@@ -754,7 +810,16 @@ public class ArenaGenerator : MonoBehaviour
             int count = Random.Range(minTreesPerTile, maxTreesPerTile + 1);
             for (int i = 0; i < count; i++)
             {
-                SpawnSingleEnvironmentItem(treePrefabs, tileCenterPos, parentTile, 0.35f);
+                SpawnSingleEnvironmentItem(treePrefabs, tileCenterPos, parentTile, 0.35f, minTreeScale, maxTreeScale, 0f, false, placedSolidPositions, minObstacleSpacing);
+            }
+        }
+
+        if (rockPrefabs != null && rockPrefabs.Length > 0 && Random.value <= rockSpawnChance)
+        {
+            int count = Random.Range(minRocksPerTile, maxRocksPerTile + 1);
+            for (int i = 0; i < count; i++)
+            {
+                SpawnSingleEnvironmentItem(rockPrefabs, tileCenterPos, parentTile, 0.28f, minRockScale, maxRockScale, -0.15f, true, placedSolidPositions, minObstacleSpacing);
             }
         }
 
@@ -763,27 +828,198 @@ public class ArenaGenerator : MonoBehaviour
             int count = Random.Range(minFoliagePerTile, maxFoliagePerTile + 1);
             for (int i = 0; i < count; i++)
             {
-                SpawnSingleEnvironmentItem(foliagePrefabs, tileCenterPos, parentTile, 0.42f);
+                SpawnSingleEnvironmentItem(foliagePrefabs, tileCenterPos, parentTile, 0.45f, 1f, 1f);
             }
         }
     }
+    private void TrySpawnRampRocks(Vector3 tileCenterPos, Transform rampTile)
+    {
+        if (rockPrefabs == null || rockPrefabs.Length == 0 || Random.value > rockSpawnChance) return;
 
-    private void SpawnSingleEnvironmentItem(GameObject[] prefabArray, Vector3 tileCenterPos, Transform parentTile, float spreadFactor)
+        // Awake içinde yeni oluşan rampa collider'ının Raycast tarafından anında görülmesi için
+        Physics.SyncTransforms();
+
+        Collider[] rampColliders = rampTile.GetComponentsInChildren<Collider>();
+        if (rampColliders.Length == 0) return;
+
+        List<Vector3> placedPositions = new List<Vector3>();
+        int count = Random.Range(minRocksPerTile, maxRocksPerTile + 1);
+        float minSpacingSqr = minObstacleSpacing * minObstacleSpacing;
+        float spreadFactor = 0.28f;
+
+        for (int c = 0; c < count; c++)
+        {
+            GameObject prefab = rockPrefabs[Random.Range(0, rockPrefabs.Length)];
+            if (prefab == null) continue;
+
+            bool foundSpot = false;
+            RaycastHit bestHit = default;
+
+            for (int attempt = 0; attempt < 15; attempt++)
+            {
+                float offsetX = Random.Range(-tileSize * spreadFactor, tileSize * spreadFactor);
+                float offsetZ = Random.Range(-tileSize * spreadFactor, tileSize * spreadFactor);
+                Vector3 candidateXZ = new Vector3(tileCenterPos.x + offsetX, tileCenterPos.y, tileCenterPos.z + offsetZ);
+
+                // Diğer rampa kayalarıyla çakışma kontrolü
+                bool overlaps = false;
+                for (int i = 0; i < placedPositions.Count; i++)
+                {
+                    float dx = candidateXZ.x - placedPositions[i].x;
+                    float dz = candidateXZ.z - placedPositions[i].z;
+                    if ((dx * dx + dz * dz) < minSpacingSqr)
+                    {
+                        overlaps = true;
+                        break;
+                    }
+                }
+                if (overlaps) continue;
+
+                // Sadece rampanın kendi yürünebilir yüzeyine yukarıdan aşağı Raycast at
+                Ray downRay = new Ray(new Vector3(candidateXZ.x, tileCenterPos.y + rampHeight + 10f, candidateXZ.z), Vector3.down);
+                bool hitSurface = false;
+                float highestY = float.MinValue;
+
+                foreach (Collider col in rampColliders)
+                {
+                    if (col == null || !col.enabled) continue;
+                    if (col.GetComponent<RockCliffSupportGenerator>() != null) continue;
+
+                    if (col.Raycast(downRay, out RaycastHit hit, rampHeight + 25f))
+                    {
+                        if (hit.point.y > highestY)
+                        {
+                            highestY = hit.point.y;
+                            bestHit = hit;
+                            hitSurface = true;
+                        }
+                    }
+                }
+
+                if (hitSurface)
+                {
+                    foundSpot = true;
+                    break;
+                }
+            }
+
+            if (!foundSpot) continue;
+            placedPositions.Add(bestHit.point);
+
+            // Rampa eğimine tam oturan rotasyon
+            Quaternion slopeRot = Quaternion.FromToRotation(Vector3.up, bestHit.normal);
+            Quaternion randomYRot = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f);
+            Quaternion finalRot = slopeRot * randomYRot * prefab.transform.localRotation;
+
+            GameObject instance = Instantiate(prefab, bestHit.point, finalRot, rampTile);
+
+            float randomScale = Random.Range(minRockScale, maxRockScale);
+            instance.transform.localScale = prefab.transform.localScale * randomScale;
+
+            // Eğimde kenarların havada kalmaması için hafifçe yüzeye göm
+            SnapObjectToGround(instance, bestHit.point.y - 0.80f);
+
+            // Katı çarpışma garantisi
+            MeshFilter[] meshFilters = instance.GetComponentsInChildren<MeshFilter>();
+            foreach (MeshFilter mf in meshFilters)
+            {
+                if (mf.sharedMesh == null) continue;
+
+                Collider existingCol = mf.GetComponent<Collider>();
+                if (existingCol == null)
+                {
+                    MeshCollider mc = mf.gameObject.AddComponent<MeshCollider>();
+                    mc.sharedMesh = mf.sharedMesh;
+                }
+                else
+                {
+                    existingCol.isTrigger = false;
+                }
+            }
+        }
+    }
+    private void SpawnSingleEnvironmentItem(
+         GameObject[] prefabArray,
+         Vector3 tileCenterPos,
+         Transform parentTile,
+         float spreadFactor,
+         float minScale = 1f,
+         float maxScale = 1f,
+         float ySinkOffset = 0f,
+         bool ensureSolidCollider = false,
+         List<Vector3> placedPositions = null,
+         float minSpacing = 0f)
     {
         int randomIndex = Random.Range(0, prefabArray.Length);
         GameObject prefab = prefabArray[randomIndex];
         if (prefab == null) return;
 
-        float offsetX = Random.Range(-tileSize * spreadFactor, tileSize * spreadFactor);
-        float offsetZ = Random.Range(-tileSize * spreadFactor, tileSize * spreadFactor);
+        Vector3 spawnPos = Vector3.zero;
+        bool foundValidSpot = false;
+        int maxAttempts = (placedPositions != null && minSpacing > 0f) ? 15 : 1;
+        float minSpacingSqr = minSpacing * minSpacing;
 
-        Vector3 spawnPos = new Vector3(tileCenterPos.x + offsetX, tileCenterPos.y, tileCenterPos.z + offsetZ);
+        for (int attempt = 0; attempt < maxAttempts; attempt++)
+        {
+            float offsetX = Random.Range(-tileSize * spreadFactor, tileSize * spreadFactor);
+            float offsetZ = Random.Range(-tileSize * spreadFactor, tileSize * spreadFactor);
+            Vector3 candidatePos = new Vector3(tileCenterPos.x + offsetX, tileCenterPos.y, tileCenterPos.z + offsetZ);
+
+            bool overlaps = false;
+            if (placedPositions != null && minSpacing > 0f)
+            {
+                for (int i = 0; i < placedPositions.Count; i++)
+                {
+                    float dx = candidatePos.x - placedPositions[i].x;
+                    float dz = candidatePos.z - placedPositions[i].z;
+                    if ((dx * dx + dz * dz) < minSpacingSqr)
+                    {
+                        overlaps = true;
+                        break;
+                    }
+                }
+            }
+
+            if (!overlaps)
+            {
+                spawnPos = candidatePos;
+                foundValidSpot = true;
+                break;
+            }
+        }
+
+        if (!foundValidSpot) return;
+        if (placedPositions != null) placedPositions.Add(spawnPos);
 
         Quaternion randomYRot = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f);
         Quaternion finalRot = randomYRot * prefab.transform.localRotation;
 
         GameObject instance = Instantiate(prefab, spawnPos, finalRot, parentTile);
-        SnapObjectToGround(instance, tileCenterPos.y);
+
+        float randomScale = Random.Range(minScale, maxScale);
+        instance.transform.localScale = prefab.transform.localScale * randomScale;
+
+        SnapObjectToGround(instance, tileCenterPos.y + ySinkOffset);
+
+        if (ensureSolidCollider)
+        {
+            MeshFilter[] meshFilters = instance.GetComponentsInChildren<MeshFilter>();
+            foreach (MeshFilter mf in meshFilters)
+            {
+                if (mf.sharedMesh == null) continue;
+
+                Collider existingCol = mf.GetComponent<Collider>();
+                if (existingCol == null)
+                {
+                    MeshCollider mc = mf.gameObject.AddComponent<MeshCollider>();
+                    mc.sharedMesh = mf.sharedMesh;
+                }
+                else
+                {
+                    existingCol.isTrigger = false;
+                }
+            }
+        }
     }
 
     private void SnapObjectToGround(GameObject obj, float groundY)

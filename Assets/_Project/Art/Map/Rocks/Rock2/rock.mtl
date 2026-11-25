@@ -1,0 +1,24 @@
+# MTL file - created by a modified js OBJExporter
+
+newmtl 08___Default
+Tr 0.0000
+illum 1
+Pm 0.2943978658536585
+Pr 1
+Pds 1
+Pl 1
+Pccns 11
+Prfl 0.5
+Pior 1.5
+Pshc 0 0 0
+Pshr 1
+Psi 0.4712271341463415
+Psc 1 1 1
+Ka 1 1 1
+Kd 0.9999999999999999 0.9999999999999999 0.9999999999999999
+Ke 0 0 0
+map_Kd 08___Default.png
+map_Pm metalnessMap1.png
+map_Pr metalnessMap1.png
+norm normalMap1.png
+map_Ka metalnessMap1.png
