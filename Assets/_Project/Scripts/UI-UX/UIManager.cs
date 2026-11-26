@@ -255,6 +255,30 @@ public class UIManager : MonoBehaviour
         RefreshTabPanelTexts();
     }
 
+    private Canvas ResolveMainHudCanvas()
+    {
+        Canvas c = GetComponentInParent<Canvas>();
+        if (c != null) return c.rootCanvas;
+
+        if (personalGoldText != null && personalGoldText.canvas != null) return personalGoldText.canvas.rootCanvas;
+        if (sharedGoldText != null && sharedGoldText.canvas != null) return sharedGoldText.canvas.rootCanvas;
+        if (modernPlayerHudRoot != null)
+        {
+            c = modernPlayerHudRoot.GetComponentInParent<Canvas>();
+            if (c != null) return c.rootCanvas;
+        }
+        if (timerText != null && timerText.canvas != null) return timerText.canvas.rootCanvas;
+
+        Canvas[] allCanvases = FindObjectsByType<Canvas>(FindObjectsSortMode.None);
+        foreach (Canvas candidate in allCanvases)
+        {
+            if (candidate != null && candidate.isRootCanvas && candidate.renderMode == RenderMode.ScreenSpaceOverlay)
+                return candidate;
+        }
+
+        return FindFirstObjectByType<Canvas>();
+    }
+
     private void EnsureTopRightGoldFitsScreen()
     {
         if (sharedGoldText == null && personalGoldText == null) return;
@@ -268,8 +292,7 @@ public class UIManager : MonoBehaviour
                 sharedVaultIconSprite = installer.sharedVaultIcon;
         }
 
-        Canvas canvas = GetComponentInParent<Canvas>();
-        if (canvas == null) canvas = FindFirstObjectByType<Canvas>();
+        Canvas canvas = ResolveMainHudCanvas();
         if (canvas == null) return;
 
         Transform currencyRoot = canvas.transform.Find("TopRight_IconCurrencyHUD");
@@ -298,24 +321,29 @@ public class UIManager : MonoBehaviour
             if (personalGoldRowObj == null) personalGoldRowObj = currencyRoot.Find("Row_PersonalGold")?.gameObject;
             if (sharedVaultRowObj == null) sharedVaultRowObj = currencyRoot.Find("Row_SharedVaultGold")?.gameObject;
 
+            TextMeshProUGUI pVal = personalGoldRowObj != null ? personalGoldRowObj.transform.Find("CurrencyValueText")?.GetComponent<TextMeshProUGUI>() : null;
+            TextMeshProUGUI sVal = sharedVaultRowObj != null ? sharedVaultRowObj.transform.Find("CurrencyValueText")?.GetComponent<TextMeshProUGUI>() : null;
+
             if (personalGoldRowObj != null)
             {
                 personalGoldHudIconImage = personalGoldRowObj.transform.Find("CurrencyIcon")?.GetComponent<Image>();
-                TextMeshProUGUI pVal = personalGoldRowObj.transform.Find("CurrencyValueText")?.GetComponent<TextMeshProUGUI>();
                 if (pVal != null)
                 {
-                    if (personalGoldText != null && personalGoldText != pVal) personalGoldText.gameObject.SetActive(false);
+                    if (personalGoldText != null && personalGoldText != pVal && personalGoldText != sVal)
+                        personalGoldText.gameObject.SetActive(false);
                     personalGoldText = pVal;
+                    personalGoldText.gameObject.SetActive(true);
                 }
             }
             if (sharedVaultRowObj != null)
             {
                 sharedVaultHudIconImage = sharedVaultRowObj.transform.Find("CurrencyIcon")?.GetComponent<Image>();
-                TextMeshProUGUI sVal = sharedVaultRowObj.transform.Find("CurrencyValueText")?.GetComponent<TextMeshProUGUI>();
                 if (sVal != null)
                 {
-                    if (sharedGoldText != null && sharedGoldText != sVal) sharedGoldText.gameObject.SetActive(false);
+                    if (sharedGoldText != null && sharedGoldText != sVal && sharedGoldText != pVal)
+                        sharedGoldText.gameObject.SetActive(false);
                     sharedGoldText = sVal;
+                    sharedGoldText.gameObject.SetActive(true);
                 }
             }
         }

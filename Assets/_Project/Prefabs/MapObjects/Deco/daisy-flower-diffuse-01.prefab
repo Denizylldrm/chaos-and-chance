@@ -11,7 +11,7 @@ GameObject:
   - component: {fileID: 9042158764095153967}
   - component: {fileID: 1737083157436888365}
   - component: {fileID: 4372394360198316004}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: daisy-flower-diffuse-01
   m_TagString: Untagged
   m_Icon: {fileID: 0}

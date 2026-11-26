@@ -11,7 +11,7 @@ GameObject:
   - component: {fileID: 7788958758216762468}
   - component: {fileID: 2859237822537281262}
   - component: {fileID: 5184653593197720775}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: plant-ground-brown-02
   m_TagString: Untagged
   m_Icon: {fileID: 0}

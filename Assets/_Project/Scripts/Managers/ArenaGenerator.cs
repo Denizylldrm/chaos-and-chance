@@ -93,6 +93,14 @@ public class ArenaGenerator : MonoBehaviour
     [Tooltip("kaya,ağaç ve dekorlar arasındaki minimum mesafe")]
     [SerializeField] private float minObstacleSpacing = 8.5f;
 
+    [Header("5. Yoğun Çimenler")]
+    [SerializeField] private GameObject[] grassPrefabs;
+    [Range(0f, 1f)]
+    [SerializeField] private float grassSpawnChance = 1f;
+    [SerializeField] private int minGrassPerTile = 10;
+    [SerializeField] private int maxGrassPerTile = 20;
+    [SerializeField] private float minGrassScale = 0.8f;
+    [SerializeField] private float maxGrassScale = 1.4f;
 
     [Header("Seed ayarı")]
     [SerializeField] private int mapSeed = 0;
@@ -606,7 +614,7 @@ public class ArenaGenerator : MonoBehaviour
                     }
                     else 
                     {
-                        TrySpawnRampRocks(spawnPos, rampTile.transform);
+                        TrySpawnRampDecorations(spawnPos, rampTile.transform);
                     }
                 }
                 else if (cell.type == TileType.Flat && flatTilePrefab != null)
@@ -831,37 +839,99 @@ public class ArenaGenerator : MonoBehaviour
                 SpawnSingleEnvironmentItem(foliagePrefabs, tileCenterPos, parentTile, 0.45f, 1f, 1f);
             }
         }
+        if (grassPrefabs != null && grassPrefabs.Length > 0 && Random.value <= grassSpawnChance)
+        {
+            int count = Random.Range(minGrassPerTile, maxGrassPerTile + 1);
+            for (int i = 0; i < count; i++)
+            {
+                SpawnSingleEnvironmentItem(grassPrefabs, tileCenterPos, parentTile, 0.45f, minGrassScale, maxGrassScale);
+            }
+        }
     }
-    private void TrySpawnRampRocks(Vector3 tileCenterPos, Transform rampTile)
+    private void TrySpawnRampDecorations(Vector3 tileCenterPos, Transform rampTile)
     {
-        if (rockPrefabs == null || rockPrefabs.Length == 0 || Random.value > rockSpawnChance) return;
-
-        // Awake içinde yeni oluşan rampa collider'ının Raycast tarafından anında görülmesi için
         Physics.SyncTransforms();
 
         Collider[] rampColliders = rampTile.GetComponentsInChildren<Collider>();
         if (rampColliders.Length == 0) return;
 
-        List<Vector3> placedPositions = new List<Vector3>();
-        int count = Random.Range(minRocksPerTile, maxRocksPerTile + 1);
-        float minSpacingSqr = minObstacleSpacing * minObstacleSpacing;
-        float spreadFactor = 0.28f;
+        // Dekor, ağaç ve kayaların birbirine girmesini engelleyen ortak liste
+        List<Vector3> placedSolidPositions = new List<Vector3>();
 
-        for (int c = 0; c < count; c++)
+        if (decorativePrefabs != null && decorativePrefabs.Length > 0 && Random.value <= decorationChance)
         {
-            GameObject prefab = rockPrefabs[Random.Range(0, rockPrefabs.Length)];
-            if (prefab == null) continue;
+            SpawnSingleRampItem(decorativePrefabs, tileCenterPos, rampTile, rampColliders, 0.28f, 1f, 1f, -0.25f, false, placedSolidPositions, minObstacleSpacing);
+        }
 
-            bool foundSpot = false;
-            RaycastHit bestHit = default;
-
-            for (int attempt = 0; attempt < 15; attempt++)
+        if (treePrefabs != null && treePrefabs.Length > 0 && Random.value <= treeSpawnChance)
+        {
+            int count = Random.Range(minTreesPerTile, maxTreesPerTile + 1);
+            for (int i = 0; i < count; i++)
             {
-                float offsetX = Random.Range(-tileSize * spreadFactor, tileSize * spreadFactor);
-                float offsetZ = Random.Range(-tileSize * spreadFactor, tileSize * spreadFactor);
-                Vector3 candidateXZ = new Vector3(tileCenterPos.x + offsetX, tileCenterPos.y, tileCenterPos.z + offsetZ);
+                SpawnSingleRampItem(treePrefabs, tileCenterPos, rampTile, rampColliders, 0.30f, minTreeScale, maxTreeScale, -0.35f, false, placedSolidPositions, minObstacleSpacing);
+            }
+        }
 
-                // Diğer rampa kayalarıyla çakışma kontrolü
+        if (rockPrefabs != null && rockPrefabs.Length > 0 && Random.value <= rockSpawnChance)
+        {
+            int count = Random.Range(minRocksPerTile, maxRocksPerTile + 1);
+            for (int i = 0; i < count; i++)
+            {
+                SpawnSingleRampItem(rockPrefabs, tileCenterPos, rampTile, rampColliders, 0.28f, minRockScale, maxRockScale, -0.35f, true, placedSolidPositions, minObstacleSpacing);
+            }
+        }
+
+        // Çiçekler ve çimenler placedPositions = null aldığı için taş/ağaç dipleriyle çakışabilir
+        if (foliagePrefabs != null && foliagePrefabs.Length > 0 && Random.value <= foliageSpawnChance)
+        {
+            int count = Random.Range(minFoliagePerTile, maxFoliagePerTile + 1);
+            for (int i = 0; i < count; i++)
+            {
+                SpawnSingleRampItem(foliagePrefabs, tileCenterPos, rampTile, rampColliders, 0.42f, 1f, 1f, -0.06f);
+            }
+        }
+
+        // Not: Ayrı grassPrefabs dizisi eklemediysen aşağıdaki if bloğunu silebilirsin
+        if (grassPrefabs != null && grassPrefabs.Length > 0 && Random.value <= grassSpawnChance)
+        {
+            int count = Random.Range(minGrassPerTile, maxGrassPerTile + 1);
+            for (int i = 0; i < count; i++)
+            {
+                SpawnSingleRampItem(grassPrefabs, tileCenterPos, rampTile, rampColliders, 0.42f, minGrassScale, maxGrassScale, -0.06f);
+            }
+        }
+    }
+
+    private void SpawnSingleRampItem(
+        GameObject[] prefabArray,
+        Vector3 tileCenterPos,
+        Transform rampTile,
+        Collider[] rampColliders,
+        float spreadFactor,
+        float minScale = 1f,
+        float maxScale = 1f,
+        float ySinkOffset = -0.1f,
+        bool ensureSolidCollider = false,
+        List<Vector3> placedPositions = null,
+        float minSpacing = 0f)
+    {
+        GameObject prefab = prefabArray[Random.Range(0, prefabArray.Length)];
+        if (prefab == null) return;
+
+        bool foundSpot = false;
+        RaycastHit bestHit = default;
+        int maxAttempts = (placedPositions != null && minSpacing > 0f) ? 15 : 5;
+        float minSpacingSqr = minSpacing * minSpacing;
+
+        for (int attempt = 0; attempt < maxAttempts; attempt++)
+        {
+            float offsetX = Random.Range(-tileSize * spreadFactor, tileSize * spreadFactor);
+            float offsetZ = Random.Range(-tileSize * spreadFactor, tileSize * spreadFactor);
+            Vector3 candidateXZ = new Vector3(tileCenterPos.x + offsetX, tileCenterPos.y, tileCenterPos.z + offsetZ);
+
+            // Katı objeler arası çakışma kontrolü
+            if (placedPositions != null && minSpacing > 0f)
+            {
                 bool overlaps = false;
                 for (int i = 0; i < placedPositions.Count; i++)
                 {
@@ -874,52 +944,69 @@ public class ArenaGenerator : MonoBehaviour
                     }
                 }
                 if (overlaps) continue;
+            }
 
-                // Sadece rampanın kendi yürünebilir yüzeyine yukarıdan aşağı Raycast at
-                Ray downRay = new Ray(new Vector3(candidateXZ.x, tileCenterPos.y + rampHeight + 10f, candidateXZ.z), Vector3.down);
-                bool hitSurface = false;
-                float highestY = float.MinValue;
+            // Rampanın yürünebilir eğimli yüzeyini bulmak için Raycast
+            Ray downRay = new Ray(new Vector3(candidateXZ.x, tileCenterPos.y + rampHeight + 10f, candidateXZ.z), Vector3.down);
+            bool hitSurface = false;
+            float highestY = float.MinValue;
 
-                foreach (Collider col in rampColliders)
+            foreach (Collider col in rampColliders)
+            {
+                if (col == null || !col.enabled) continue;
+                if (col.GetComponent<RockCliffSupportGenerator>() != null) continue;
+
+                if (col.Raycast(downRay, out RaycastHit hit, rampHeight + 25f))
                 {
-                    if (col == null || !col.enabled) continue;
-                    if (col.GetComponent<RockCliffSupportGenerator>() != null) continue;
+                    // Yan dik duvarları atla, sadece yürünebilir üst yüzeyi kabul et
+                    if (hit.normal.y < 0.5f) continue;
 
-                    if (col.Raycast(downRay, out RaycastHit hit, rampHeight + 25f))
+                    if (hit.point.y > highestY)
                     {
-                        if (hit.point.y > highestY)
-                        {
-                            highestY = hit.point.y;
-                            bestHit = hit;
-                            hitSurface = true;
-                        }
+                        highestY = hit.point.y;
+                        bestHit = hit;
+                        hitSurface = true;
                     }
-                }
-
-                if (hitSurface)
-                {
-                    foundSpot = true;
-                    break;
                 }
             }
 
-            if (!foundSpot) continue;
-            placedPositions.Add(bestHit.point);
+            if (hitSurface)
+            {
+                foundSpot = true;
+                break;
+            }
+        }
 
-            // Rampa eğimine tam oturan rotasyon
-            Quaternion slopeRot = Quaternion.FromToRotation(Vector3.up, bestHit.normal);
-            Quaternion randomYRot = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f);
-            Quaternion finalRot = slopeRot * randomYRot * prefab.transform.localRotation;
+        if (!foundSpot) return;
+        if (placedPositions != null) placedPositions.Add(bestHit.point);
 
-            GameObject instance = Instantiate(prefab, bestHit.point, finalRot, rampTile);
+        // Eğime tam oturan rotasyon
+        // 1. Önce dik (eğimsiz) halde oluşturup taban-pivot mesafesini doğru ölç
+        Quaternion uprightRot = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f) * prefab.transform.localRotation;
+        GameObject instance = Instantiate(prefab, bestHit.point, uprightRot, rampTile);
 
-            float randomScale = Random.Range(minRockScale, maxRockScale);
-            instance.transform.localScale = prefab.transform.localScale * randomScale;
+        float randomScale = Random.Range(minScale, maxScale);
+        instance.transform.localScale = prefab.transform.localScale * randomScale;
 
-            // Eğimde kenarların havada kalmaması için hafifçe yüzeye göm
-            SnapObjectToGround(instance, bestHit.point.y - 0.80f);
+        float pivotToBottom = 0f;
+        Renderer[] renderers = instance.GetComponentsInChildren<Renderer>();
+        if (renderers.Length > 0)
+        {
+            Bounds combinedBounds = renderers[0].bounds;
+            for (int i = 1; i < renderers.Length; i++)
+            {
+                combinedBounds.Encapsulate(renderers[i].bounds);
+            }
+            pivotToBottom = instance.transform.position.y - combinedBounds.min.y;
+        }
 
-            // Katı çarpışma garantisi
+        // 2. Şimdi rampa eğimine yatır ve rampanın yüzey normali boyunca tam oturt
+        Quaternion slopeRot = Quaternion.FromToRotation(Vector3.up, bestHit.normal);
+        instance.transform.rotation = slopeRot * uprightRot;
+        instance.transform.position = bestHit.point + bestHit.normal * (pivotToBottom + ySinkOffset);
+
+        if (ensureSolidCollider)
+        {
             MeshFilter[] meshFilters = instance.GetComponentsInChildren<MeshFilter>();
             foreach (MeshFilter mf in meshFilters)
             {

@@ -11,7 +11,7 @@ GameObject:
   - component: {fileID: 3170530415796075175}
   - component: {fileID: 4599856962889926660}
   - component: {fileID: 3955932716402278945}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: grass-bushes-01
   m_TagString: Untagged
   m_Icon: {fileID: 0}

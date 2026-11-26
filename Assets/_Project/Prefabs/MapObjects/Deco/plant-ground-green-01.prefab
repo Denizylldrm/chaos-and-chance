@@ -11,7 +11,7 @@ GameObject:
   - component: {fileID: 6292424345356879591}
   - component: {fileID: 7673741060096303242}
   - component: {fileID: 1132498925800861098}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: plant-ground-green-01
   m_TagString: Untagged
   m_Icon: {fileID: 0}
