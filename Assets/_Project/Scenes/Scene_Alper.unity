@@ -4726,7 +4726,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::FoliageCullDistance
   foliageLayerName: Foliage
-  foliageRenderDistance: 60
+  foliageRenderDistance: 100
 --- !u!1 &286734098
 GameObject:
   m_ObjectHideFlags: 0
@@ -17716,7 +17716,7 @@ MonoBehaviour:
   edgeTilePrefab: {fileID: 8729189339695362428, guid: 6804cb73cd869fd468bcbdb21383344c, type: 3}
   cornerTilePrefab: {fileID: 7346985691316322266, guid: 8f6ecbcc38091124f95301869a4f4df1, type: 3}
   decorativePrefabs:
-  - {fileID: 9141205977595146340, guid: c5acccd5f1f28974ebb21808f4c78705, type: 3}
+  - {fileID: 9151176668398803444, guid: ceca690b060beb24491cd8a3b913dc5c, type: 3}
   decorationChance: 0.2
   treePrefabs:
   - {fileID: 1990800178541837824, guid: 12b8d4ba51b5a744c888c7a5c4dbcfa5, type: 3}
