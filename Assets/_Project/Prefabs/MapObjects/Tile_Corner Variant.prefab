@@ -60,6 +60,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 4597046936494685777, guid: 6804cb73cd869fd468bcbdb21383344c, type: 3}
+      propertyPath: m_CastShadows
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 4948227786351855198, guid: 6804cb73cd869fd468bcbdb21383344c, type: 3}
       propertyPath: m_Name
       value: Tile_Corner Variant

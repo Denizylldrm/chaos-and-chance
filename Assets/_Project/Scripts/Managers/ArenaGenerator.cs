@@ -646,6 +646,7 @@ public class ArenaGenerator : MonoBehaviour
                 }
             }
         }
+        OptimizeStaticMapBatching();
     }
 
     // Jackpot prefabının içinde gömülü duran 40x40m düz zemin objesini bulur ve gizler (altında zaten gerçek baseFlat var).
@@ -1140,5 +1141,67 @@ public class ArenaGenerator : MonoBehaviour
         if (x == maxIndex && z == 0) return Quaternion.Euler(0f, 90f, 0f);
         if (x == 0 && z == 0) return Quaternion.Euler(0f, 180f, 0f);
         return Quaternion.Euler(0f, 270f, 0f);
+    }
+
+    private void OptimizeStaticMapBatching()
+    {
+        int foliageLayer = LayerMask.NameToLayer("Foliage");
+        List<GameObject> staticTargets = new List<GameObject>();
+        HashSet<string> unreadableMeshes = new HashSet<string>();
+
+        MeshRenderer[] renderers = GetComponentsInChildren<MeshRenderer>(false);
+
+        foreach (MeshRenderer mr in renderers)
+        {
+            if (mr == null || !mr.enabled) continue;
+            GameObject go = mr.gameObject;
+
+            // 1. Rüzgarla sallanan çim/çiçek katmanını atla
+            if (foliageLayer != -1 && go.layer == foliageLayer) continue;
+
+            // 2. Animasyonlu, fizikli veya hareketli (Jackpot/Hologram vb.) objeleri atla
+            if (go.GetComponentInParent<Animator>() != null) continue;
+            if (go.GetComponentInParent<Rigidbody>() != null) continue;
+            if (go.name.Contains("Jackpot") || go.name.Contains("Hologram")) continue;
+
+            // 3. Rüzgar shader'ı kullanan materyalleri atla (vertex animasyonu bozulmasın)
+            bool usesWindShader = false;
+            Material[] mats = mr.sharedMaterials;
+            for (int i = 0; i < mats.Length; i++)
+            {
+                if (mats[i] != null && mats[i].shader != null &&
+                    (mats[i].shader.name.Contains("Foliage") || mats[i].shader.name.Contains("Wind")))
+                {
+                    usesWindShader = true;
+                    break;
+                }
+            }
+            if (usesWindShader) continue;
+
+            MeshFilter mf = go.GetComponent<MeshFilter>();
+            if (mf == null || mf.sharedMesh == null) continue;
+
+            // 4. Read/Write kapalıysa Unity bunu birleştiremez; hangileri olduğunu raporla
+            if (!mf.sharedMesh.isReadable)
+            {
+                unreadableMeshes.Add(mf.sharedMesh.name);
+                continue;
+            }
+
+            staticTargets.Add(go);
+        }
+
+        if (staticTargets.Count > 0)
+        {
+            StaticBatchingUtility.Combine(staticTargets.ToArray(), gameObject);
+        }
+
+        Debug.Log($"[ArenaGenerator] Static Batching tamamlandı: {staticTargets.Count} obje birleştirildi.");
+
+        if (unreadableMeshes.Count > 0)
+        {
+            Debug.LogWarning("[ArenaGenerator] Read/Write kapalı olduğu için birleştirilemeyen mesh'ler: " +
+                             string.Join(", ", unreadableMeshes));
+        }
     }
 }

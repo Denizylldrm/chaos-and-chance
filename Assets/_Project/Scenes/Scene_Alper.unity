@@ -25184,6 +25184,7 @@ GameObject:
   - component: {fileID: 1580108539}
   - component: {fileID: 1580108538}
   - component: {fileID: 1580108537}
+  - component: {fileID: 1580108540}
   m_Layer: 0
   m_Name: MapCamera
   m_TagString: Untagged
@@ -25301,6 +25302,26 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 90, y: 0, z: 0}
+--- !u!114 &1580108540
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1580108536}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 57a3978c41b1c924299b37b775a516f0, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MapCameraSnapshot
+  initialCaptureDelay: 0.25
+  fallbackSecondCaptureDelay: 10
+  hiddenTagsDuringCapture:
+  - Player1
+  - Player2
+  - Player3
+  - Player4
+  - Enemy
 --- !u!1 &1588088553
 GameObject:
   m_ObjectHideFlags: 0
@@ -26371,12 +26392,17 @@ MonoBehaviour:
   width: 400
   depth: 400
   islandDepth: 160
+  upperSlopeHeight: 32
+  outerBulge: 18
+  topInset: 4
+  upperCurvePower: 0.68
   curvePower: 0.72
   cornerRoundness: 0.55
   rockNoiseAmplitude: 10
   rockNoiseFrequency: 0.025
   noiseSeed: 42
   segmentsPerSide: 12
+  upperRings: 3
   verticalRings: 6
   uvTileSize: 40
 --- !u!23 &1633416933
