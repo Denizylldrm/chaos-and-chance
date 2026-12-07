@@ -11,7 +11,9 @@ public enum WeaponCharacterPreset
     Diver,
     Knight,
     Magician,
-    Soldier
+    Soldier,
+    Alien,
+    Magma
 }
 
 public class Weapon : MonoBehaviour
@@ -62,7 +64,7 @@ public class Weapon : MonoBehaviour
     private void Awake()
     {
         ownerStats = GetComponentInParent<PlayerStats>();
-        if (firePoint == null) firePoint = transform;
+        ResolveTrueWeaponTipFirePoint();
 
         if (autoDetectCharacterPreset)
         {
@@ -96,7 +98,11 @@ public class Weapon : MonoBehaviour
     {
         string checkName = transform.root.name.ToLowerInvariant();
 
-        if (checkName.Contains("soldier") || checkName.Contains("asker"))
+        if (checkName.Contains("magma") || checkName.Contains("pyro") || checkName.Contains("fire") || checkName.Contains("ates") || checkName.Contains("ateþ") || checkName.Contains("lav"))
+            characterPreset = WeaponCharacterPreset.Magma;
+        else if (checkName.Contains("alien") || checkName.Contains("uzay") || checkName.Contains("plazma"))
+            characterPreset = WeaponCharacterPreset.Alien;
+        else if (checkName.Contains("soldier") || checkName.Contains("asker"))
             characterPreset = WeaponCharacterPreset.Soldier;
         else if (checkName.Contains("archer") || checkName.Contains("okcu") || checkName.Contains("okçu") || checkName.Contains("bow"))
             characterPreset = WeaponCharacterPreset.Archer;
@@ -117,6 +123,102 @@ public class Weapon : MonoBehaviour
         }
     }
 
+    // Eldeki mýzraðýn/asanýn (MagicStaff_Blue vb.) gerçek ucunu bulur ve FirePoint'i otomatik olarak asanýn ucuna kilitler!
+    private void ResolveTrueWeaponTipFirePoint()
+    {
+        Transform[] allTransforms = transform.root.GetComponentsInChildren<Transform>(true);
+        Transform bestFirePoint = null;
+        Transform staffMeshTransform = null;
+        int maxDepth = -1;
+
+        for (int i = 0; i < allTransforms.Length; i++)
+        {
+            Transform t = allTransforms[i];
+            if (t == null || t == transform.root) continue;
+
+            string n = t.name.Trim();
+            if (n.IndexOf("MagicStaff", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+                n.IndexOf("Staff", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+                n.IndexOf("Spear", System.StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                if (t.GetComponent<MeshFilter>() != null || t.GetComponent<Renderer>() != null)
+                {
+                    staffMeshTransform = t;
+                }
+            }
+
+            if (n.IndexOf("FirePoint", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+                n.IndexOf("Fire_Point", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+                n.IndexOf("Muzzle", System.StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                int depth = 0;
+                Transform p = t.parent;
+                while (p != null) { depth++; p = p.parent; }
+
+                if (depth > maxDepth)
+                {
+                    maxDepth = depth;
+                    bestFirePoint = t;
+                }
+            }
+        }
+
+        // Eðer karakterde MagicStaff_Blue (Asa) varsa ve FirePoint asanýn içinde deðilse (Kök objede kalmýþsa),
+        // asanýn Mesh sýnýrlarýndan en üst ucunu (Tip) bul ve FirePoint'i doðrudan asanýn ucuna baðla!
+        if (staffMeshTransform != null && (bestFirePoint == null || !bestFirePoint.IsChildOf(staffMeshTransform)))
+        {
+            if (bestFirePoint == null)
+            {
+                GameObject fpObj = new GameObject("FirePoint_AutoStaffTip");
+                bestFirePoint = fpObj.transform;
+            }
+
+            MeshFilter mf = staffMeshTransform.GetComponent<MeshFilter>();
+            if (mf != null && mf.sharedMesh != null)
+            {
+                Bounds lb = mf.sharedMesh.bounds;
+                Vector3 localTip = lb.center;
+
+                // Asanýn en uzun eksenini tespit edip uç noktasýný hesapla
+                if (lb.extents.y >= lb.extents.x && lb.extents.y >= lb.extents.z)
+                    localTip += new Vector3(0f, lb.extents.y * 0.92f, 0f);
+                else if (lb.extents.z >= lb.extents.x && lb.extents.z >= lb.extents.y)
+                    localTip += new Vector3(0f, 0f, lb.extents.z * 0.92f);
+                else
+                    localTip += new Vector3(lb.extents.x * 0.92f, 0f, 0f);
+
+                bestFirePoint.SetParent(staffMeshTransform, false);
+                bestFirePoint.localPosition = localTip;
+                bestFirePoint.localRotation = Quaternion.identity;
+            }
+            else
+            {
+                bestFirePoint.SetParent(staffMeshTransform, true);
+            }
+        }
+
+        if (bestFirePoint != null)
+        {
+            firePoint = bestFirePoint;
+        }
+        else if (firePoint == null)
+        {
+            firePoint = transform;
+        }
+    }
+
+    private Vector3 lateResolvedMuzzlePos;
+    private int lastMuzzleResolveFrame = -1;
+
+    private void LateUpdate()
+    {
+        if (firePoint != null)
+        {
+            lateResolvedMuzzlePos = firePoint.position;
+            lastMuzzleResolveFrame = Time.frameCount;
+        }
+    }
+
     public void ApplyCharacterPreset(WeaponCharacterPreset preset)
     {
         minFireCooldown = 0.22f;
@@ -127,7 +229,6 @@ public class Weapon : MonoBehaviour
         switch (preset)
         {
             case WeaponCharacterPreset.Archaeologist:
-                // Kemik Fýrlatýcý: Dengeli ve hýzlý kemik atýþlarý
                 baseDamage = 25f;
                 baseFireCooldown = 1.8f;
                 fireRate = 2f;
@@ -137,7 +238,6 @@ public class Weapon : MonoBehaviour
                 break;
 
             case WeaponCharacterPreset.Archer:
-                // Uzun Menzilli Keskin Oklar
                 baseDamage = 28f;
                 baseFireCooldown = 1.6f;
                 fireRate = 2.2f;
@@ -147,7 +247,6 @@ public class Weapon : MonoBehaviour
                 break;
 
             case WeaponCharacterPreset.Chimpanzee:
-                // Seri Muz / Hindistan Cevizi Fýrlatýcý (En seri atýþ hýzý)
                 baseDamage = 22f;
                 baseFireCooldown = 1.35f;
                 fireRate = 2.5f;
@@ -157,7 +256,6 @@ public class Weapon : MonoBehaviour
                 break;
 
             case WeaponCharacterPreset.Diver:
-                // Aðýr Zýpkýn / Çapa: Yüksek hasar ve daha büyük mermi
                 baseDamage = 32f;
                 baseFireCooldown = 1.9f;
                 fireRate = 1.8f;
@@ -168,7 +266,6 @@ public class Weapon : MonoBehaviour
                 break;
 
             case WeaponCharacterPreset.Knight:
-                // Geniþ Kýlýç Savurma (Yakýn Dövüþ)
                 baseDamage = 36f;
                 baseFireCooldown = 1.4f;
                 fireRate = 1.5f;
@@ -179,7 +276,6 @@ public class Weapon : MonoBehaviour
                 break;
 
             case WeaponCharacterPreset.Magician:
-                // Ýkili Arkana Küresi: Doðuþtan 2 mermi birden atar!
                 baseDamage = 22f;
                 baseFireCooldown = 1.75f;
                 fireRate = 2f;
@@ -190,12 +286,31 @@ public class Weapon : MonoBehaviour
                 break;
 
             case WeaponCharacterPreset.Soldier:
-                // Aðýr Keskin Niþancý Tüfeði: Çok yüksek hasar ve mermi hýzý (4sn yerine 3sn daha akýcý baþlangýç)
                 baseDamage = 55f;
                 baseFireCooldown = 3.0f;
                 fireRate = 1.5f;
                 projectileSpeed = 45f;
                 attackRange = 35f;
+                isMeleeWeapon = false;
+                break;
+
+            case WeaponCharacterPreset.Alien:
+                 baseDamage = 30f;
+                baseFireCooldown = 1.65f;
+                fireRate = 2.0f;
+                projectileSpeed = 28f;
+                attackRange = 28f;
+                baseProjectileSize = 0.32f;
+                isMeleeWeapon = false;
+                break;
+
+            case WeaponCharacterPreset.Magma:
+                baseDamage = 24f;
+                baseFireCooldown = 1.75f;
+                fireRate = 1.9f;
+                projectileSpeed = 27f;
+                attackRange = 27f;
+                baseProjectileSize = 0.34f;
                 isMeleeWeapon = false;
                 break;
         }
@@ -482,11 +597,19 @@ public class Weapon : MonoBehaviour
     {
         if (projectilePrefab == null || IsOwnerInSafeZone()) return;
 
-        Vector3 spawnPos = firePoint != null ? firePoint.position : (transform.position + Vector3.up * 1.1f);
-        float minSpawnY = transform.position.y + 0.95f;
-        if (spawnPos.y < minSpawnY)
+        if (firePoint == null || firePoint == transform || firePoint == transform.root)
         {
-            spawnPos.y = minSpawnY;
+            ResolveTrueWeaponTipFirePoint();
+        }
+
+        Vector3 spawnPos;
+        if (firePoint != null && firePoint != transform && firePoint != transform.root)
+        {
+            spawnPos = (Time.frameCount - lastMuzzleResolveFrame <= 1) ? lateResolvedMuzzlePos : firePoint.position;
+        }
+        else
+        {
+            spawnPos = transform.position + Vector3.up * 1.15f + transform.forward * 0.45f;
         }
 
         Vector3 direction = (targetPoint - spawnPos);
@@ -507,8 +630,34 @@ public class Weapon : MonoBehaviour
             ? ObjectPoolManager.Instance.Spawn(projectilePrefab, spawnPos, rot)
             : Instantiate(projectilePrefab, spawnPos, rot);
 
+        projObj.transform.position = spawnPos;
+
         Projectile proj = projObj.GetComponent<Projectile>();
         if (proj == null) proj = projObj.AddComponent<Projectile>();
+
+        if (characterPreset == WeaponCharacterPreset.Alien)
+        {
+            proj.useChaoticSpin = false;
+            proj.flyStraightWithAxialSpin = false;
+            proj.useBlueLaserTrail = true;
+            proj.isMagmaFireProjectile = false;
+            proj.hasAreaDamage = true;
+            proj.explosionRadius = 3.2f;
+            proj.explosionDamageRatio = 0.75f;
+            proj.InflictBurnOnHit = false;
+        }
+        else if (characterPreset == WeaponCharacterPreset.Magma)
+        {
+            proj.useChaoticSpin = false;
+            proj.flyStraightWithAxialSpin = false;
+            proj.useBlueLaserTrail = false;
+            proj.isMagmaFireProjectile = true;
+            proj.hasAreaDamage = true;
+            proj.explosionRadius = 3.2f;
+            proj.explosionDamageRatio = 0.75f;
+            proj.InflictBurnOnHit = true;
+            proj.burnDuration = 1.55f; // Çok uzun sürmez, kýsa sürede vurup biter
+        }
 
         float finalDamage = baseDamage * (ownerStats != null ? ownerStats.damageMultiplier : 1f);
         float finalSize = baseProjectileSize * (ownerStats != null ? ownerStats.projectileSizeMultiplier : 1f);
@@ -517,19 +666,8 @@ public class Weapon : MonoBehaviour
 
         Enemy targetEnemy = (!isMeleeWeapon && currentTarget != null) ? currentTarget.GetComponentInParent<Enemy>() : null;
 
-       proj.SetOwner(ownerStats, bounces, targetEnemy);
+        proj.SetOwner(ownerStats, bounces, targetEnemy);
         proj.Initialize(finalDamage, projectileSpeed, finalSize, speedMult);
-
-        if (ownerStats == null || ownerStats.isLocalPlayer)
-        {
-            AudioManager.PlayWeaponAttack(characterPreset, isMeleeWeapon);
-        }
-
-        if (ownerStats != null && ownerStats.isLocalPlayer && NetworkManager.Instance != null)
-        {
-            NetworkManager.Instance.BroadcastWeaponFire(ownerStats.playerSlotIndex, spawnPos, direction, finalDamage, projectileSpeed, finalSize, speedMult, bounces);
-        }
-   
 
         if (ownerStats == null || ownerStats.isLocalPlayer)
         {
@@ -553,9 +691,41 @@ public class Weapon : MonoBehaviour
         Projectile proj = projObj.GetComponent<Projectile>();
         if (proj == null) proj = projObj.AddComponent<Projectile>();
 
+        if (characterPreset == WeaponCharacterPreset.Alien)
+        {
+            proj.useChaoticSpin = false;
+            proj.flyStraightWithAxialSpin = false;
+            proj.useBlueLaserTrail = true;
+            proj.hasAreaDamage = true;
+            proj.explosionRadius = 3.2f;
+        }
+
+        else if (characterPreset == WeaponCharacterPreset.Magma)
+        {
+            proj.useChaoticSpin = false;
+            proj.flyStraightWithAxialSpin = false;
+            proj.isMagmaFireProjectile = true;
+            proj.hasAreaDamage = true;
+            proj.explosionRadius = 2.8f;
+            proj.InflictBurnOnHit = true;
+        }
+
         proj.SetOwner(ownerStats, bounces, null, true);
         proj.Initialize(dmg, spd, size, spdMult);
     }
 
 
+    private Transform FindChildRecursive(Transform parent, string targetName)
+    {
+        if (parent == null) return null;
+        for (int i = 0; i < parent.childCount; i++)
+        {
+            Transform ch = parent.GetChild(i);
+            if (string.Equals(ch.name, targetName, System.StringComparison.OrdinalIgnoreCase))
+                return ch;
+            Transform found = FindChildRecursive(ch, targetName);
+            if (found != null) return found;
+        }
+        return null;
+    }
 }

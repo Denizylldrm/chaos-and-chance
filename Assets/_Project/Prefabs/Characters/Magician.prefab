@@ -118,13 +118,13 @@ CharacterController:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Height: 2
-  m_Radius: 0.35
+  m_Height: 3.54
+  m_Radius: 0.53
   m_SlopeLimit: 45
   m_StepOffset: 0.5
   m_SkinWidth: 0.01
   m_MinMoveDistance: 0.001
-  m_Center: {x: 0, y: 0.99, z: 0}
+  m_Center: {x: 0, y: 2.23, z: 0.06}
 --- !u!114 &1891435277291941365
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -212,6 +212,8 @@ MonoBehaviour:
   airFootPitchOffset: 8
   knockdownHeightOffset: 0.22
   knockdownFootDownPitch: 12
+  modelYawCorrection: 0
+  preserveRightHandWeaponGrip: 0
 --- !u!54 &6521585004928291554
 Rigidbody:
   m_ObjectHideFlags: 0

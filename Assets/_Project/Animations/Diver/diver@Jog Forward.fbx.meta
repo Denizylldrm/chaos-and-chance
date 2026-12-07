@@ -3,7 +3,37 @@ guid: cc80741c0f618394c90422cd584657cf
 ModelImporter:
   serializedVersion: 24600
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: bodycloth_mat
+    second: {fileID: 2100000, guid: 2c3401fd7ffa2a443821a234dd4c45a2, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: glovesandboots_mat
+    second: {fileID: 2100000, guid: 863998b8cb6db5742b55a9394c3fd6c2, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: helmetbase_mat
+    second: {fileID: 2100000, guid: 74a5a858a93c2a043857f9886819a5df, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: helmetglass_mat1
+    second: {fileID: 2100000, guid: 5c326e76e2ebf854aafd33ff485c2376, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: helmetparts_mat
+    second: {fileID: 2100000, guid: 7acea76b953569c4a9f6527d2ca3b518, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: straps_mat
+    second: {fileID: 2100000, guid: eacbfb73d924b9c4b8c13452f980361e, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

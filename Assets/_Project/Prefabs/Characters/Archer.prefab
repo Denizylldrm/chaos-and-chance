@@ -9,11 +9,11 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 2905904044460504377}
-  - component: {fileID: 8247480470690293333}
-  - component: {fileID: 3877765434935338272}
-  - component: {fileID: 8233799094074196341}
-  - component: {fileID: 8890342381605003234}
-  - component: {fileID: 6948161699033646017}
+  - component: {fileID: 8451008807890307327}
+  - component: {fileID: 5076701344779805613}
+  - component: {fileID: 808820790324370321}
+  - component: {fileID: 3811893183218715049}
+  - component: {fileID: 7321949964011626702}
   m_Layer: 0
   m_Name: Archer
   m_TagString: Player1
@@ -30,7 +30,7 @@ Transform:
   m_GameObject: {fileID: 1449859059558602148}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -0.029336324, y: -0.0000005019632, z: 14.82808}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -38,7 +38,7 @@ Transform:
   - {fileID: 8046233524426482795}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!143 &8247480470690293333
+--- !u!143 &8451008807890307327
 CharacterController:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -56,14 +56,14 @@ CharacterController:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Height: 2
-  m_Radius: 0.35
+  m_Height: 3.93
+  m_Radius: 0.81
   m_SlopeLimit: 45
   m_StepOffset: 0.5
   m_SkinWidth: 0.01
   m_MinMoveDistance: 0.001
-  m_Center: {x: 0, y: 0.99, z: 0}
---- !u!114 &3877765434935338272
+  m_Center: {x: 0, y: 2.15, z: 0}
+--- !u!114 &5076701344779805613
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -128,7 +128,7 @@ MonoBehaviour:
   eliteSpawnBonusMultiplier: 0
   enemySpeedIncreaseBonus: 0
   enemyDamageIncreaseBonus: 0
---- !u!114 &8233799094074196341
+--- !u!114 &808820790324370321
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -150,7 +150,25 @@ MonoBehaviour:
   airFootPitchOffset: 8
   knockdownHeightOffset: 0.22
   knockdownFootDownPitch: 12
---- !u!54 &8890342381605003234
+  modelYawCorrection: 0
+  preserveRightHandWeaponGrip: 0
+--- !u!114 &3811893183218715049
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1449859059558602148}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cb8405f2f396adf48b4e8e5a99ec80ef, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MountainSlideHandler
+  slideSlopeAngle: 20
+  slideSpeed: 18
+  arenaPushForce: 8
+  absoluteMaxCeilingY: 55
+--- !u!54 &7321949964011626702
 Rigidbody:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -177,22 +195,6 @@ Rigidbody:
   m_Interpolate: 0
   m_Constraints: 112
   m_CollisionDetection: 0
---- !u!114 &6948161699033646017
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1449859059558602148}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: cb8405f2f396adf48b4e8e5a99ec80ef, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::MountainSlideHandler
-  slideSlopeAngle: 20
-  slideSpeed: 18
-  arenaPushForce: 8
-  absoluteMaxCeilingY: 55
 --- !u!1 &5988409016784345914
 GameObject:
   m_ObjectHideFlags: 0

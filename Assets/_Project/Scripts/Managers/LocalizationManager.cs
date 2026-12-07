@@ -642,8 +642,11 @@ public static class LocalizationManager
             "Выносливый воин морских глубин.", "来自深海的坚韧战士。", "來自深海的堅韌戰士。", "Guerrero resistente de las profundidades.", "Guerreiro resistente das profundezas.", "深海のタフな戦士。", "심해의 강인한 전사입니다.");
 
         Reg(l, "CHAR_MAGE_NAME",
-            "Büyücü", "Magician", "Mago", "Magicien", "Magier", "Μάγος",
-            "Маг", "法师", "法師", "Mago", "Mago", "メイジ", "마법사");
+            "Sihirbaz", "Magician", "Mago", "Magicien", "Magier", "Μάγος",
+            "Маг", "魔术师", "魔術師", "Mago", "Mágico", "マジシャン", "마술사");
+        Reg(l, "CHAR_MAGE_DESC",
+            "Keskin iskambil kartları ve illüzyonlarla düşmanları yok eder.", "Destroys enemies with sharp playing cards and illusions.", "Elimina i nemici con carte affilate e illusioni.", "Anéantit les ennemis avec des cartes et des illusions.", "Vernichtet Feinde mit scharfen Spielkarten.", "Καταστρέφει τους εχθρούς με τραπουλόχαρτα.",
+            "Уничтожает врагов острыми картами.", "使用锋利的扑克牌消灭敌人。", "使用鋒利的撲克牌消滅敵人。", "Destruye a los enemigos con cartas afiladas.", "Destrói inimigos com cartas afiadas.", "鋭いトランプで敵を殲滅する。", "날카로운 카드로 적을 섬멸합니다.");
         Reg(l, "CHAR_MAGE_DESC",
             "Gizemli büyülerle düşmanları yok eder.", "Destroys enemies with arcane spells.", "Elimina i nemici con incantesimi arcani.", "Anéantit les ennemis avec des sorts.", "Vernichtet Feinde mit arkaner Magie.", "Καταστρέφει τους εχθρούς με ξόρκια.",
             "Уничтожает врагов тайной магией.", "使用奥术魔法消灭敌人。", "使用奧術魔法消滅敵人。", "Destruye a los enemigos con hechizos arcanos.", "Destrói inimigos com feitiços arcanos.", "神秘の魔法で敵を殲滅する。", "신비한 마법으로 적을 섬멸합니다.");

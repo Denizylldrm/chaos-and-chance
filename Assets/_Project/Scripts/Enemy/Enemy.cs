@@ -30,6 +30,13 @@ public class Enemy : MonoBehaviour
     public bool isTreasureGoblin = false;
     [HideInInspector] public int bossWaveNumber = 1;
 
+    [Tooltip("İstersen buraya Boss'un 2D resmini (Sprite) sürükle. Boş bırakırsan aşağıdaki 3D kamera ayarlarıyla yüzünü otomatik çeker!")]
+    public Sprite customBossPortrait;
+    [Range(0.1f, 1.2f)] public float bossPortraitHeightRatio = 0.82f;
+    [Range(0.2f, 2.5f)] public float bossPortraitDistanceMult = 0.65f;
+    [Range(-35f, 35f)] public float bossPortraitPitch = 6f;
+    [Range(-180f, 180f)] public float bossPortraitYawOffset = 0f;
+
     [Header("Kalkanlı Tank & Hazine Goblini Parametreleri")]
     [Tooltip("Kalkanlı Tank önden gelen mermi/kılıç hasarının yüzde kaçını bloklar? (0.65 = %65 Azaltır)")]
     public float frontShieldBlockMitigation = 0.65f;
@@ -97,6 +104,12 @@ public class Enemy : MonoBehaviour
     private float accumulatedPopupDamage = 0f;
     private bool accumulatedCritFlag = false;
     private float nextPopupTime = 0f;
+
+    // Magma Yanma (Burn DoT) Değişkenleri
+    private float burnRemainingTime = 0f;
+    private float burnTickTimer = 0f;
+    private float burnDamagePerTick = 0f;
+    private PlayerStats burnAttacker;
 
     private Vector3 wanderDirection = Vector3.forward;
     private float nextWanderChangeTime = 0f;
@@ -194,10 +207,12 @@ public class Enemy : MonoBehaviour
 
     private void Start()
     {
-        // Eğer EnemySpawner tarafından sonradan isElite yapıldıysa gözlerini ve rengini oluştur
-        if (isElite && !isTreasureGoblin && !isShieldedTank)
+        // Boss'ların ve kendi özel dokusu olan düşmanların orijinal rengini ASLA mora boyama!
+        if (isBoss || isTreasureGoblin || isShieldedTank) return;
+
+        if (isElite && transform.localScale.x < 1.25f)
         {
-            ApplyEliteVisualAuraAndEyes(new Color(0.75f, 0.32f, 0.88f, 1f), new Color(2.5f, 0.1f, 0.4f, 1f));
+            transform.localScale *= Random.Range(1.22f, 1.35f);
         }
     }
 
@@ -208,7 +223,7 @@ public class Enemy : MonoBehaviour
     {
         if (!enableSwarmVariation) return;
 
-        // A) Animasyon hızını ve başlangıç karesini rastgeleleştir (Senkronize robot gibi koşmasınlar!)
+        // A) Animasyon hızını ve başlangıç karesini rastgeleleştir
         if (cachedAnimator != null)
         {
             float randSpeed = Random.Range(animSpeedVariationRange.x, animSpeedVariationRange.y);
@@ -219,13 +234,11 @@ public class Enemy : MonoBehaviour
 
         if (isBoss || isTreasureGoblin || isShieldedTank) return;
 
-        // B) Boyut ve Kemik Rengi Varyasyonu
+        // B) Boyut Varyasyonu (Orijinal materyal/doku renklerini bozmadan!)
         if (isElite)
         {
             if (transform.localScale.x < 1.25f)
-                transform.localScale *= Random.Range(1.28f, 1.42f);
-
-            ApplyEliteVisualAuraAndEyes(new Color(0.75f, 0.35f, 0.85f, 1f), new Color(2.5f, 0.1f, 0.3f, 1f));
+                transform.localScale *= Random.Range(1.22f, 1.35f);
         }
         else
         {
@@ -233,8 +246,13 @@ public class Enemy : MonoBehaviour
             transform.localScale *= randScale;
             moveSpeed *= Random.Range(0.90f, 1.12f);
 
-            Color chosenBoneTint = BoneColorPalette[Random.Range(0, BoneColorPalette.Length)];
-            ApplyTintToAllRenderers(chosenBoneTint, Color.black);
+            // Sadece "skeleton / iskelet" isimli modellerde kemik tonu varyasyonu uygula; zombi ve diğer modelleri boyama!
+            string lowerName = gameObject.name.ToLowerInvariant();
+            if (lowerName.Contains("skel") || lowerName.Contains("iskelet"))
+            {
+                Color chosenBoneTint = BoneColorPalette[Random.Range(0, BoneColorPalette.Length)];
+                ApplyTintToAllRenderers(chosenBoneTint, Color.black);
+            }
         }
     }
 
@@ -350,6 +368,7 @@ public class Enemy : MonoBehaviour
         NetworkManager.UnregisterEnemy(this);
         ResetHitFlashVisuals();
         currentKnockbackVelocity = Vector3.zero;
+        burnRemainingTime = 0f;
     }
 
     private static long GetCellKey(int cx, int cz)
@@ -419,8 +438,17 @@ public class Enemy : MonoBehaviour
         armor = Mathf.Clamp(targetArmor, 0f, 350f);
         moveSpeed = Mathf.Clamp(targetSpeed, 3.2f, 9.2f);
 
-        if (attackRange < 2.4f) attackRange = 2.4f;
-        if (rb != null) rb.mass = Mathf.Max(rb.mass, 50f);
+        // DEV BOSS SALDIRI MENZİLİ: Boss'un kendi CapsuleCollider yarıçapını ölçer ve
+        // fiziksel gövdesinin 2.2 metre dışından oyuncuya rahatça vurabilmesini garanti eder!
+        float bodyRadius = 1.5f;
+        CapsuleCollider cap = GetComponent<CapsuleCollider>();
+        if (cap != null)
+        {
+            bodyRadius = cap.radius * Mathf.Max(transform.localScale.x, transform.localScale.z);
+        }
+        attackRange = Mathf.Max(attackRange, bodyRadius + 2.2f);
+
+        if (rb != null) rb.mass = Mathf.Max(rb.mass, 80f);
 
         UpdateMitingationDisplay();
     }
@@ -457,6 +485,18 @@ public class Enemy : MonoBehaviour
     private void FixedUpdate()
     {
         if (isDead || isGoblinBurrowing) return;
+
+        // FixedUpdate içinde RebuildSpatialGridIfNeeded(); satırının hemen üstüne ekle:
+        if (burnRemainingTime > 0f)
+        {
+            burnRemainingTime -= Time.fixedDeltaTime;
+            burnTickTimer -= Time.fixedDeltaTime;
+            if (burnTickTimer <= 0f)
+            {
+                burnTickTimer = 0.5f; // Saniyede 2 kez hafif yanma tiki vurur
+                ProcessBurnTickDamage();
+            }
+        }
 
         RebuildSpatialGridIfNeeded();
 
@@ -848,7 +888,32 @@ public class Enemy : MonoBehaviour
 
         if (attacker == null || attacker.isLocalPlayer)
         {
-            AudioManager.PlayEnemyHit(isCrit, blockedByFrontShield ? 50f : armor, isElite || isBoss || blockedByFrontShield);
+            // Saldıran karakter Alien veya Magma ise genel vuruş sesini (PlayEnemyHit) ÇALMA!
+            // Böylece sadece kendi özel Plazma / Magma vuruş-patlama sesleri duyulur, sesler asla çakışmaz.
+            bool isCustomHitSoundCharacter = false;
+            if (attacker != null)
+            {
+                Weapon w = attacker.GetComponentInChildren<Weapon>(true);
+                if (w != null && (w.characterPreset == WeaponCharacterPreset.Alien || w.characterPreset == WeaponCharacterPreset.Magma))
+                {
+                    isCustomHitSoundCharacter = true;
+                }
+                else
+                {
+                    string checkName = (attacker.gameObject.name + " " + (attacker.assignedCharacterData != null ? attacker.assignedCharacterData.name : "")).ToLowerInvariant();
+                    if (checkName.Contains("alien") || checkName.Contains("uzay") ||
+                        checkName.Contains("magma") || checkName.Contains("pyro") ||
+                        checkName.Contains("ates") || checkName.Contains("ateş"))
+                    {
+                        isCustomHitSoundCharacter = true;
+                    }
+                }
+            }
+
+            if (!isCustomHitSoundCharacter)
+            {
+                AudioManager.PlayEnemyHit(isCrit, blockedByFrontShield ? 50f : armor, isElite || isBoss || blockedByFrontShield);
+            }
         }
 
         if (blockedByFrontShield)
@@ -979,11 +1044,18 @@ public class Enemy : MonoBehaviour
         }
     }
 
-    private void SpawnDamagePopup(int damageValue, bool isCrit = false)
+    private void SpawnDamagePopup(int damageValue, bool isCrit = false, bool isBurn = false)
     {
         if (damagePopUpPrefab == null || damageValue <= 0) return;
 
-        Vector3 spawnPos = transform.position + Vector3.up * (isBoss ? 2.6f : 1.8f) + new Vector3(Random.Range(-0.3f, 0.3f), 0f, Random.Range(-0.3f, 0.3f));
+        float popupHeight = 1.8f;
+        if (isBoss)
+        {
+            CapsuleCollider cap = GetComponent<CapsuleCollider>();
+            popupHeight = cap != null ? Mathf.Clamp(cap.height * transform.localScale.y * 0.75f, 3.2f, 8.5f) : 4.2f;
+        }
+
+        Vector3 spawnPos = transform.position + Vector3.up * popupHeight + new Vector3(Random.Range(-0.4f, 0.4f), 0f, Random.Range(-0.4f, 0.4f));
 
         GameObject popupObj = ObjectPoolManager.Instance != null
             ? ObjectPoolManager.Instance.Spawn(damagePopUpPrefab, spawnPos, Quaternion.identity)
@@ -992,8 +1064,8 @@ public class Enemy : MonoBehaviour
         DamagePopUp popup = popupObj.GetComponent<DamagePopUp>();
         if (popup != null)
         {
-            bool showArmoredColor = isShieldedTank || armor >= 35f;
-            popup.Setup(damageValue, isCrit, showArmoredColor);
+            bool showArmoredColor = !isBurn && (isShieldedTank || armor >= 35f);
+            popup.Setup(damageValue, isCrit, showArmoredColor, isBurn);
         }
     }
 
@@ -1415,8 +1487,24 @@ public class Enemy : MonoBehaviour
     {
         if (currentTarget == null || Time.time < nextAttackTime || isTreasureGoblin) return;
 
-        float sqrDist = (currentTarget.position - transform.position).sqrMagnitude;
-        if (sqrDist <= attackRange * attackRange)
+        Vector3 myPos = transform.position;
+        Vector3 targetPos = currentTarget.position;
+
+        // Yüksekliği (Y) ayrı, yatay mesafeyi (XZ) ayrı kontrol et ki rampa veya boy farkından vuruş kaçmasın!
+        float verticalDiff = Mathf.Abs(targetPos.y - myPos.y);
+        float maxAllowedHeightDiff = isBoss ? 5.5f : (isElite ? 3.2f : 2.5f);
+        if (verticalDiff > maxAllowedHeightDiff) return;
+
+        Vector2 flatMyPos = new Vector2(myPos.x, myPos.z);
+        Vector2 flatTargetPos = new Vector2(targetPos.x, targetPos.z);
+        float flatDist = Vector2.Distance(flatMyPos, flatTargetPos);
+
+        // Düşmanın kendi scale/gövde genişliğini hesaba kat ki kendi collider'ı yüzünden menzil dışında kalmasın
+        float scaleRadiusBonus = Mathf.Max(0f, (Mathf.Max(transform.localScale.x, transform.localScale.z) - 1f) * 0.85f);
+        float minEffectiveRange = isBoss ? 3.8f : (isElite ? 2.35f : 1.95f);
+        float effectiveAttackRange = Mathf.Max(attackRange + scaleRadiusBonus, minEffectiveRange);
+
+        if (flatDist <= effectiveAttackRange)
         {
             PlayerStats targetStats = currentTargetStats != null ? currentTargetStats : currentTarget.GetComponentInParent<PlayerStats>();
             if (targetStats != null && !targetStats.IsIncapacitated && !targetStats.isInSafeZone)
@@ -1479,5 +1567,37 @@ public class Enemy : MonoBehaviour
         transform.position = newSafePos;
         transform.localScale = originalScale;
         isRepositioning = false;
+    }
+
+    public void ApplyBurnEffect(float tickDamage, float duration, PlayerStats attacker)
+    {
+        if (isDead || isGoblinBurrowing) return;
+
+        burnAttacker = attacker;
+        // Aşırı güçlü olmaması için yanma hasarı üst üste sınırsız binmez, sadece süreyi yeniler
+        burnDamagePerTick = Mathf.Max(burnDamagePerTick, Mathf.Max(2f, tickDamage));
+        if (burnRemainingTime <= 0f)
+        {
+            burnTickTimer = 0.45f;
+        }
+        burnRemainingTime = Mathf.Max(burnRemainingTime, duration);
+    }
+
+    private void ProcessBurnTickDamage()
+    {
+        if (isDead || currentHealth <= 0f) return;
+
+        float mitigation = CalculateMitigation();
+        float finalBurnDmg = Mathf.Max(1f, burnDamagePerTick * (1f - mitigation));
+        currentHealth -= finalBurnDmg;
+
+        SpawnDamagePopup(Mathf.Max(1, Mathf.RoundToInt(finalBurnDmg)), false, true);
+
+        if (currentHealth <= 0f)
+        {
+            currentHealth = 0f;
+            if (burnAttacker != null) lastAttacker = burnAttacker;
+            Die();
+        }
     }
 }
