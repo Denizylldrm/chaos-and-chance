@@ -7,6 +7,9 @@ using UnityEngine.InputSystem;
 
 public class MapManager : MonoBehaviour
 {
+    private const float MinimapMarkerSizeMultiplier = 1.25f;
+    private const float FullMapMarkerSizeMultiplier = 2f;
+
     public static MapManager Instance { get; private set; }
 
     [Header("1. Dünya Harita Boyutlarý (ArenaGenerator ile Ayný)")]
@@ -50,6 +53,10 @@ public class MapManager : MonoBehaviour
         public Transform playerTransform;
         public RectTransform fullMapDot;
         public RectTransform minimapDot;
+        public Image fullMapImage;
+        public Image minimapImage;
+        public PlayerStats playerStats;
+        public Color fallbackDotColor;
         public bool isLocalPlayer;
     }
 
@@ -194,26 +201,14 @@ public class MapManager : MonoBehaviour
         TrackedPlayer newPlayer = new TrackedPlayer
         {
             playerTransform = playerTransform,
+            playerStats = playerTransform.GetComponent<PlayerStats>(),
+            fallbackDotColor = assignedColor,
             isLocalPlayer = isLocalPlayer
         };
 
-        // 1. Büyük Harita için nokta oluþtur
-        if (fullMapIconsParent != null)
-        {
-            GameObject fullDotObj = Instantiate(playerDotPrefab, fullMapIconsParent);
-            newPlayer.fullMapDot = fullDotObj.GetComponent<RectTransform>();
-            if (fullDotObj.TryGetComponent<Image>(out Image img))
-                img.color = assignedColor;
-        }
-
-        // 2. Minimap için nokta oluþtur
-        if (minimapIconsParent != null)
-        {
-            GameObject miniDotObj = Instantiate(playerDotPrefab, minimapIconsParent);
-            newPlayer.minimapDot = miniDotObj.GetComponent<RectTransform>();
-            if (miniDotObj.TryGetComponent<Image>(out Image img))
-                img.color = assignedColor;
-        }
+        newPlayer.fullMapDot = CreatePlayerMarker(fullMapIconsParent, FullMapMarkerSizeMultiplier, out newPlayer.fullMapImage);
+        newPlayer.minimapDot = CreatePlayerMarker(minimapIconsParent, MinimapMarkerSizeMultiplier, out newPlayer.minimapImage);
+        UpdatePlayerMarkerIcons(newPlayer);
 
         if (isLocalPlayer)
         {
@@ -221,6 +216,40 @@ public class MapManager : MonoBehaviour
         }
 
         trackedPlayers.Add(newPlayer);
+    }
+
+    private RectTransform CreatePlayerMarker(RectTransform parent, float sizeMultiplier, out Image image)
+    {
+        image = null;
+        if (parent == null) return null;
+
+        GameObject marker = Instantiate(playerDotPrefab, parent);
+        if (marker.TryGetComponent(out image))
+            image.preserveAspect = true;
+
+        RectTransform rect = marker.GetComponent<RectTransform>();
+        if (rect != null)
+            rect.sizeDelta *= sizeMultiplier;
+
+        return rect;
+    }
+
+    private static void UpdatePlayerMarkerIcons(TrackedPlayer player)
+    {
+        CharacterData character = player.playerStats != null ? player.playerStats.assignedCharacterData : null;
+        Sprite icon = character != null ? character.minimapIcon : null;
+        Color tint = icon != null ? Color.white : player.fallbackDotColor;
+
+        ApplyPlayerMarkerIcon(player.fullMapImage, icon, tint);
+        ApplyPlayerMarkerIcon(player.minimapImage, icon, tint);
+    }
+
+    private static void ApplyPlayerMarkerIcon(Image image, Sprite icon, Color tint)
+    {
+        if (image == null) return;
+
+        image.overrideSprite = icon;
+        image.color = tint;
     }
 
     // Oyuncu noktalarýný hareket ettirir, gölgeyi açar ve Minimap'i oyuncuya ortalar
@@ -233,10 +262,15 @@ public class MapManager : MonoBehaviour
             TrackedPlayer tp = trackedPlayers[i];
             if (tp.playerTransform == null)
             {
+                if (tp.fullMapDot != null)
+                    Destroy(tp.fullMapDot.gameObject);
+                if (tp.minimapDot != null)
+                    Destroy(tp.minimapDot.gameObject);
                 trackedPlayers.RemoveAt(i);
                 continue;
             }
 
+            UpdatePlayerMarkerIcons(tp);
             Vector3 worldPos = tp.playerTransform.position;
 
             // Dünya koordinatýný (-200 ile +200 arasý) 0.0 ile 1.0 arasýna (UV) çevir

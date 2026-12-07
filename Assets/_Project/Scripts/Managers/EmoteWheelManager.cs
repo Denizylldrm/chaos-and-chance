@@ -1,568 +1,374 @@
-#if UNITY_EDITOR
-using UnityEditor;
-#endif
 using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
-using UnityEngine.EventSystems;
-using TMPro;
 
 [System.Serializable]
 public class DanceEmoteDefinition
 {
-    public string emoteName = "Gangnam Style";
-    public string animatorStateName = "Gangnam Style";
+    public string emoteName;
+    public string animatorStateName;
     public AnimationClip danceClip;
     public Sprite iconSprite;
-    public bool loopDance = true;
+    public bool loopDance;
 }
 
 public class EmoteWheelManager : MonoBehaviour
 {
-    public static EmoteWheelManager Instance;
-    public static bool IsWheelOpen { get; private set; } = false;
+    public static EmoteWheelManager Instance { get; private set; }
+    public static bool IsWheelOpen { get; private set; }
+    public static bool BlocksCameraLook => IsWheelOpen || closedFrame == Time.frameCount;
 
-    [Header("1. Yuvarlak Panel ve Buton Görselleri (Figma'dan Gelen PNG'ler)")]
-    public Sprite circularWheelBackgroundSprite;
-    public Sprite slotNormalSprite;
-    public Sprite slotHoverSprite;
+    private static int closedFrame = -1;
 
-    [Header("2. Yuvarlak Panel Boyut ve Esnek Yerleþim Ayarlarý")]
-    public float wheelDiameter = 540f;
-    public float buttonOrbitRadius = 186f;
-    public float centerCancelDeadzoneRadius = 68f;
+    [SerializeField] private Sprite circularWheelBackgroundSprite;
+    [SerializeField] private Sprite slotNormalSprite;
+    [SerializeField] private Sprite slotHoverSprite;
+    [SerializeField] private List<DanceEmoteDefinition> dances = new();
 
-    [Header("3. Dans Listesi (Sýnýrsýz Sayýda Ekleyebilirsin)")]
-    public List<DanceEmoteDefinition> dances = new List<DanceEmoteDefinition>();
+    private const float WheelDiameter = 540f;
+    private const float SlotOrbit = 180f;
+    private const float SlotSize = 110f;
+    private const float SlotHitRadius = 48f;
+    private const float IconSwayDistance = 6f;
+    private const float IconSwayPeriod = 1.2f;
+    private static readonly Vector2 CenterIconPosition = new(0f, 25f);
 
+    private static readonly Color PreviewColor = new(0.43f, 0.91f, 1f);
+    private readonly List<Image> slots = new();
     private RectTransform wheelRoot;
-    private TextMeshProUGUI centerTitleText;
-    private TextMeshProUGUI centerHintText;
+    private Sprite centerBackingSprite;
+    private Image centerIcon;
+    private TextMeshProUGUI centerTitle;
+    private TextMeshProUGUI centerStatus;
 
-    private readonly List<RectTransform> slotRects = new List<RectTransform>();
-    private readonly List<Image> slotBgImages = new List<Image>();
-    private readonly List<Image> slotIconImages = new List<Image>();
-
+    private PlayerMovement playbackOwner;
+    private int lastPlayedIndex = -1;
+    private int displayedIndex = -1;
+    private float swayElapsed;
+    private Vector2? openingPointerPosition;
+    private bool waitingForPointer;
     private int hoveredIndex = -1;
-    private bool emoteTriggeredThisHold = false;
-
-    private static Sprite proceduralWheelRingSprite;
-    private static Sprite proceduralSlotCircleSprite;
-
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-    private static void AutoSpawnInGameScene()
-    {
-        if (Instance != null) return;
-        if (FindFirstObjectByType<UIManager>() == null && FindFirstObjectByType<GameManager>() == null)
-            return;
-
-        GameObject go = new GameObject("EmoteWheelManager");
-        go.AddComponent<EmoteWheelManager>();
-    }
+    private int pressedIndex = -1;
+    private CursorLockMode previousCursorLock;
+    private bool previousCursorVisible;
 
     private void Awake()
     {
-        if (Instance == null)
-        {
-            Instance = this;
-        }
-        else if (Instance != this)
+        if (Instance != null)
         {
             Destroy(gameObject);
             return;
         }
 
-        IsWheelOpen = false;
-        EnsureDefaultDancesIfEmpty();
-        BuildOrRebuildCircularWheelUI();
+        Instance = this;
+        if (dances.Count == 0) return;
+
+        BuildWheel();
+    }
+
+    private void OnDisable()
+    {
+        if (Instance != this) return;
+
         SetWheelVisible(false);
     }
 
     private void OnDestroy()
     {
         if (Instance == this)
-        {
             Instance = null;
-            IsWheelOpen = false;
+
+        if (centerBackingSprite != null)
+        {
+            Destroy(centerBackingSprite.texture);
+            Destroy(centerBackingSprite);
         }
     }
 
-    [ContextMenu("Varsayýlan Tüm Danslarý Listeye Doldur")]
-    public void EnsureDefaultDancesIfEmpty()
+    private void OnApplicationFocus(bool hasFocus)
     {
-        if (dances != null && dances.Count >= 10) return;
+        if (hasFocus || Instance != this) return;
 
-        dances = new List<DanceEmoteDefinition>
-        {
-            new DanceEmoteDefinition { emoteName = "Gangnam Style", animatorStateName = "Gangnam Style", loopDance = true },
-            new DanceEmoteDefinition { emoteName = "Locking Hip Hop", animatorStateName = "Locking Hip Hop Dance", loopDance = true },
-            new DanceEmoteDefinition { emoteName = "Moonwalk", animatorStateName = "Moonwalk", loopDance = true },
-            new DanceEmoteDefinition { emoteName = "Swing Dancing", animatorStateName = "Swing Dancing", loopDance = true },
-            new DanceEmoteDefinition { emoteName = "Salsa Dancing", animatorStateName = "Salsa Dancing", loopDance = true },
-            new DanceEmoteDefinition { emoteName = "Wave Hip Hop", animatorStateName = "Wave Hip Hop Dance", loopDance = true },
-            new DanceEmoteDefinition { emoteName = "Silly Dancing", animatorStateName = "Silly Dancing", loopDance = true },
-            new DanceEmoteDefinition { emoteName = "Head Spin", animatorStateName = "Head Spin", loopDance = true },
-            new DanceEmoteDefinition { emoteName = "Robot Hip Hop", animatorStateName = "Robot Hip Hop Dance", loopDance = true },
-            new DanceEmoteDefinition { emoteName = "Samba", animatorStateName = "SambaDancing", loopDance = true }
-        };
+        SetWheelVisible(false);
     }
 
     private void Update()
     {
-        if (UIManager.IsGamePausedOrModalOpen)
-        {
-            if (IsWheelOpen)
-            {
-                hoveredIndex = -1;
-                SetWheelVisible(false);
-            }
-            return;
-        }
-
-        PlayerStats localPlayer = FindLocalPlayer();
-        if (localPlayer == null || localPlayer.IsIncapacitated)
-        {
-            if (IsWheelOpen)
-            {
-                hoveredIndex = -1;
-                SetWheelVisible(false);
-            }
-            return;
-        }
-
-        if (Input.GetKeyDown(KeyCode.T) && !IsWheelOpen)
-        {
-            hoveredIndex = -1;
-            emoteTriggeredThisHold = false;
-            BuildOrRebuildCircularWheelUI();
-            SetWheelVisible(true);
-            AudioManager.PlayUIHover();
-        }
-
-        if (IsWheelOpen)
-        {
-            UpdateRadialHoverFromMouse();
-            AnimateSlotScales();
-
-            if (Input.GetMouseButtonDown(0) && hoveredIndex >= 0 && hoveredIndex < dances.Count)
-            {
-                emoteTriggeredThisHold = true;
-                TriggerDanceAtIndex(hoveredIndex);
-                SetWheelVisible(false);
-                return;
-            }
-        }
-
-        if (Input.GetKeyUp(KeyCode.T) && IsWheelOpen)
-        {
-            int chosenIndex = hoveredIndex;
-            SetWheelVisible(false);
-
-            if (!emoteTriggeredThisHold && chosenIndex >= 0 && chosenIndex < dances.Count)
-            {
-                TriggerDanceAtIndex(chosenIndex);
-            }
-        }
-    }
-
-    private void UpdateRadialHoverFromMouse()
-    {
         if (wheelRoot == null) return;
 
-        Canvas parentCanvas = wheelRoot.GetComponentInParent<Canvas>();
-        Camera uiCam = (parentCanvas != null && parentCanvas.renderMode != RenderMode.ScreenSpaceOverlay)
-            ? parentCanvas.worldCamera
-            : null;
+        if (!IsWheelOpen && !Input.GetKeyDown(KeyCode.T)) return;
 
-        if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(wheelRoot, Input.mousePosition, uiCam, out Vector2 localMouse))
-            return;
-
-        float distFromCenter = localMouse.magnitude;
-        float maxOuterRadius = (wheelDiameter * 0.5f) + 32f;
-
-        if (distFromCenter < centerCancelDeadzoneRadius || distFromCenter > maxOuterRadius || slotRects.Count == 0)
+        PlayerStats localPlayer = FindLocalPlayer();
+        if (UIManager.IsGamePausedOrModalOpen || localPlayer == null || localPlayer.IsIncapacitated)
         {
-            SetHoveredIndex(-1);
+            SetWheelVisible(false);
             return;
         }
 
-        int closestIdx = -1;
-        float bestDist = float.MaxValue;
-        float maxSnapDist = (slotRects[0].sizeDelta.x * 0.72f);
-
-        for (int i = 0; i < slotRects.Count; i++)
+        if (!IsWheelOpen)
         {
-            if (slotRects[i] == null) continue;
-            float d = Vector2.Distance(localMouse, slotRects[i].anchoredPosition);
-            if (d <= maxSnapDist && d < bestDist)
-            {
-                bestDist = d;
-                closestIdx = i;
-            }
+            SetWheelVisible(true);
+            return;
         }
 
-        SetHoveredIndex(closestIdx);
+        PlayerMovement movement = localPlayer.GetComponent<PlayerMovement>();
+        UpdatePointer(Input.mousePosition, Input.GetMouseButtonDown(0), Input.GetMouseButtonUp(0));
+        if (!IsWheelOpen) return;
+        if (!Input.GetKey(KeyCode.T))
+        {
+            SetWheelVisible(false);
+            return;
+        }
+
+        RefreshCenter(movement);
     }
 
-    private void SetHoveredIndex(int newIndex)
+    private void UpdatePointer(Vector2 screenPosition, bool pressed, bool released)
     {
-        if (hoveredIndex == newIndex) return;
-        hoveredIndex = newIndex;
+        if (waitingForPointer)
+        {
+            // Use the first position after unlocking, in case Unity restores an old cursor position.
+            openingPointerPosition ??= screenPosition;
+            if (!pressed && screenPosition == openingPointerPosition.Value) return;
+            waitingForPointer = false;
+        }
 
-        if (hoveredIndex >= 0 && hoveredIndex < dances.Count)
+        int newHover = GetSlotAt(screenPosition);
+        if (newHover != hoveredIndex)
         {
-            AudioManager.PlayUIHover();
-            if (centerTitleText != null)
-            {
-                LocalizationManager.EnsureFontSupportForText(centerTitleText);
-                centerTitleText.text = dances[hoveredIndex].emoteName.ToUpperInvariant();
-                centerTitleText.color = new Color(0.28f, 0.92f, 1.0f, 1f);
-            }
-            if (centerHintText != null)
-            {
-                centerHintText.text = LocalizationManager.CurrentLanguage == "TR" ? "T'YÝ BIRAK" : "RELEASE T";
-            }
+            hoveredIndex = newHover;
+            RefreshSlotSprites();
+            if (hoveredIndex >= 0) AudioManager.PlayUIHover();
         }
-        else
-        {
-            if (centerTitleText != null)
-            {
-                centerTitleText.text = LocalizationManager.CurrentLanguage == "TR" ? "DANS SEÇ" : "EMOTES";
-                centerTitleText.color = new Color(0.75f, 0.82f, 0.90f, 1f);
-            }
-            if (centerHintText != null)
-            {
-                centerHintText.text = LocalizationManager.CurrentLanguage == "TR" ? "ÝPTAL" : "CANCEL";
-            }
-        }
+
+        if (pressed) pressedIndex = hoveredIndex;
+        if (!released) return;
+
+        int clickedIndex = pressedIndex;
+        pressedIndex = -1;
+        if (clickedIndex < 0 || clickedIndex != hoveredIndex) return;
+
+        SetWheelVisible(false);
+        TriggerDanceAtIndex(clickedIndex);
     }
 
-    private void AnimateSlotScales()
+    private int GetSlotAt(Vector2 screenPosition)
     {
-        for (int i = 0; i < slotRects.Count; i++)
+        if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(wheelRoot, screenPosition, null, out Vector2 point))
+            return -1;
+
+        for (int i = 0; i < slots.Count; i++)
         {
-            if (slotRects[i] == null) continue;
-            bool isHovered = (i == hoveredIndex);
-
-            float targetScale = isHovered ? 1.15f : 1.0f;
-            slotRects[i].localScale = Vector3.Lerp(slotRects[i].localScale, Vector3.one * targetScale, Time.unscaledDeltaTime * 18f);
-
-            if (i < slotBgImages.Count && slotBgImages[i] != null)
-            {
-                if (slotHoverSprite != null && slotNormalSprite != null)
-                {
-                    slotBgImages[i].sprite = isHovered ? slotHoverSprite : slotNormalSprite;
-                    slotBgImages[i].color = Color.white;
-                }
-                else
-                {
-                    slotBgImages[i].color = isHovered
-                        ? new Color(0.22f, 0.88f, 1.00f, 1f)
-                        : new Color(0.85f, 0.90f, 0.95f, 0.92f);
-                }
-            }
+            Vector2 offset = point - slots[i].rectTransform.anchoredPosition;
+            if (offset.sqrMagnitude <= SlotHitRadius * SlotHitRadius)
+                return i;
         }
+        return -1;
+    }
+
+    private void RefreshSlotSprites()
+    {
+        for (int i = 0; i < slots.Count; i++)
+            slots[i].sprite = i == hoveredIndex ? slotHoverSprite : slotNormalSprite;
+    }
+
+    private void RefreshCenter(PlayerMovement movement)
+    {
+        int index = hoveredIndex;
+        if (index != displayedIndex)
+        {
+            displayedIndex = index;
+            centerIcon.sprite = index >= 0 ? dances[index].iconSprite : null;
+            centerIcon.enabled = centerIcon.sprite != null;
+            centerTitle.text = index >= 0 ? dances[index].emoteName.ToUpperInvariant() : string.Empty;
+            ResetIconSway();
+        }
+
+        if (index < 0)
+        {
+            centerStatus.text = string.Empty;
+            return;
+        }
+
+        bool playing = index == lastPlayedIndex && movement != null && movement == playbackOwner && movement.IsDancing;
+        centerTitle.color = playing ? Color.white : PreviewColor;
+        centerStatus.text = playing ? string.Empty : "CLICK TO EQUIP";
+
+        const float radiansPerSecond = 2f * Mathf.PI / IconSwayPeriod;
+        float offset = Mathf.Sin(swayElapsed * radiansPerSecond) * IconSwayDistance;
+        centerIcon.rectTransform.anchoredPosition = CenterIconPosition + Vector2.right * offset;
+        swayElapsed = (swayElapsed + Time.unscaledDeltaTime) % IconSwayPeriod;
+    }
+
+    private void ResetIconSway()
+    {
+        swayElapsed = 0f;
+        centerIcon.rectTransform.anchoredPosition = CenterIconPosition;
     }
 
     public void TriggerDanceAtIndex(int index)
     {
-        if (dances == null || index < 0 || index >= dances.Count) return;
+        if (index < 0 || index >= dances.Count) return;
 
         PlayerStats localPlayer = FindLocalPlayer();
         if (localPlayer == null || localPlayer.IsIncapacitated) return;
 
+        PlayerMovement movement = localPlayer.GetComponent<PlayerMovement>();
         DanceEmoteDefinition chosen = dances[index];
-        PlayerMovement pm = localPlayer.GetComponent<PlayerMovement>();
-        if (pm != null)
-        {
-            pm.PlayDanceEmote(chosen.animatorStateName, chosen.danceClip, chosen.loopDance);
-        }
+        if (movement == null || !movement.PlayDanceEmote(chosen.animatorStateName, chosen.danceClip, chosen.loopDance))
+            return;
+
+        playbackOwner = movement;
+        lastPlayedIndex = index;
 
         if (NetworkManager.Instance != null && GameSessionManager.Instance != null && GameSessionManager.Instance.isMultiplayer)
-        {
             NetworkManager.Instance.BroadcastEmotePlayed(localPlayer.playerSlotIndex, index);
-        }
     }
 
     public void PlayRemotePlayerDance(int slotIndex, int danceIndex)
     {
-        if (dances == null || danceIndex < 0 || danceIndex >= dances.Count) return;
+        if (danceIndex < 0 || danceIndex >= dances.Count) return;
 
-        for (int i = 0; i < PlayerStats.ActivePlayers.Count; i++)
+        foreach (PlayerStats player in PlayerStats.ActivePlayers)
         {
-            PlayerStats p = PlayerStats.ActivePlayers[i];
-            if (p != null && p.playerSlotIndex == slotIndex && !p.isLocalPlayer)
-            {
-                PlayerMovement pm = p.GetComponent<PlayerMovement>();
-                if (pm != null)
-                {
-                    DanceEmoteDefinition chosen = dances[danceIndex];
-                    pm.PlayDanceEmote(chosen.animatorStateName, chosen.danceClip, chosen.loopDance);
-                }
-                break;
-            }
+            if (player == null || player.playerSlotIndex != slotIndex || player.isLocalPlayer) continue;
+
+            DanceEmoteDefinition chosen = dances[danceIndex];
+            player.GetComponent<PlayerMovement>()?.PlayDanceEmote(chosen.animatorStateName, chosen.danceClip, chosen.loopDance);
+            return;
         }
     }
 
     private void SetWheelVisible(bool visible)
     {
+        if (visible == IsWheelOpen) return;
+
         IsWheelOpen = visible;
-        if (wheelRoot != null)
+        if (!visible) closedFrame = Time.frameCount;
+        if (wheelRoot != null) wheelRoot.gameObject.SetActive(visible);
+        hoveredIndex = -1;
+        pressedIndex = -1;
+        openingPointerPosition = null;
+        waitingForPointer = visible;
+        RefreshSlotSprites();
+        RefreshCenter(null);
+        ResetIconSway();
+
+        if (visible)
         {
-            wheelRoot.gameObject.SetActive(visible);
-            if (visible)
-            {
-                UIJuiceAnimator.AnimatePanelOpen(wheelRoot.gameObject);
-            }
+            previousCursorLock = Cursor.lockState;
+            previousCursorVisible = Cursor.visible;
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+            AudioManager.PlayUIHover();
         }
-
-        if (!UIManager.IsGamePausedOrModalOpen)
+        else if (!UIManager.IsGamePausedOrModalOpen)
         {
-            Cursor.lockState = visible ? CursorLockMode.None : CursorLockMode.Locked;
-            Cursor.visible = visible;
-        }
-    }
-
-    [ContextMenu("Yuvarlak Dans Panelini Sýnýrsýz Esnek Modda Oluþtur")]
-    public void BuildOrRebuildCircularWheelUI()
-    {
-        EnsureDefaultDancesIfEmpty();
-
-        Canvas targetCanvas = FindMainHudCanvas();
-        if (targetCanvas == null) return;
-
-        Transform existing = targetCanvas.transform.Find("EmoteWheel_CircularPanel");
-        if (existing != null)
-        {
-            if (Application.isPlaying) Destroy(existing.gameObject);
-            else DestroyImmediate(existing.gameObject);
-        }
-
-        GameObject rootObj = new GameObject("EmoteWheel_CircularPanel", typeof(RectTransform), typeof(Image));
-        rootObj.transform.SetParent(targetCanvas.transform, false);
-        wheelRoot = rootObj.GetComponent<RectTransform>();
-        wheelRoot.anchorMin = new Vector2(0.5f, 0.5f);
-        wheelRoot.anchorMax = new Vector2(0.5f, 0.5f);
-        wheelRoot.pivot = new Vector2(0.5f, 0.5f);
-        wheelRoot.anchoredPosition = Vector2.zero;
-        wheelRoot.sizeDelta = new Vector2(wheelDiameter, wheelDiameter);
-
-        Image wheelBg = rootObj.GetComponent<Image>();
-        wheelBg.sprite = circularWheelBackgroundSprite != null ? circularWheelBackgroundSprite : GetOrCreateProceduralWheelSprite();
-        wheelBg.color = Color.white;
-        wheelBg.raycastTarget = false;
-
-        GameObject centerLabelObj = new GameObject("CenterEmoteTitle", typeof(RectTransform), typeof(TextMeshProUGUI));
-        centerLabelObj.transform.SetParent(wheelRoot, false);
-        RectTransform ctRT = centerLabelObj.GetComponent<RectTransform>();
-        ctRT.anchoredPosition = new Vector2(0f, 10f);
-        ctRT.sizeDelta = new Vector2(145f, 36f);
-        centerTitleText = centerLabelObj.GetComponent<TextMeshProUGUI>();
-        LocalizationManager.EnsureFontSupportForText(centerTitleText);
-        centerTitleText.fontSize = 15f;
-        centerTitleText.fontStyle = FontStyles.Bold;
-        centerTitleText.alignment = TextAlignmentOptions.Center;
-        centerTitleText.color = new Color(0.75f, 0.82f, 0.90f, 1f);
-        centerTitleText.text = "DANS SEÇ";
-        centerTitleText.raycastTarget = false;
-
-        GameObject centerHintObj = new GameObject("CenterEmoteHint", typeof(RectTransform), typeof(TextMeshProUGUI));
-        centerHintObj.transform.SetParent(wheelRoot, false);
-        RectTransform chRT = centerHintObj.GetComponent<RectTransform>();
-        chRT.anchoredPosition = new Vector2(0f, -14f);
-        chRT.sizeDelta = new Vector2(130f, 24f);
-        centerHintText = centerHintObj.GetComponent<TextMeshProUGUI>();
-        LocalizationManager.EnsureFontSupportForText(centerHintText);
-        centerHintText.fontSize = 11.5f;
-        centerHintText.fontStyle = FontStyles.Bold;
-        centerHintText.alignment = TextAlignmentOptions.Center;
-        centerHintText.color = new Color(0.55f, 0.65f, 0.75f, 0.9f);
-        centerHintText.text = "ÝPTAL";
-        centerHintText.raycastTarget = false;
-
-        slotRects.Clear();
-        slotBgImages.Clear();
-        slotIconImages.Clear();
-
-        int count = Mathf.Max(1, dances.Count);
-        float angleStep = 360f / count;
-
-        // DANS SAYISI ARTTIKÇA BUTONLARI AKILLICA KÜÇÜLTEN DÝNAMÝK FORMÜL (Sýnýrsýz Sýðdýrma Garantisi)
-        float dynamicOrbit = count > 8 ? Mathf.Max(145f, buttonOrbitRadius - ((count - 8) * 4.5f)) : buttonOrbitRadius;
-        float btnSize = count > 8 ? Mathf.Clamp(540f / count + 12f, 52f, 88f) : Mathf.Clamp(580f / count, 72f, 102f);
-
-        for (int i = 0; i < count; i++)
-        {
-            float angleDeg = 90f - (i * angleStep);
-            float rad = angleDeg * Mathf.Deg2Rad;
-            Vector2 pos = new Vector2(Mathf.Cos(rad) * dynamicOrbit, Mathf.Sin(rad) * dynamicOrbit);
-
-            GameObject slotObj = new GameObject($"EmoteSlot_{i + 1}_{dances[i].emoteName}", typeof(RectTransform), typeof(Image), typeof(Button));
-            slotObj.transform.SetParent(wheelRoot, false);
-            RectTransform sRT = slotObj.GetComponent<RectTransform>();
-            sRT.anchoredPosition = pos;
-            sRT.sizeDelta = new Vector2(btnSize, btnSize);
-
-            Image slotBg = slotObj.GetComponent<Image>();
-            slotBg.sprite = slotNormalSprite != null ? slotNormalSprite : GetOrCreateProceduralSlotSprite();
-            slotBg.color = new Color(0.85f, 0.90f, 0.95f, 0.92f);
-
-            int capturedIdx = i;
-            Button btn = slotObj.GetComponent<Button>();
-            btn.targetGraphic = slotBg;
-            btn.transition = Selectable.Transition.None;
-            btn.onClick.AddListener(() =>
-            {
-                emoteTriggeredThisHold = true;
-                TriggerDanceAtIndex(capturedIdx);
-                SetWheelVisible(false);
-            });
-
-            GameObject iconObj = new GameObject("DanceIcon", typeof(RectTransform), typeof(Image));
-            iconObj.transform.SetParent(slotObj.transform, false);
-            RectTransform icRT = iconObj.GetComponent<RectTransform>();
-            icRT.anchorMin = new Vector2(0.14f, 0.14f);
-            icRT.anchorMax = new Vector2(0.86f, 0.86f);
-            icRT.offsetMin = Vector2.zero;
-            icRT.offsetMax = Vector2.zero;
-
-            Image iconImg = iconObj.GetComponent<Image>();
-            iconImg.preserveAspect = true;
-            iconImg.raycastTarget = false;
-            if (dances[i].iconSprite != null)
-            {
-                iconImg.sprite = dances[i].iconSprite;
-                iconImg.color = Color.white;
-            }
-            else
-            {
-                iconImg.color = new Color(1f, 1f, 1f, 0f);
-            }
-
-            if (dances[i].iconSprite == null)
-            {
-                GameObject lblObj = new GameObject("FallbackLabel", typeof(RectTransform), typeof(TextMeshProUGUI));
-                lblObj.transform.SetParent(slotObj.transform, false);
-                RectTransform lRT = lblObj.GetComponent<RectTransform>();
-                lRT.anchorMin = new Vector2(0.08f, 0.08f);
-                lRT.anchorMax = new Vector2(0.92f, 0.92f);
-                lRT.offsetMin = Vector2.zero;
-                lRT.offsetMax = Vector2.zero;
-
-                TextMeshProUGUI lbl = lblObj.GetComponent<TextMeshProUGUI>();
-                LocalizationManager.EnsureFontSupportForText(lbl);
-                lbl.text = dances[i].emoteName;
-                lbl.fontSize = count > 10 ? 9.5f : 12f;
-                lbl.fontStyle = FontStyles.Bold;
-                lbl.alignment = TextAlignmentOptions.Center;
-                lbl.color = Color.white;
-                lbl.raycastTarget = false;
-            }
-
-            slotRects.Add(sRT);
-            slotBgImages.Add(slotBg);
-            slotIconImages.Add(iconImg);
+            Cursor.lockState = previousCursorLock;
+            Cursor.visible = previousCursorVisible;
         }
     }
 
-    private Canvas FindMainHudCanvas()
+    private void BuildWheel()
     {
-        UIManager ui = FindFirstObjectByType<UIManager>();
-        if (ui != null)
-        {
-            Canvas c = ui.GetComponentInParent<Canvas>();
-            if (c != null && c.renderMode != RenderMode.WorldSpace) return c;
-        }
+        GameObject canvasObject = new("Emote Wheel Canvas", typeof(Canvas), typeof(CanvasScaler));
+        canvasObject.transform.SetParent(transform, false);
+        Canvas canvas = canvasObject.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 20;
+        CanvasScaler scaler = canvasObject.GetComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920f, 1080f);
+        scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
 
-        Canvas[] canvases = FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-        for (int i = 0; i < canvases.Length; i++)
+        GameObject panel = new("Emote Wheel", typeof(RectTransform));
+        panel.transform.SetParent(canvasObject.transform, false);
+        panel.SetActive(false);
+        panel.AddComponent<UIPanelPopAnimator>();
+        wheelRoot = panel.GetComponent<RectTransform>();
+
+        centerBackingSprite = CreateCenterBacking();
+        AddImage(wheelRoot, "Center Backing", centerBackingSprite, Vector2.zero, Vector2.one * 229f);
+        AddImage(wheelRoot, "Wheel Base", circularWheelBackgroundSprite, Vector2.zero, Vector2.one * WheelDiameter);
+        centerIcon = AddImage(wheelRoot, "Preview Icon", null, CenterIconPosition, Vector2.one * 89f);
+        centerIcon.enabled = false;
+        centerTitle = AddCenterText(wheelRoot, "Emote Name", -36f, 26f);
+        centerStatus = AddCenterText(wheelRoot, "Emote Status", -62f, 13f);
+        centerStatus.color = new Color(0.63f, 0.80f, 0.88f);
+
+        for (int i = 0; i < dances.Count; i++)
         {
-            if (canvases[i] != null && canvases[i].isRootCanvas && canvases[i].renderMode != RenderMode.WorldSpace && !canvases[i].name.Contains("Jackpot"))
-                return canvases[i];
+            float angle = Mathf.PI / 2f - i * (2f * Mathf.PI / dances.Count);
+            Vector2 position = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * SlotOrbit;
+            DanceEmoteDefinition dance = dances[i];
+            Image slot = AddImage(wheelRoot, dance.emoteName, slotNormalSprite, position, Vector2.one * SlotSize);
+            AddImage(slot.transform, "Dance Icon", dance.iconSprite, Vector2.zero, Vector2.one * 60f);
+            slots.Add(slot);
+        }
+    }
+
+    private static TextMeshProUGUI AddCenterText(Transform parent, string objectName, float y, float fontSize)
+    {
+        GameObject label = new(objectName, typeof(RectTransform), typeof(TextMeshProUGUI));
+        label.transform.SetParent(parent, false);
+        RectTransform rect = label.GetComponent<RectTransform>();
+        rect.anchoredPosition = new Vector2(0f, y);
+        rect.sizeDelta = new Vector2(170f, 26f);
+
+        TextMeshProUGUI text = label.GetComponent<TextMeshProUGUI>();
+        LocalizationManager.EnsureFontSupportForText(text);
+        text.alignment = TextAlignmentOptions.Center;
+        text.fontStyle = FontStyles.Bold;
+        text.fontSize = fontSize;
+        text.enableAutoSizing = true;
+        text.fontSizeMin = fontSize * 0.68f;
+        text.fontSizeMax = fontSize;
+        text.textWrappingMode = TextWrappingModes.NoWrap;
+        text.raycastTarget = false;
+        return text;
+    }
+
+    private static Image AddImage(Transform parent, string objectName, Sprite sprite, Vector2 position, Vector2 size)
+    {
+        GameObject child = new(objectName, typeof(RectTransform), typeof(Image));
+        child.transform.SetParent(parent, false);
+        Image image = child.GetComponent<Image>();
+        image.rectTransform.anchoredPosition = position;
+        image.rectTransform.sizeDelta = size;
+        image.sprite = sprite;
+        image.preserveAspect = true;
+        image.raycastTarget = false;
+        return image;
+    }
+
+    // The supplied wheel art leaves the center transparent.
+    private static Sprite CreateCenterBacking()
+    {
+        const int size = 128;
+        const float radius = (size - 1) * 0.5f;
+        Texture2D texture = new(size, size, TextureFormat.RGBA32, false);
+        texture.wrapMode = TextureWrapMode.Clamp;
+        Color[] pixels = new Color[size * size];
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                float distance = new Vector2(x - radius, y - radius).magnitude;
+                pixels[y * size + x] = new Color(0.035f, 0.06f, 0.09f, Mathf.Clamp01(radius - distance));
+            }
+        }
+        texture.SetPixels(pixels);
+        texture.Apply(false, true);
+        return Sprite.Create(texture, new Rect(0, 0, size, size), Vector2.one * 0.5f);
+    }
+
+    private static PlayerStats FindLocalPlayer()
+    {
+        foreach (PlayerStats player in PlayerStats.ActivePlayers)
+        {
+            if (player != null && player.isLocalPlayer) return player;
         }
         return null;
-    }
-
-    private PlayerStats FindLocalPlayer()
-    {
-        for (int i = 0; i < PlayerStats.ActivePlayers.Count; i++)
-        {
-            PlayerStats p = PlayerStats.ActivePlayers[i];
-            if (p != null && p.isLocalPlayer) return p;
-        }
-        return null;
-    }
-
-    private static Sprite GetOrCreateProceduralWheelSprite()
-    {
-        if (proceduralWheelRingSprite != null) return proceduralWheelRingSprite;
-
-        int res = 512;
-        Texture2D tex = new Texture2D(res, res, TextureFormat.RGBA32, false);
-        tex.filterMode = FilterMode.Bilinear;
-        float center = (res - 1) * 0.5f;
-        float outerR = center - 4f;
-        float innerR = center * 0.27f;
-
-        Color clear = new Color(0f, 0f, 0f, 0f);
-        Color darkSlate = new Color(0.07f, 0.10f, 0.15f, 0.90f);
-        Color tealBorder = new Color(0.16f, 0.82f, 0.96f, 0.95f);
-        Color darkInk = new Color(0.02f, 0.03f, 0.05f, 1f);
-
-        for (int y = 0; y < res; y++)
-        {
-            for (int x = 0; x < res; x++)
-            {
-                float d = Vector2.Distance(new Vector2(x, y), new Vector2(center, center));
-                if (d > outerR || d < innerR)
-                {
-                    tex.SetPixel(x, y, clear);
-                }
-                else if (d > outerR - 4f || d < innerR + 3f)
-                {
-                    tex.SetPixel(x, y, darkInk);
-                }
-                else if (d > outerR - 10f || d < innerR + 8f)
-                {
-                    tex.SetPixel(x, y, tealBorder);
-                }
-                else
-                {
-                    tex.SetPixel(x, y, darkSlate);
-                }
-            }
-        }
-        tex.Apply();
-        proceduralWheelRingSprite = Sprite.Create(tex, new Rect(0, 0, res, res), new Vector2(0.5f, 0.5f));
-        return proceduralWheelRingSprite;
-    }
-
-    private static Sprite GetOrCreateProceduralSlotSprite()
-    {
-        if (proceduralSlotCircleSprite != null) return proceduralSlotCircleSprite;
-
-        int res = 128;
-        Texture2D tex = new Texture2D(res, res, TextureFormat.RGBA32, false);
-        tex.filterMode = FilterMode.Bilinear;
-        float center = (res - 1) * 0.5f;
-        float outerR = center - 2f;
-
-        Color clear = new Color(0f, 0f, 0f, 0f);
-        Color innerBg = new Color(0.11f, 0.16f, 0.23f, 0.96f);
-        Color rim = new Color(0.24f, 0.78f, 0.94f, 1f);
-
-        for (int y = 0; y < res; y++)
-        {
-            for (int x = 0; x < res; x++)
-            {
-                float d = Vector2.Distance(new Vector2(x, y), new Vector2(center, center));
-                if (d > outerR) tex.SetPixel(x, y, clear);
-                else if (d > outerR - 5f) tex.SetPixel(x, y, rim);
-                else tex.SetPixel(x, y, innerBg);
-            }
-        }
-        tex.Apply();
-        proceduralSlotCircleSprite = Sprite.Create(tex, new Rect(0, 0, res, res), new Vector2(0.5f, 0.5f));
-        return proceduralSlotCircleSprite;
     }
 }

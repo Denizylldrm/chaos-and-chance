@@ -134,7 +134,7 @@ public class CameraController : MonoBehaviour
 
         bool isManualAim = GameSettingsManager.IsManualAim;
 
-        if (!EmoteWheelManager.IsWheelOpen)
+        if (!EmoteWheelManager.BlocksCameraLook)
         {
             yaw += Input.GetAxis("Mouse X") * mouseSensitivity;
             pitch -= Input.GetAxis("Mouse Y") * mouseSensitivity;

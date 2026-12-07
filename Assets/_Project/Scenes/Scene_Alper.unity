@@ -16239,12 +16239,12 @@ GameObject:
   - component: {fileID: 1062272502}
   - component: {fileID: 1062272501}
   m_Layer: 5
-  m_Name: SafeZoneTimer
+  m_Name: SafeZoneTimer_Text
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &1062272500
 RectTransform:
   m_ObjectHideFlags: 0
@@ -16284,7 +16284,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: New Text
+  m_text: ''
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 3fd25c12617ecf0408099edc479a6e1f, type: 2}
   m_sharedMaterial: {fileID: 5036231334352983108, guid: 3fd25c12617ecf0408099edc479a6e1f, type: 2}
@@ -35072,6 +35072,19 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2144754559}
   m_CullTransparentMesh: 1
+--- !u!1001 &5740781469147116851
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications: []
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 4dd231215b404086ad3b5f29b68bdf5d, type: 3}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
@@ -35086,3 +35099,4 @@ SceneRoots:
   - {fileID: 865188789}
   - {fileID: 286398146}
   - {fileID: 1633416931}
+  - {fileID: 5740781469147116851}

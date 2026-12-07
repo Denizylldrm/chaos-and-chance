@@ -26,6 +26,7 @@ public class CharacterData : ScriptableObject
 
     [Header("Referanslar")]
     public GameObject characterPrefab;
+    public Sprite minimapIcon;
 
     [Header("Lobi Vitrin ve Çerçeve Ayarlarý")]
     public Sprite characterIcon;
@@ -44,6 +45,13 @@ public class CharacterData : ScriptableObject
 
     public string GetLocalizedName()
     {
+        if (!string.IsNullOrEmpty(characterNameKey))
+        {
+            string localizedName = LocalizationManager.Get(characterNameKey);
+            if (localizedName != characterNameKey)
+                return localizedName;
+        }
+
         string lower = (characterName + " " + name).ToLowerInvariant();
         string keyLower = characterNameKey != null ? characterNameKey.ToLowerInvariant() : "";
 
@@ -51,7 +59,7 @@ public class CharacterData : ScriptableObject
             return LocalizationManager.CurrentLanguage == "TR" ? "Magma Elçisi" : "Magma Envoy";
         if (lower.Contains("alien") || lower.Contains("uzay") || keyLower.Contains("alien"))
             return LocalizationManager.CurrentLanguage == "TR" ? "Plazma Elçisi (Alien)" : "Plasma Envoy (Alien)";
-        if (lower.Contains("arkeolog") || lower.Contains("archaeolog") || lower.Contains("arcaeolog") || keyLower.Contains("arch"))
+        if (lower.Contains("arkeolog") || lower.Contains("archaeolog") || lower.Contains("arcaeolog"))
             return LocalizationManager.Get("CHAR_ARCH_NAME");
         if (lower.Contains("archer") || lower.Contains("okcu") || lower.Contains("okçu") || lower.Contains("bow"))
             return LocalizationManager.Get("CHAR_ARCHER_NAME");
@@ -65,9 +73,6 @@ public class CharacterData : ScriptableObject
             return LocalizationManager.Get("CHAR_MAGE_NAME");
         if (lower.Contains("soldier") || lower.Contains("asker"))
             return LocalizationManager.Get("CHAR_SOLDIER_NAME");
-
-        if (!string.IsNullOrEmpty(characterNameKey))
-            return LocalizationManager.Get(characterNameKey);
 
         return characterName;
     }

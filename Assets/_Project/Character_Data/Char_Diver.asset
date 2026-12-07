@@ -23,6 +23,7 @@ MonoBehaviour:
   baseDamageMultiplier: 1
   startingWeaponPrefab: {fileID: 529931861741233294, guid: 9c340b05786e7f64fb29bc57ef1aa6fe, type: 3}
   characterPrefab: {fileID: 94707367058355664, guid: 85bce6a62a4f69745ae8649057648d5e, type: 3}
+  minimapIcon: {fileID: 8213591309607763037, guid: cfc7c4037c0edbc42b5793878ad0f896, type: 3}
   characterIcon: {fileID: 0}
   previewPositionOffset: {x: 0, y: 0, z: 0}
   previewScale: 1

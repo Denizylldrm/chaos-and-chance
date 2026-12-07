@@ -7618,12 +7618,12 @@ GameObject:
   - component: {fileID: 472665268}
   - component: {fileID: 472665267}
   m_Layer: 5
-  m_Name: SafeZoneTimer
+  m_Name: SafeZoneTimer_Text
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!114 &472665267
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -7644,7 +7644,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: New Text
+  m_text: ''
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 3fd25c12617ecf0408099edc479a6e1f, type: 2}
   m_sharedMaterial: {fileID: 5036231334352983108, guid: 3fd25c12617ecf0408099edc479a6e1f, type: 2}
@@ -18846,107 +18846,6 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &1238648446
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1238648448}
-  - component: {fileID: 1238648447}
-  m_Layer: 0
-  m_Name: EmoteWheelManager
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!114 &1238648447
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1238648446}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: a28d1e2e95a029449aa94bf6b8ad66b9, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::EmoteWheelManager
-  circularWheelBackgroundSprite: {fileID: 21300000, guid: 482d542af6d20284e8a0748015d74276, type: 3}
-  slotNormalSprite: {fileID: 21300000, guid: d58ec451c90a94044bc489f0ffbc4f49, type: 3}
-  slotHoverSprite: {fileID: 21300000, guid: 12df6f8750744ee43af73a9c2c3b9a61, type: 3}
-  wheelDiameter: 540
-  buttonOrbitRadius: 186
-  centerCancelDeadzoneRadius: 68
-  dances:
-  - emoteName: Gangnam Style
-    animatorStateName: 
-    danceClip: {fileID: -203655887218126122, guid: 843c394e576aa344bb946888e4f02b82, type: 3}
-    iconSprite: {fileID: 21300000, guid: da3766bf552a3e844af6449bd5f025ad, type: 3}
-    loopDance: 0
-  - emoteName: Head Spin
-    animatorStateName: 
-    danceClip: {fileID: -623603649343465320, guid: aec146e9f9058d14196b59f0d3ee5469, type: 3}
-    iconSprite: {fileID: 21300000, guid: 6ad42c62aafc54149a941562da168e88, type: 3}
-    loopDance: 0
-  - emoteName: Lockin Hip Hop
-    animatorStateName: 
-    danceClip: {fileID: -203655887218126122, guid: a3eccd052fe236649bc3b362a8d164a2, type: 3}
-    iconSprite: {fileID: 21300000, guid: 98ba0d1e289f84d4da468545ca7a1f6a, type: 3}
-    loopDance: 0
-  - emoteName: Moon Walk
-    animatorStateName: 
-    danceClip: {fileID: -203655887218126122, guid: 69358b311c172024a852ce969770cfcf, type: 3}
-    iconSprite: {fileID: 21300000, guid: bd75c8c5d01ed9847bba6837eb46537f, type: 3}
-    loopDance: 0
-  - emoteName: Robot Hip Hop
-    animatorStateName: 
-    danceClip: {fileID: -203655887218126122, guid: 80ad4343be1d8a147972e83051be2e02, type: 3}
-    iconSprite: {fileID: 21300000, guid: bb6b8cb1ae919a743ba464f2b7c5e68e, type: 3}
-    loopDance: 0
-  - emoteName: Salsa Dancing
-    animatorStateName: 
-    danceClip: {fileID: -203655887218126122, guid: 80d5298d7e21b224ead0f2c005785dca, type: 3}
-    iconSprite: {fileID: 21300000, guid: 2d34ccb408616d34ea96b6a444ffa810, type: 3}
-    loopDance: 0
-  - emoteName: Samba Dancing
-    animatorStateName: 
-    danceClip: {fileID: -203655887218126122, guid: 9c5d55f5d484f964f9be84bdb53a118f, type: 3}
-    iconSprite: {fileID: 21300000, guid: 2e27707e21a81e147b365371b80aa657, type: 3}
-    loopDance: 0
-  - emoteName: Silly Dancing
-    animatorStateName: 
-    danceClip: {fileID: -203655887218126122, guid: 7af885e83a3f5fa47b7c38af3e5ebacc, type: 3}
-    iconSprite: {fileID: 21300000, guid: f328ddd8271544343ac9ceefffc60dcd, type: 3}
-    loopDance: 0
-  - emoteName: Swing Dancing
-    animatorStateName: 
-    danceClip: {fileID: -203655887218126122, guid: 171f6f059ce89ba42a50912d29745796, type: 3}
-    iconSprite: {fileID: 21300000, guid: 004d2e7226b47e94e9d5e5ecff4628d4, type: 3}
-    loopDance: 0
-  - emoteName: Wave Hip Hop
-    animatorStateName: 
-    danceClip: {fileID: -203655887218126122, guid: 8364b7e78d5dd6641862d7d3ad1d9f89, type: 3}
-    iconSprite: {fileID: 21300000, guid: 7bb158417573b0a41ba84c0dbb1cd691, type: 3}
-    loopDance: 0
---- !u!4 &1238648448
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1238648446}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 15.98356, y: 0, z: 98.75167}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -34854,6 +34753,19 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2147304836}
   m_CullTransparentMesh: 1
+--- !u!1001 &5740781469147116851
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications: []
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 4dd231215b404086ad3b5f29b68bdf5d, type: 3}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
@@ -34868,4 +34780,4 @@ SceneRoots:
   - {fileID: 1718784774}
   - {fileID: 1778984963}
   - {fileID: 1228938919}
-  - {fileID: 1238648448}
+  - {fileID: 5740781469147116851}

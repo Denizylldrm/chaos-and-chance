@@ -15,9 +15,21 @@ public class PlayerMovement : MonoBehaviour
     public float gravity = -35f;
     public float rotationSpeed = 15f;
     public float airDrag = 2.5f;
+    private const float HeadSpinEntryBlendDuration = 0.32f;
+    private const float HeadSpinExitBlendDuration = 0.32f;
     private bool isDancing = false;
     private float danceEndTime = 0f;
     private Transform danceHips;
+    private Transform danceHead;
+    private bool[] danceRendererOffscreenStates;
+    private AnimatorCullingMode previousDanceCullingMode;
+    private bool dancePresentationActive;
+    private bool isHeadSpin;
+    private float danceVerticalOffset;
+    private float danceOffsetVelocity;
+    private float danceExitOffset;
+    private float danceExitTime;
+    private float danceExitDuration;
     private SkinnedMeshRenderer[] danceRenderers;
     private Mesh dancePoseMesh;
     private readonly System.Collections.Generic.List<Vector3> dancePoseVertices = new();
@@ -110,6 +122,7 @@ public class PlayerMovement : MonoBehaviour
             if (animator.isHuman)
             {
                 danceHips = animator.GetBoneTransform(HumanBodyBones.Hips);
+                danceHead = animator.GetBoneTransform(HumanBodyBones.Head);
                 leftFootBone = animator.GetBoneTransform(HumanBodyBones.LeftFoot);
                 rightFootBone = animator.GetBoneTransform(HumanBodyBones.RightFoot);
                 if (alignLeftFootWhenWalkingBackward && leftFootBone != null)
@@ -248,6 +261,7 @@ public class PlayerMovement : MonoBehaviour
     public void PlayKnockdownAnimation()
     {
         if (animator == null) return;
+        StopDanceEmote(returnToLocomotion: false);
 
         animator.SetFloat("InputX", 0f);
         animator.SetFloat("InputY", 0f);
@@ -750,11 +764,10 @@ public class PlayerMovement : MonoBehaviour
             }
         }
 
-        if (isDancing && danceHips != null)
-        {
-            KeepDancePoseAboveGround();
-            return;
-        }
+        if (dancePresentationActive)
+            UpdateDancePresentation();
+
+        if (isDancing) return;
 
         // SAÐ EL ASA / MIZRAK TUTUÞ KÝLÝDÝ (Alien ve Magma zýpladýðýnda asayý asla býrakmaz / savurmaz):
         if (preserveRightHandWeaponGrip && rightUpperArmBone != null && rightLowerArmBone != null && rightHandBone != null)
@@ -833,32 +846,112 @@ public class PlayerMovement : MonoBehaviour
         }
     }
 
-    private void KeepDancePoseAboveGround()
+    private void BeginDancePresentation()
     {
+        if (dancePresentationActive) return;
         if (dancePoseMesh == null)
         {
             dancePoseMesh = new Mesh();
             danceRenderers = animator.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            danceRendererOffscreenStates = new bool[danceRenderers.Length];
         }
 
-        // Use the rendered pose so inverted dances can make contact with the head or hands.
-        float groundY = controller.bounds.min.y;
-        float lowestY = groundY;
+        dancePresentationActive = true;
+        previousDanceCullingMode = animator.cullingMode;
+        animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+        for (int i = 0; i < danceRenderers.Length; i++)
+        {
+            SkinnedMeshRenderer skin = danceRenderers[i];
+            if (skin == null) continue;
+
+            danceRendererOffscreenStates[i] = skin.updateWhenOffscreen;
+            skin.updateWhenOffscreen = true;
+        }
+    }
+
+    private void UpdateDancePresentation()
+    {
+        if (isDancing)
+        {
+            float targetOffset = GetDanceContactOffset(out float contactWeight);
+            float smoothedOffset = Mathf.SmoothDamp(danceVerticalOffset, targetOffset, ref danceOffsetVelocity, 0.045f);
+            danceVerticalOffset = Mathf.Lerp(smoothedOffset, targetOffset, contactWeight);
+            danceOffsetVelocity *= 1f - contactWeight;
+        }
+        else
+        {
+            float elapsed = Time.time - danceExitTime;
+            if (elapsed >= danceExitDuration)
+            {
+                EndDancePresentation();
+                return;
+            }
+
+            danceVerticalOffset = Mathf.SmoothStep(danceExitOffset, 0f, elapsed / danceExitDuration);
+        }
+
+        // LateUpdate restores the model's starting local position before measuring a pose.
+        if (animator.transform != transform)
+            animator.transform.position += Vector3.up * danceVerticalOffset;
+    }
+
+    private float GetDanceContactOffset(out float contactWeight)
+    {
+        contactWeight = 0f;
+        if (animator.transform == transform) return 0f;
+
+        float lowestY = float.PositiveInfinity;
         foreach (SkinnedMeshRenderer skin in danceRenderers)
         {
             if (skin == null || !skin.enabled || !skin.gameObject.activeInHierarchy || skin.sharedMesh == null) continue;
 
-            skin.BakeMesh(dancePoseMesh);
+            skin.BakeMesh(dancePoseMesh, useScale: false);
             dancePoseMesh.GetVertices(dancePoseVertices);
-            Vector4 worldY = skin.localToWorldMatrix.GetRow(1);
+            // The baked vertices already include renderer scale. Applying localToWorldMatrix
+            // would scale the Archaeologist's baked body a second time.
+            Vector3 localUp = Quaternion.Inverse(skin.transform.rotation) * Vector3.up;
+            float originY = skin.transform.position.y;
             foreach (Vector3 vertex in dancePoseVertices)
-            {
-                float vertexY = worldY.x * vertex.x + worldY.y * vertex.y + worldY.z * vertex.z + worldY.w;
-                lowestY = Mathf.Min(lowestY, vertexY);
-            }
+                lowestY = Mathf.Min(lowestY, Vector3.Dot(vertex, localUp) + originY);
         }
 
-        danceHips.position += Vector3.up * (groundY - lowestY);
+        if (float.IsInfinity(lowestY)) return 0f;
+
+        if (isHeadSpin && danceHips != null && danceHead != null)
+        {
+            // Fade into full contact while tipping over, then follow the pose without smoothing lag.
+            Vector3 torso = (danceHead.position - danceHips.position).normalized;
+            contactWeight = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-0.10f, -0.75f, torso.y));
+        }
+
+        float offset = controller.bounds.min.y - lowestY;
+        return offset >= 0f ? offset : offset * contactWeight;
+    }
+
+    private void EndDancePresentation()
+    {
+        if (!dancePresentationActive) return;
+
+        dancePresentationActive = false;
+        danceVerticalOffset = 0f;
+        danceOffsetVelocity = 0f;
+        if (animator != null)
+        {
+            animator.cullingMode = previousDanceCullingMode;
+            if (animator.transform != transform)
+                animator.transform.localPosition = initialModelLocalPos;
+        }
+
+        for (int i = 0; i < danceRenderers.Length; i++)
+        {
+            if (danceRenderers[i] != null)
+                danceRenderers[i].updateWhenOffscreen = danceRendererOffscreenStates[i];
+        }
+    }
+
+    private void OnDisable()
+    {
+        StopDanceEmote(returnToLocomotion: false);
     }
 
     private void OnDestroy()
@@ -867,9 +960,12 @@ public class PlayerMovement : MonoBehaviour
             Destroy(dancePoseMesh);
     }
 
-    public void PlayDanceEmote(string stateName, AnimationClip overrideClip = null, bool loop = true)
+    public bool IsDancing => isDancing;
+
+    public bool PlayDanceEmote(string stateName, AnimationClip overrideClip = null, bool loop = true)
     {
-        if (animator == null || (stats != null && stats.IsIncapacitated)) return;
+        if (animator == null || !animator.isActiveAndEnabled || animator.layerCount == 0 ||
+            (stats != null && stats.IsIncapacitated)) return false;
 
         string baseLayer = animator.GetLayerName(0);
         string[] candidates =
@@ -890,24 +986,37 @@ public class PlayerMovement : MonoBehaviour
             int stateHash = Animator.StringToHash(statePath);
             if (!animator.HasState(0, stateHash)) continue;
 
+            isHeadSpin = stateHash == Animator.StringToHash(baseLayer + ".HeadSpin");
+            BeginDancePresentation();
+            danceOffsetVelocity = 0f;
             isDancing = true;
-            danceEndTime = loop ? Time.time + 999f : Time.time + (overrideClip != null ? overrideClip.length : 3.5f);
+            float danceDuration = overrideClip != null ? overrideClip.length : 3.5f;
+            // Blend out over the clip's final poses instead of waiting on its last frame.
+            if (isHeadSpin && overrideClip != null && !loop)
+                danceDuration = Mathf.Max(0f, danceDuration - HeadSpinExitBlendDuration);
+            danceEndTime = Time.time + (loop ? 999f : danceDuration);
 
             for (int i = 1; i < animator.layerCount; i++)
             {
                 animator.SetLayerWeight(i, 0f);
             }
 
-            animator.CrossFadeInFixedTime(stateHash, 0.12f, 0);
-            return;
+            animator.CrossFadeInFixedTime(stateHash, isHeadSpin ? HeadSpinEntryBlendDuration : 0.12f, 0);
+            return true;
         }
+
+        return false;
     }
 
     public void StopDanceEmote(bool returnToLocomotion = true)
     {
-        if (!isDancing) return;
-        isDancing = false;
+        if (!isDancing)
+        {
+            if (!returnToLocomotion) EndDancePresentation();
+            return;
+        }
 
+        isDancing = false;
         if (animator != null)
         {
             if (initialLayerWeights != null)
@@ -918,7 +1027,11 @@ public class PlayerMovement : MonoBehaviour
                 }
             }
 
-            if (!returnToLocomotion) return;
+            if (!returnToLocomotion)
+            {
+                EndDancePresentation();
+                return;
+            }
 
             string baseLayer = animator.GetLayerName(0);
             int locomotionHash = hasCapturedSoldierBlendTree
@@ -928,7 +1041,15 @@ public class PlayerMovement : MonoBehaviour
                 locomotionHash = Animator.StringToHash(baseLayer + ".Blend Tree");
 
             if (animator.HasState(0, locomotionHash))
-                animator.Play(locomotionHash, 0, 0f);
+            {
+                danceExitTime = Time.time;
+                danceExitOffset = danceVerticalOffset;
+                danceExitDuration = isHeadSpin ? HeadSpinExitBlendDuration : 0.16f;
+                animator.CrossFadeInFixedTime(locomotionHash, danceExitDuration, 0);
+                return;
+            }
         }
+
+        EndDancePresentation();
     }
 }
