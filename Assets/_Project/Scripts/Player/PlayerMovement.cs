@@ -15,6 +15,12 @@ public class PlayerMovement : MonoBehaviour
     public float gravity = -35f;
     public float rotationSpeed = 15f;
     public float airDrag = 2.5f;
+    private bool isDancing = false;
+    private float danceEndTime = 0f;
+    private Transform danceHips;
+    private SkinnedMeshRenderer[] danceRenderers;
+    private Mesh dancePoseMesh;
+    private readonly System.Collections.Generic.List<Vector3> dancePoseVertices = new();
 
     [Header("Havada Ayak Bileði Düzeltmesi")]
     [Tooltip("Açýksa havada süzülürken (Falling Idle) içe bükülen ayak bileklerini düzeltir.")]
@@ -59,14 +65,18 @@ public class PlayerMovement : MonoBehaviour
 
     private float jumpAnimGraceTimer = 0f;
 
+    [SerializeField] private bool alignLeftFootWhenWalkingBackward;
     private Transform leftFootBone;
     private Transform rightFootBone;
+    private Quaternion leftFootAxes;
+    private bool hasLeftFootAxes;
     private Quaternion groundedLeftFootLocalRot;
     private Quaternion groundedRightFootLocalRot;
     private bool hasCapturedGroundedFootPose = false;
 
     private bool isSoldierCharacter = false;
     private int soldierGroundedBlendTreeHash = 0;
+    private int soldierGroundedStatePathHash;
     private bool hasCapturedSoldierBlendTree = false;
     private bool wasGroundedLastFrame = true;
     private ParticleSystem footstepDustPS;
@@ -99,8 +109,20 @@ public class PlayerMovement : MonoBehaviour
 
             if (animator.isHuman)
             {
+                danceHips = animator.GetBoneTransform(HumanBodyBones.Hips);
                 leftFootBone = animator.GetBoneTransform(HumanBodyBones.LeftFoot);
                 rightFootBone = animator.GetBoneTransform(HumanBodyBones.RightFoot);
+                if (alignLeftFootWhenWalkingBackward && leftFootBone != null)
+                {
+                    Transform leftToes = animator.GetBoneTransform(HumanBodyBones.LeftToes);
+                    if (leftToes != null)
+                    {
+                        Vector3 toes = leftFootBone.InverseTransformDirection(leftToes.position - leftFootBone.position);
+                        Vector3 side = leftFootBone.InverseTransformDirection(animator.transform.right);
+                        leftFootAxes = Quaternion.LookRotation(toes, Vector3.Cross(toes, side));
+                        hasLeftFootAxes = true;
+                    }
+                }
                 rightShoulderBone = animator.GetBoneTransform(HumanBodyBones.RightShoulder);
                 rightUpperArmBone = animator.GetBoneTransform(HumanBodyBones.RightUpperArm);
                 rightLowerArmBone = animator.GetBoneTransform(HumanBodyBones.RightLowerArm);
@@ -156,13 +178,13 @@ public class PlayerMovement : MonoBehaviour
             }
 
             float scaleY = Mathf.Max(0.01f, transform.lossyScale.y);
-            float localMinY = (combinedBounds.min.y - transform.position.y) / scaleY;
-            float localMaxY = (combinedBounds.max.y - transform.position.y) / scaleY;
-            float measuredHeight = Mathf.Clamp(localMaxY - localMinY, 1.4f, 2.8f);
+            // Keep the prefab's sole alignment when resizing the capsule to the model.
+            float capsuleBottom = controller.center.y - controller.height * 0.5f;
+            float measuredHeight = Mathf.Clamp(combinedBounds.size.y / scaleY, 1.4f, 2.8f);
 
             controller.height = measuredHeight;
             controller.radius = Mathf.Clamp(measuredHeight * 0.18f, 0.28f, 0.45f);
-            controller.center = new Vector3(0f, localMinY + (measuredHeight * 0.5f), 0f);
+            controller.center = new Vector3(0f, capsuleBottom + measuredHeight * 0.5f, 0f);
         }
     }
 
@@ -217,6 +239,7 @@ public class PlayerMovement : MonoBehaviour
             if (stateInfo.shortNameHash != 0)
             {
                 soldierGroundedBlendTreeHash = stateInfo.shortNameHash;
+                soldierGroundedStatePathHash = stateInfo.fullPathHash;
                 hasCapturedSoldierBlendTree = true;
             }
         }
@@ -314,6 +337,20 @@ public class PlayerMovement : MonoBehaviour
             isGroundedNow = false;
         }
 
+        // Dans aktifse Locomotion/BlendTree'ye zorla geri döndürme!
+        if (isDancing)
+        {
+            float moveMag = Mathf.Abs(animator.GetFloat("InputX")) + Mathf.Abs(animator.GetFloat("InputY"));
+            if (!isGroundedNow || moveMag > 0.15f || (stats != null && stats.IsIncapacitated) || Time.time >= danceEndTime)
+            {
+                StopDanceEmote();
+            }
+
+            animator.SetBool("IsGrounded", isGroundedNow);
+            wasGroundedLastFrame = isGroundedNow;
+            return;
+        }
+
         if (!isSoldierCharacter)
         {
             animator.SetBool("IsGrounded", isGroundedNow);
@@ -327,6 +364,7 @@ public class PlayerMovement : MonoBehaviour
             if (initInfo.shortNameHash != 0)
             {
                 soldierGroundedBlendTreeHash = initInfo.shortNameHash;
+                soldierGroundedStatePathHash = initInfo.fullPathHash;
                 hasCapturedSoldierBlendTree = true;
             }
         }
@@ -434,6 +472,17 @@ public class PlayerMovement : MonoBehaviour
             horizontal = Input.GetAxis("Horizontal");
             vertical = Input.GetAxis("Vertical");
             jumpPressed = Input.GetButtonDown("Jump");
+
+            if (isDancing)
+            {
+                float rawHorizontal = Input.GetAxisRaw("Horizontal");
+                float rawVertical = Input.GetAxisRaw("Vertical");
+                if (Mathf.Abs(rawHorizontal) + Mathf.Abs(rawVertical) > 0.15f)
+                {
+                    horizontal = rawHorizontal;
+                    vertical = rawVertical;
+                }
+            }
         }
 
         Vector3 inputDir = new Vector3(horizontal, 0f, vertical);
@@ -483,8 +532,6 @@ public class PlayerMovement : MonoBehaviour
             }
         }
         // --- DEÐÝÞEN KISIM BÝTÝÞÝ ---
-
-        UpdateCharacterAnimatorGroundedState(isGrounded);
 
         UpdateCharacterAnimatorGroundedState(isGrounded);
 
@@ -621,8 +668,9 @@ public class PlayerMovement : MonoBehaviour
         jumpAnimGraceTimer = 0.15f;
         if (animator != null)
         {
+            StopDanceEmote(returnToLocomotion: false);
             animator.SetBool("IsGrounded", false);
-            int jumpHash = Animator.StringToHash("Jump");
+            int jumpHash = Animator.StringToHash(animator.GetLayerName(0) + ".Jump");
             if (animator.HasState(0, jumpHash))
             {
                 animator.Play(jumpHash, 0, 0f);
@@ -702,6 +750,12 @@ public class PlayerMovement : MonoBehaviour
             }
         }
 
+        if (isDancing && danceHips != null)
+        {
+            KeepDancePoseAboveGround();
+            return;
+        }
+
         // SAÐ EL ASA / MIZRAK TUTUÞ KÝLÝDÝ (Alien ve Magma zýpladýðýnda asayý asla býrakmaz / savurmaz):
         if (preserveRightHandWeaponGrip && rightUpperArmBone != null && rightLowerArmBone != null && rightHandBone != null)
         {
@@ -726,6 +780,17 @@ public class PlayerMovement : MonoBehaviour
 
         float currentInputY = animator.GetFloat("InputY");
         bool isMovingBackward = currentInputY < -0.1f;
+        bool alignLeftFoot = hasLeftFootAxes && isMovingBackward && animator.GetBool("IsGrounded");
+        if (alignLeftFoot)
+        {
+            // Keep the step's ankle pitch and remove the backward clip's sideways twist.
+            Transform model = animator.transform;
+            Vector3 animatedToes = leftFootBone.rotation * (leftFootAxes * Vector3.forward);
+            Vector3 alignedToes = model.forward * Vector3.ProjectOnPlane(animatedToes, model.up).magnitude
+                                + model.up * Vector3.Dot(animatedToes, model.up);
+            leftFootBone.rotation = Quaternion.LookRotation(alignedToes, Vector3.Cross(alignedToes, model.right))
+                                  * Quaternion.Inverse(leftFootAxes);
+        }
 
         // Sadece düz/ileri giderken veya dururken referans saðlam ayak açýsýný kaydet
         if (controller.isGrounded && !isMovingBackward)
@@ -736,12 +801,14 @@ public class PlayerMovement : MonoBehaviour
         }
         else if (isMovingBackward && hasCapturedGroundedFootPose)
         {
-            // Diver vb. karakterlerde geriye giderken (S tuþu) sol ayaðýn içe/ters burkulmasýný engeller, düz tutar!
-            leftFootBone.localRotation = Quaternion.Slerp(
-                leftFootBone.localRotation,
-                groundedLeftFootLocalRot,
-                0.90f
-            );
+            if (!alignLeftFoot)
+            {
+                leftFootBone.localRotation = Quaternion.Slerp(
+                    leftFootBone.localRotation,
+                    groundedLeftFootLocalRot,
+                    0.95f
+                );
+            }
             rightFootBone.localRotation = Quaternion.Slerp(
                 rightFootBone.localRotation,
                 groundedRightFootLocalRot,
@@ -763,6 +830,105 @@ public class PlayerMovement : MonoBehaviour
                 groundedRightFootLocalRot * pitchOffset,
                 footFixStrength
             );
+        }
+    }
+
+    private void KeepDancePoseAboveGround()
+    {
+        if (dancePoseMesh == null)
+        {
+            dancePoseMesh = new Mesh();
+            danceRenderers = animator.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+        }
+
+        // Use the rendered pose so inverted dances can make contact with the head or hands.
+        float groundY = controller.bounds.min.y;
+        float lowestY = groundY;
+        foreach (SkinnedMeshRenderer skin in danceRenderers)
+        {
+            if (skin == null || !skin.enabled || !skin.gameObject.activeInHierarchy || skin.sharedMesh == null) continue;
+
+            skin.BakeMesh(dancePoseMesh);
+            dancePoseMesh.GetVertices(dancePoseVertices);
+            Vector4 worldY = skin.localToWorldMatrix.GetRow(1);
+            foreach (Vector3 vertex in dancePoseVertices)
+            {
+                float vertexY = worldY.x * vertex.x + worldY.y * vertex.y + worldY.z * vertex.z + worldY.w;
+                lowestY = Mathf.Min(lowestY, vertexY);
+            }
+        }
+
+        danceHips.position += Vector3.up * (groundY - lowestY);
+    }
+
+    private void OnDestroy()
+    {
+        if (dancePoseMesh != null)
+            Destroy(dancePoseMesh);
+    }
+
+    public void PlayDanceEmote(string stateName, AnimationClip overrideClip = null, bool loop = true)
+    {
+        if (animator == null || (stats != null && stats.IsIncapacitated)) return;
+
+        string baseLayer = animator.GetLayerName(0);
+        string[] candidates =
+        {
+            stateName,
+            overrideClip != null ? overrideClip.name : null,
+            stateName?.Replace(" ", ""),
+            stateName?.Replace(" Dancing", "").Replace(" Dance", "")
+        };
+
+        foreach (string candidate in candidates)
+        {
+            if (string.IsNullOrEmpty(candidate)) continue;
+
+            string statePath = candidate.StartsWith(baseLayer + ".", System.StringComparison.Ordinal)
+                ? candidate
+                : baseLayer + "." + candidate;
+            int stateHash = Animator.StringToHash(statePath);
+            if (!animator.HasState(0, stateHash)) continue;
+
+            isDancing = true;
+            danceEndTime = loop ? Time.time + 999f : Time.time + (overrideClip != null ? overrideClip.length : 3.5f);
+
+            for (int i = 1; i < animator.layerCount; i++)
+            {
+                animator.SetLayerWeight(i, 0f);
+            }
+
+            animator.CrossFadeInFixedTime(stateHash, 0.12f, 0);
+            return;
+        }
+    }
+
+    public void StopDanceEmote(bool returnToLocomotion = true)
+    {
+        if (!isDancing) return;
+        isDancing = false;
+
+        if (animator != null)
+        {
+            if (initialLayerWeights != null)
+            {
+                for (int i = 1; i < initialLayerWeights.Length && i < animator.layerCount; i++)
+                {
+                    animator.SetLayerWeight(i, initialLayerWeights[i]);
+                }
+            }
+
+            if (!returnToLocomotion) return;
+
+            string baseLayer = animator.GetLayerName(0);
+            int locomotionHash = hasCapturedSoldierBlendTree
+                ? soldierGroundedStatePathHash
+                : Animator.StringToHash(baseLayer + ".Locomotion");
+            if (!animator.HasState(0, locomotionHash))
+                locomotionHash = Animator.StringToHash(baseLayer + ".Blend Tree");
+
+            if (animator.HasState(0, locomotionHash))
+                animator.Play(locomotionHash, 0, 0f);
         }
     }
 }

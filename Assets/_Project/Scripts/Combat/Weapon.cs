@@ -351,7 +351,7 @@ public class Weapon : MonoBehaviour
         if (IsOwnerInSafeZone()) return;
 
         // ESC Duraklatma menüsü açýkken sol týkla butonlara basýldýðýnda silah ateþlemesin!
-        if (UIManager.IsGamePausedOrModalOpen) return;
+        if (UIManager.IsGamePausedOrModalOpen || EmoteWheelManager.IsWheelOpen) return;
 
         // Ayarlardaki Niþan Modunu (Auto Aim / Manual Aim) canlý senkronize et
         autoAimAndFire = !GameSettingsManager.IsManualAim;

@@ -1189,7 +1189,7 @@ CharacterController:
   m_StepOffset: 0.3
   m_SkinWidth: 0.01
   m_MinMoveDistance: 0.001
-  m_Center: {x: 0.21, y: 2.22, z: 0.18}
+  m_Center: {x: 0.21, y: 1.757, z: 0.18}
 --- !u!114 &5265083510546450962
 MonoBehaviour:
   m_ObjectHideFlags: 0
