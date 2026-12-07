@@ -803,6 +803,18 @@ public class NetworkManager : MonoBehaviour
                     }
                 }
                 break;
+
+            case "EMOTE":
+                if (parts.Length >= 3)
+                {
+                    int slot = int.Parse(parts[1], ic);
+                    int emoteIdx = int.Parse(parts[2], ic);
+                    if (EmoteWheelManager.Instance != null)
+                    {
+                        EmoteWheelManager.Instance.PlayRemotePlayerDance(slot, emoteIdx);
+                    }
+                }
+                break;
         }
     }
 
@@ -846,6 +858,12 @@ public class NetworkManager : MonoBehaviour
     {
         string packet = Encoding.UTF8.GetString(data);
         ProcessReceivedPacket(packet);
+    }
+
+    public void BroadcastEmotePlayed(int slotIndex, int emoteIndex)
+    {
+        if (GameSessionManager.Instance == null || !GameSessionManager.Instance.isMultiplayer) return;
+        SendRawPacket($"EMOTE|{slotIndex}|{emoteIndex}");
     }
 
     public void OnInput(NetworkRunner runner, NetworkInput input) { }

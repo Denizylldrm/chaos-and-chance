@@ -134,8 +134,11 @@ public class CameraController : MonoBehaviour
 
         bool isManualAim = GameSettingsManager.IsManualAim;
 
-        yaw += Input.GetAxis("Mouse X") * mouseSensitivity;
-        pitch -= Input.GetAxis("Mouse Y") * mouseSensitivity;
+        if (!EmoteWheelManager.IsWheelOpen)
+        {
+            yaw += Input.GetAxis("Mouse X") * mouseSensitivity;
+            pitch -= Input.GetAxis("Mouse Y") * mouseSensitivity;
+        }
 
         // Manuel modda kameranın karakterin kalçasının altına inip aşağıdan yukarı bakmasını (3. Fotoğrafı) kesin olarak engelle!
         float effectiveMinPitch = activeCabinZone != null
