@@ -1,0 +1,396 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a72f6bd2ef0e4e3b90dbed48a914580a, type: 3}
+  m_Name: AchievementCatalog
+  m_EditorClassIdentifier: Assembly-CSharp::AchievementCatalog
+  unlockToastBackground: {fileID: 21300000, guid: 7cef591e9422dde4c8496c84e5ae111a, type: 3}
+  unlockSound: {fileID: 8300000, guid: 008f70f97230a2c418cdcfc83813867f, type: 3}
+  roster:
+  - Archaeologist
+  - Chimpanzee
+  - Diver
+  - Soldier
+  - Archer
+  - Knight
+  - Magician
+  - Magma
+  - Alien
+  danceRoster:
+  - GangnamStyle
+  - HeadSpin
+  - LockingHipHopDance
+  - Moonwalk
+  - RobotHipHopDance
+  - SalsaDancing
+  - SambaDancing
+  - SillyDancing
+  definitions:
+  - apiId: ACH_FIRST_STEP
+    titleKey: ACH_TITLE_FIRST_STEP
+    descriptionKey: ACH_DESC_FIRST_STEP
+    subjectKey: ""
+    icon: {fileID: 21300000, guid: 127eef32d2c72874f9ddb712f0bbd6d7, type: 3}
+    isProgressive: 0
+    targetProgress: 1
+    metric: 0
+    characterClass: ""
+  - apiId: ACH_FIRST_VICTORY
+    titleKey: ACH_TITLE_FIRST_VICTORY
+    descriptionKey: ACH_DESC_FIRST_VICTORY
+    subjectKey: ""
+    icon: {fileID: 21300000, guid: fb5bdb2532661f0478d205a570806215, type: 3}
+    isProgressive: 0
+    targetProgress: 1
+    metric: 1
+    characterClass: ""
+  - apiId: ACH_MAP_OPENED
+    titleKey: ACH_TITLE_FIRST_MAP
+    descriptionKey: ACH_DESC_FIRST_MAP
+    subjectKey: ""
+    icon: {fileID: 21300000, guid: a81b9a0a226a93c4b85eb8d969c780e1, type: 3}
+    isProgressive: 0
+    targetProgress: 1
+    metric: 2
+    characterClass: ""
+  - apiId: ACH_FIRST_EMOTE
+    titleKey: ACH_TITLE_FIRST_EMOTE
+    descriptionKey: ACH_DESC_FIRST_EMOTE
+    subjectKey: ""
+    icon: {fileID: 21300000, guid: cefc43fdac894ae4f8b445192b3a9d27, type: 3}
+    isProgressive: 0
+    targetProgress: 1
+    metric: 3
+    characterClass: ""
+  - apiId: ACH_FIRST_UPGRADE
+    titleKey: ACH_TITLE_FIRST_UPGRADE
+    descriptionKey: ACH_DESC_FIRST_UPGRADE
+    subjectKey: ""
+    icon: {fileID: 21300000, guid: 53c5392a40e10c94783f89a13df9fcff, type: 3}
+    isProgressive: 0
+    targetProgress: 1
+    metric: 4
+    characterClass: ""
+  - apiId: ACH_CLASS_ARCHAEOLOGIST
+    titleKey: CHAR_ARCH_NAME
+    descriptionKey: ACH_DESC_CLASS
+    subjectKey: CHAR_ARCH_NAME
+    icon: {fileID: 21300000, guid: 21130a2f039c15a49ad50d37539f6de2, type: 3}
+    isProgressive: 0
+    targetProgress: 1
+    metric: 5
+    characterClass: Archaeologist
+  - apiId: ACH_CLASS_CHIMPANZEE
+    titleKey: CHAR_FAST_NAME
+    descriptionKey: ACH_DESC_CLASS
+    subjectKey: CHAR_FAST_NAME
+    icon: {fileID: 21300000, guid: 32710269bfbc7ba4e82c5180be23d719, type: 3}
+    isProgressive: 0
+    targetProgress: 1
+    metric: 5
+    characterClass: Chimpanzee
+  - apiId: ACH_CLASS_DIVER
+    titleKey: CHAR_DIVER_NAME
+    descriptionKey: ACH_DESC_CLASS
+    subjectKey: CHAR_DIVER_NAME
+    icon: {fileID: 21300000, guid: f95381fb1a479f643b2ea88b72796e5e, type: 3}
+    isProgressive: 0
+    targetProgress: 1
+    metric: 5
+    characterClass: Diver
+  - apiId: ACH_CLASS_SOLDIER
+    titleKey: CHAR_SOLDIER_NAME
+    descriptionKey: ACH_DESC_CLASS
+    subjectKey: CHAR_SOLDIER_NAME
+    icon: {fileID: 21300000, guid: 7d26a8b8d20a1ea44a10afdf3d6f1a67, type: 3}
+    isProgressive: 0
+    targetProgress: 1
+    metric: 5
+    characterClass: Soldier
+  - apiId: ACH_CLASSES_TRIO
+    titleKey: ACH_TITLE_TRIO
+    descriptionKey: ACH_DESC_CLASSES
+    subjectKey: ""
+    icon: {fileID: 21300000, guid: b277a30da3c43ae4aabda54361df7fbd, type: 3}
+    isProgressive: 1
+    targetProgress: 3
+    metric: 6
+    characterClass: ""
+  - apiId: ACH_CLASSES_ALL_ROSTER
+    titleKey: ACH_TITLE_FULL_ROSTER
+    descriptionKey: ACH_DESC_CLASSES
+    subjectKey: ""
+    icon: {fileID: 21300000, guid: 2e63e461dee156644a30ccdb2a7d3de8, type: 3}
+    isProgressive: 1
+    targetProgress: 9
+    metric: 6
+    characterClass: ""
+  - apiId: ACH_TIME_15M
+    titleKey: ACH_TITLE_PLAYTIME
+    descriptionKey: ACH_DESC_PLAYTIME
+    subjectKey: ""
+    icon: {fileID: 21300000, guid: 282546659c25bf5459d931fc3fc25053, type: 3}
+    isProgressive: 1
+    targetProgress: 15
+    metric: 7
+    characterClass: ""
+  - apiId: ACH_TIME_60M
+    titleKey: ACH_TITLE_PLAYTIME
+    descriptionKey: ACH_DESC_PLAYTIME
+    subjectKey: ""
+    icon: {fileID: 21300000, guid: 681865ef3a79a574a91f45825b69e045, type: 3}
+    isProgressive: 1
+    targetProgress: 60
+    metric: 7
+    characterClass: ""
+  - apiId: ACH_TIME_300M
+    titleKey: ACH_TITLE_PLAYTIME
+    descriptionKey: ACH_DESC_PLAYTIME
+    subjectKey: ""
+    icon: {fileID: 21300000, guid: 8e350c8252c27b948a332634bdc41bf4, type: 3}
+    isProgressive: 1
+    targetProgress: 300
+    metric: 7
+    characterClass: ""
+  - apiId: ACH_DICE_OR_SLOT_LUCK
+    titleKey: ACH_TITLE_LUCK
+    descriptionKey: ACH_DESC_LUCK
+    subjectKey: ""
+    icon: {fileID: 21300000, guid: 9955bcbe2be593e42b1d4ca3c1a3ffea, type: 3}
+    isProgressive: 0
+    targetProgress: 1
+    metric: 8
+    characterClass: ""
+  - apiId: ACH_WINS_5
+    titleKey: ACH_TITLE_WINS
+    descriptionKey: ACH_DESC_WINS
+    subjectKey: ""
+    icon: {fileID: 21300000, guid: 2c618b15bfe475a4c959814131664720, type: 3}
+    isProgressive: 1
+    targetProgress: 5
+    metric: 1
+    characterClass: ""
+  - apiId: ACH_WINS_25
+    titleKey: ACH_TITLE_WINS
+    descriptionKey: ACH_DESC_WINS
+    subjectKey: ""
+    icon: {fileID: 21300000, guid: c0334cd77f72b7645b8215b10833f62f, type: 3}
+    isProgressive: 1
+    targetProgress: 25
+    metric: 1
+    characterClass: ""
+  - apiId: ACH_ELIMINATIONS_25
+    titleKey: ACH_TITLE_ELIMINATIONS
+    descriptionKey: ACH_DESC_ELIMINATIONS
+    subjectKey: ""
+    icon: {fileID: 21300000, guid: 4765ca262c71b764b9ec591fc6ac097b, type: 3}
+    isProgressive: 1
+    targetProgress: 25
+    metric: 9
+    characterClass: ""
+  - apiId: ACH_ELIMINATIONS_100
+    titleKey: ACH_TITLE_ELIMINATIONS
+    descriptionKey: ACH_DESC_ELIMINATIONS
+    subjectKey: ""
+    icon: {fileID: 21300000, guid: c97f334075264ac45be901c828b6f495, type: 3}
+    isProgressive: 1
+    targetProgress: 100
+    metric: 9
+    characterClass: ""
+  - apiId: ACH_DANCE_VARIETY_5
+    titleKey: ACH_TITLE_DANCES
+    descriptionKey: ACH_DESC_DANCES
+    subjectKey: ""
+    icon: {fileID: 21300000, guid: b6e32641731dbc94c83e22df93da76fa, type: 3}
+    isProgressive: 1
+    targetProgress: 5
+    metric: 10
+    characterClass: ""
+  - apiId: ACH_CLASS_MAGE
+    titleKey: CHAR_MAGE_NAME
+    descriptionKey: ACH_DESC_CLASS
+    subjectKey: CHAR_MAGE_NAME
+    icon: {fileID: 21300000, guid: 1aa8aad26c955fc4bbc8ad955bbdf5fb, type: 3}
+    isProgressive: 0
+    targetProgress: 1
+    metric: 5
+    characterClass: Magician
+  - apiId: ACH_CLASS_KNIGHT
+    titleKey: CHAR_TANK_NAME
+    descriptionKey: ACH_DESC_CLASS
+    subjectKey: CHAR_TANK_NAME
+    icon: {fileID: 21300000, guid: a26f347adc2033040ac2d4488bafe0e4, type: 3}
+    isProgressive: 0
+    targetProgress: 1
+    metric: 5
+    characterClass: Knight
+  - apiId: ACH_CLASS_ARCHER
+    titleKey: CHAR_ARCHER_NAME
+    descriptionKey: ACH_DESC_CLASS
+    subjectKey: CHAR_ARCHER_NAME
+    icon: {fileID: 21300000, guid: 77e1e0d3e9001e34cadeee6d247a0e4b, type: 3}
+    isProgressive: 0
+    targetProgress: 1
+    metric: 5
+    characterClass: Archer
+  - apiId: ACH_CLASS_PLASMA_ENVOY
+    titleKey: ACH_NAME_PLASMA
+    descriptionKey: ACH_DESC_CLASS
+    subjectKey: ACH_NAME_PLASMA
+    icon: {fileID: 21300000, guid: e8be469ec78662b42b9e439ec3c9b622, type: 3}
+    isProgressive: 0
+    targetProgress: 1
+    metric: 5
+    characterClass: Alien
+  - apiId: ACH_CLASS_MAGMA_ENVOY
+    titleKey: ACH_NAME_MAGMA
+    descriptionKey: ACH_DESC_CLASS
+    subjectKey: ACH_NAME_MAGMA
+    icon: {fileID: 21300000, guid: 53e8c340a4b1464439c6ccbe69069c86, type: 3}
+    isProgressive: 0
+    targetProgress: 1
+    metric: 5
+    characterClass: Magma
+  - apiId: ACH_CLASSES_SIX
+    titleKey: ACH_TITLE_CLASSES
+    descriptionKey: ACH_DESC_CLASSES
+    subjectKey: ""
+    icon: {fileID: 21300000, guid: 26e92b63a3aa0da409a98bcbb555c19d, type: 3}
+    isProgressive: 1
+    targetProgress: 6
+    metric: 6
+    characterClass: ""
+  - apiId: ACH_FIRST_SLOT_SPIN
+    titleKey: ACH_TITLE_FIRST_SPIN
+    descriptionKey: ACH_DESC_FIRST_SPIN
+    subjectKey: ""
+    icon: {fileID: 21300000, guid: ffa4a00368d95b84f9830e921ae89eba, type: 3}
+    isProgressive: 0
+    targetProgress: 1
+    metric: 11
+    characterClass: ""
+  - apiId: ACH_SLOT_SPINS_25
+    titleKey: ACH_TITLE_SPINS
+    descriptionKey: ACH_DESC_SPINS
+    subjectKey: ""
+    icon: {fileID: 21300000, guid: 6ba637f916315704493652e9b7c65564, type: 3}
+    isProgressive: 1
+    targetProgress: 25
+    metric: 11
+    characterClass: ""
+  - apiId: ACH_LEGENDARY_SLOT_HITS_3
+    titleKey: ACH_TITLE_LEGENDARIES
+    descriptionKey: ACH_DESC_LEGENDARIES
+    subjectKey: ""
+    icon: {fileID: 21300000, guid: 099d48b807b9871499e5080711d4ca19, type: 3}
+    isProgressive: 1
+    targetProgress: 3
+    metric: 12
+    characterClass: ""
+  - apiId: ACH_UPGRADES_BOUGHT_10
+    titleKey: ACH_TITLE_UPGRADES
+    descriptionKey: ACH_DESC_UPGRADES
+    subjectKey: ""
+    icon: {fileID: 21300000, guid: 0db1d08d9728752429762851344f502b, type: 3}
+    isProgressive: 1
+    targetProgress: 10
+    metric: 13
+    characterClass: ""
+  - apiId: ACH_SURVIVE_5M_RUN
+    titleKey: ACH_TITLE_SURVIVAL
+    descriptionKey: ACH_DESC_SURVIVAL
+    subjectKey: ""
+    icon: {fileID: 21300000, guid: 543a8e98cca4f3c4d9ffa3226d737202, type: 3}
+    isProgressive: 1
+    targetProgress: 5
+    metric: 14
+    characterClass: ""
+  - apiId: ACH_SURVIVE_10M_RUN
+    titleKey: ACH_TITLE_SURVIVAL
+    descriptionKey: ACH_DESC_SURVIVAL
+    subjectKey: ""
+    icon: {fileID: 21300000, guid: d4b975849be4e404eac29ee00635b495, type: 3}
+    isProgressive: 1
+    targetProgress: 10
+    metric: 14
+    characterClass: ""
+  - apiId: ACH_TIME_120M
+    titleKey: ACH_TITLE_PLAYTIME
+    descriptionKey: ACH_DESC_PLAYTIME
+    subjectKey: ""
+    icon: {fileID: 21300000, guid: dcb85305ba4e91e49833c53ba003f43a, type: 3}
+    isProgressive: 1
+    targetProgress: 120
+    metric: 7
+    characterClass: ""
+  - apiId: ACH_ELIMINATIONS_250
+    titleKey: ACH_TITLE_ELIMINATIONS
+    descriptionKey: ACH_DESC_ELIMINATIONS
+    subjectKey: ""
+    icon: {fileID: 21300000, guid: 839e6af942109644494476ebb4385e62, type: 3}
+    isProgressive: 1
+    targetProgress: 250
+    metric: 9
+    characterClass: ""
+  - apiId: ACH_ELIMINATIONS_500
+    titleKey: ACH_TITLE_ELIMINATIONS
+    descriptionKey: ACH_DESC_ELIMINATIONS
+    subjectKey: ""
+    icon: {fileID: 21300000, guid: 15b17ca7b92c4c34286cdbe20cd19a66, type: 3}
+    isProgressive: 1
+    targetProgress: 500
+    metric: 9
+    characterClass: ""
+  - apiId: ACH_MAP_OPENINGS_15
+    titleKey: ACH_TITLE_MAPS
+    descriptionKey: ACH_DESC_MAPS
+    subjectKey: ""
+    icon: {fileID: 21300000, guid: 9f671a2fb28d0ce459f2538dc5864fa5, type: 3}
+    isProgressive: 1
+    targetProgress: 15
+    metric: 15
+    characterClass: ""
+  - apiId: ACH_EMOTES_PLAYED_25
+    titleKey: ACH_TITLE_EMOTES
+    descriptionKey: ACH_DESC_EMOTES
+    subjectKey: ""
+    icon: {fileID: 21300000, guid: d1502f2212e5b5a4c92dd2e4a0572651, type: 3}
+    isProgressive: 1
+    targetProgress: 25
+    metric: 16
+    characterClass: ""
+  - apiId: ACH_DANCE_VARIETY_ALL
+    titleKey: ACH_TITLE_ALL_DANCES
+    descriptionKey: ACH_DESC_ALL_DANCES
+    subjectKey: ""
+    icon: {fileID: 21300000, guid: 78a6e6feca150f84b9f00c80a974a783, type: 3}
+    isProgressive: 1
+    targetProgress: 8
+    metric: 17
+    characterClass: ""
+  - apiId: ACH_MASTERY_RANK_5
+    titleKey: ACH_TITLE_MASTERY
+    descriptionKey: ACH_DESC_MASTERY
+    subjectKey: ""
+    icon: {fileID: 21300000, guid: 7cac396fd97a02d40a1d8e4798c1d2f8, type: 3}
+    isProgressive: 1
+    targetProgress: 5
+    metric: 18
+    characterClass: ""
+  - apiId: ACH_WINS_50
+    titleKey: ACH_TITLE_WINS
+    descriptionKey: ACH_DESC_WINS
+    subjectKey: ""
+    icon: {fileID: 21300000, guid: 117eca2fac82f64479c871abbbe271e3, type: 3}
+    isProgressive: 1
+    targetProgress: 50
+    metric: 1
+    characterClass: ""

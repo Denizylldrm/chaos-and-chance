@@ -168,6 +168,11 @@ public static class MetaProgressionManager
         {
             return Mathf.Clamp(tmpLvl, 0, MAX_CHARACTER_MASTERY_LEVEL);
         }
+        return GetPermanentCharacterLevelById(stableId);
+    }
+
+    public static int GetPermanentCharacterLevelById(string stableId)
+    {
         return Mathf.Clamp(PlayerPrefs.GetInt(PREFS_CHAR_LEVEL_PREFIX + stableId, 0), 0, MAX_CHARACTER_MASTERY_LEVEL);
     }
 
@@ -210,6 +215,8 @@ public static class MetaProgressionManager
         {
             PlayerPrefs.SetInt(PREFS_CHAR_LEVEL_PREFIX + id, nextLvl);
             PlayerPrefs.Save();
+            if (Application.isPlaying)
+                AchievementService.RecordUpgrade(nextLvl);
         }
 
         OnCharacterLevelChanged?.Invoke(id);

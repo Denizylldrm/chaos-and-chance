@@ -26,6 +26,8 @@ public class GameManager : MonoBehaviour
     [Tooltip("0 = Player1, 1 = Player2, 2 = Player3, 3 = Player4 kamerası ve kontrolü")]
     [Range(0, 3)] public int activeLocalPlayerSlot = 0;
     private int lastActiveSlot = -1;
+    private PlayerStats achievementPlayer;
+    private double achievementRunSeconds;
 
     private readonly List<PlayerStats> spawnedPlayers = new List<PlayerStats>();
     private readonly List<CameraController> playerCameras = new List<CameraController>();
@@ -155,6 +157,48 @@ public class GameManager : MonoBehaviour
         {
             SetActiveLocalPlayer(Mathf.Clamp(activeLocalPlayerSlot, 0, spawnedPlayers.Count - 1));
         }
+
+        TrackAchievementPlaytime();
+    }
+
+    private void TrackAchievementPlaytime()
+    {
+        if (!isTimerRunning || UIManager.IsGamePausedOrModalOpen || Time.timeScale <= 0f || !Application.isFocused)
+            return;
+
+        if (achievementPlayer == null || !achievementPlayer.isLocalPlayer)
+        {
+            achievementPlayer = PlayerStats.ActivePlayers.Find(player =>
+                player != null && player.isLocalPlayer && player.gameObject.scene == gameObject.scene);
+            if (achievementPlayer == null) return;
+            achievementRunSeconds = 0;
+
+            CharacterData data = achievementPlayer.assignedCharacterData;
+            string characterClass = data != null
+                ? MetaProgressionManager.GetCharacterStableId(data)
+                : MetaProgressionManager.ResolveStableIdFromString(achievementPlayer.gameObject.name);
+            AchievementService.RecordRunStarted(characterClass);
+        }
+
+        if (achievementPlayer.isDead)
+        {
+            achievementRunSeconds = 0;
+            return;
+        }
+
+        if (achievementPlayer.isActiveAndEnabled)
+        {
+            float seconds = Time.unscaledDeltaTime;
+            achievementRunSeconds += seconds;
+            AchievementService.RecordPlaytime(seconds, achievementRunSeconds);
+        }
+    }
+
+    private void OnDisable() => AchievementService.FlushPlaytime();
+
+    private void OnApplicationFocus(bool focused)
+    {
+        if (!focused) AchievementService.FlushPlaytime();
     }
 
     [ContextMenu("Sahneye 4 Spawn Noktası Oluştur")]

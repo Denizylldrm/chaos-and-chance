@@ -6,7 +6,7 @@ using UnityEngine;
 using UnityEngine.TextCore.LowLevel;
 using TMPro;
 
-public static class LocalizationManager
+public static partial class LocalizationManager
 {
     public static readonly string[] SupportedLanguages =
     {
@@ -428,6 +428,7 @@ public static class LocalizationManager
 
     private static void FillLanguageData(string l)
     {
+        FillAchievementLanguageData(l);
         Reg(l, "PASSIVE_ARCH",
             "Pasif: +%25 Altın Kazancı, +4m Mıknatıs ve +15 Şans", "Passive: +25% Gold Gain, +4m Magnet & +15 Luck", "Passiva: +25% Oro, +4m Magnete e +15 Fortuna", "Passif : +25% Or, +4m Aimant et +15 Chance", "Passiv: +25% Gold, +4m Magnet & +15 Glück", "Παθητικό: +25% Χρυσός, +4m Μαγνήτης & +15 Τύχη",
             "Пассив: +25% Золота, +4м Магнит и +15 Удачи", "被动：+25% 金币获取，+4米磁铁 & +15 幸运", "被動：+25% 金幣獲取，+4米磁鐵 & +15 幸運", "Pasiva: +25% Oro, +4m Imán y +15 Suerte", "Passiva: +25% Ouro, +4m Ímã e +15 Sorte", "パッシブ: ゴールド+25%、磁力+4m、運+15", "패시브: 골드 획득 +25%, 자석 +4m & 행운 +15");

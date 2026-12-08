@@ -325,6 +325,12 @@ public class AudioManager : MonoBehaviour
         Instance.PlaySfxInternal(Instance.storePurchaseClip, 0.78f, 0.98f, 1.03f);
     }
 
+    public static void PlayAchievementUnlock(AudioClip clip)
+    {
+        if (clip != null)
+            EnsureExists().PlaySfxInternal(clip, 0.8f, 1f, 1f);
+    }
+
     public static void PlayGoldPickup(GoldPickupType type)
     {
         if (Instance == null) EnsureExists();

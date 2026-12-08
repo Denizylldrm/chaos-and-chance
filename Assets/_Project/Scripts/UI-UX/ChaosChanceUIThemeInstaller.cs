@@ -603,10 +603,12 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
         if (rootCanvas == null) rootCanvas = FindFirstObjectByType<Canvas>();
         if (rootCanvas != null)
         {
+            // Keep the achievements panel's square close button and its authored state sprites.
+            Button achievementsCloseButton = menu.GetComponent<AchievementsPanel>()?.CloseButton;
             Button[] allBtns = rootCanvas.GetComponentsInChildren<Button>(true);
             foreach (Button btn in allBtns)
             {
-                if (btn == null || gridBtns.Contains(btn)) continue;
+                if (btn == null || btn == achievementsCloseButton || gridBtns.Contains(btn)) continue;
                 if (menu.mainPanel != null && btn.transform.parent == menu.mainPanel.transform) continue;
                 if (menu.settingsPanel != null && btn.transform.IsChildOf(menu.settingsPanel.transform)) continue;
                 if (btn == menu.capacity2Button || btn == menu.capacity3Button || btn == menu.capacity4Button) continue;

@@ -1083,6 +1083,8 @@ public class Enemy : MonoBehaviour
         if (killer != null)
         {
             killer.RegisterKill();
+            if (lastAttacker == killer && killer.isLocalPlayer)
+                AchievementService.RecordElimination(isBoss);
         }
 
         AudioManager.PlayEnemyDeath();

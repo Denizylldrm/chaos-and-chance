@@ -182,6 +182,8 @@ public class MapManager : MonoBehaviour
         if (fullMapPanel != null && fullMapPanel.activeSelf != isHoldingM)
         {
             fullMapPanel.SetActive(isHoldingM);
+            if (isHoldingM && fullMapPanel.activeInHierarchy)
+                AchievementService.RecordMapOpened();
         }
     }
 
