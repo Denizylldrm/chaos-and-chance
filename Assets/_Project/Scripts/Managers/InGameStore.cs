@@ -723,6 +723,8 @@ public class InGameStore : MonoBehaviour
             AudioManager.PlayStorePurchase();
             ApplyUpgradeToSinglePlayer(buyer, boughtCountBeforeBuy);
             SetPurchaseCount(buyer, boughtCountBeforeBuy + 1);
+            if (buyer.isLocalPlayer)
+                AchievementService.RecordUpgrade();
             lastRenderedBoughtCount = -1;
         }
     }
