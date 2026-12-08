@@ -1150,6 +1150,8 @@ public class JackpotMachine : MonoBehaviour
         }
 
         totalSpinsUsed++;
+        if (spinner != null && spinner.isLocalPlayer)
+            AchievementService.RecordSlotSpin();
         AudioManager.PlayStorePurchase();
 
         int winningSymbolIndex = PickWeightedSymbolIndex(spinner);
@@ -1304,6 +1306,13 @@ public class JackpotMachine : MonoBehaviour
         currentResultBanner = "";
         resultBannerTimer = 0f;
         ApplyJackpotReward(wonSymbol, spinner, wonSymbol.isTeamReward);
+        if (spinner != null && spinner.isLocalPlayer)
+        {
+            if (wonSymbol.rarity == JackpotRarity.Legendary)
+                AchievementService.RecordLegendarySlotHit();
+            else if (wonSymbol.rarity == JackpotRarity.Epic)
+                AchievementService.RecordLuckyResult();
+        }
         SpawnJackpotRaritySparks(wonSymbol.rarity);
         AudioManager.PlayStorePurchase();
         string rarityHex = GetRarityColorHex(wonSymbol.rarity);

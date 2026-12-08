@@ -221,6 +221,7 @@ public class EmoteWheelManager : MonoBehaviour
 
         playbackOwner = movement;
         lastPlayedIndex = index;
+        AchievementService.RecordEmote(chosen.animatorStateName);
 
         if (NetworkManager.Instance != null && GameSessionManager.Instance != null && GameSessionManager.Instance.isMultiplayer)
             NetworkManager.Instance.BroadcastEmotePlayed(localPlayer.playerSlotIndex, index);
