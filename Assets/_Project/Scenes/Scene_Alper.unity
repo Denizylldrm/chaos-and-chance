@@ -17995,6 +17995,13 @@ MonoBehaviour:
   maxGrassPerTile: 30
   minGrassScale: 0.8
   maxGrassScale: 1.4
+  mushroomPrefabs:
+  - {fileID: 2939943508492925146, guid: ae644826907ae1b4db9b50f22a30a88d, type: 3}
+  mushroomSpawnChance: 0.35
+  minMushroomsPerTile: 1
+  maxMushroomsPerTile: 2
+  minMushroomScale: 0.4
+  maxMushroomScale: 0.85
   mapSeed: 0
 --- !u!1 &1134237761
 GameObject:

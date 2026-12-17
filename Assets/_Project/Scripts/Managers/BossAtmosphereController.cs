@@ -12,17 +12,17 @@ public class BossAtmosphereController : MonoBehaviour
 
     [Header("Boss Atmosferi Hedef Renkleri")]
     [Tooltip("Skybox/Cubemap _Tint rengi (Overcast Low için kan kýrmýzýsý)")]
-    public Color bossSkyTint = new Color(0.85f, 0.16f, 0.14f, 1f);
-    public float bossSkyExposure = 0.9f;
+    public Color bossSkyTint = new Color(0.35f, 0.10f, 0.10f, 1f);
+    public float bossSkyExposure = 0.65f;
 
     [Tooltip("Oynanýþ okunabilirliðini bozmayan kýzýl savaþ ýþýðý")]
-    public Color bossLightColor = new Color(1f, 0.58f, 0.52f, 1f);
-    public float bossLightIntensityMultiplier = 0.85f;
+    public Color bossLightColor = new Color(0.72f, 0.47f, 0.45f, 1f);
+    public float bossLightIntensityMultiplier = 0.65f;
 
     [Header("Boss Sis (Linear Fog) Ayarlarý")]
-    public Color bossFogColor = new Color(0.38f, 0.08f, 0.08f, 1f);
-    public float bossFogStart = 45f;
-    public float bossFogEnd = 210f;
+    public Color bossFogColor = new Color(0.15f, 0.05f, 0.055f, 1f);
+    public float bossFogStart = 35f;
+    public float bossFogEnd = 180f;
 
     [Header("Test (Inspector'dan Elle Tetikleme)")]
     public bool forceBossAtmosphere = false;

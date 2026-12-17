@@ -28,6 +28,10 @@ public class UIManager : MonoBehaviour
     private float ghostHealthHoldTimer = 0f;
     private float lastRecordedPlayerHp = -1f;
 
+    private Sprite defaultMainHealthSprite;
+    private Color defaultMainHealthColor = Color.white;
+    private bool defaultMainHealthCaptured = false;
+    private static bool isLocalPlayerPoisoned = false;
     private class BuffIconSlotUI
     {
         public GameObject rootObj;
@@ -38,7 +42,8 @@ public class UIManager : MonoBehaviour
 
     private readonly Dictionary<StoreUpgradeType, BuffIconSlotUI> activeBuffSlots = new Dictionary<StoreUpgradeType, BuffIconSlotUI>();
     private static readonly Dictionary<StoreUpgradeType, Sprite> proceduralBuffIcons = new Dictionary<StoreUpgradeType, Sprite>();
-
+    private BuffIconSlotUI poisonDebuffSlot;
+    private BuffIconSlotUI damageDebuffSlot;
     private static readonly StoreUpgradeType[] TrackedStoreUpgrades = new StoreUpgradeType[]
     {
         StoreUpgradeType.BonusProjectileCount,
@@ -169,6 +174,7 @@ public class UIManager : MonoBehaviour
     private static float bossGhostHealthHoldTimer = 0f;
     private static float lastRecordedBossHp = -1f;
 
+
     [Header("Kombo / Katliam Sayacı (Kill Streak UI)")]
     public GameObject killStreakContainer;
     public TextMeshProUGUI killStreakTitleText;
@@ -176,6 +182,11 @@ public class UIManager : MonoBehaviour
     public Image killStreakBarFill;
     private float killStreakPunchScale = 1f;
 
+
+    public static void SetLocalPlayerPoisoned(bool poisoned)
+    {
+        isLocalPlayerPoisoned = poisoned;
+    }
     public static void NotifyManualShotFired()
     {
         crosshairRecoilBloom = 1f;
@@ -539,7 +550,19 @@ public class UIManager : MonoBehaviour
             }
         }
     }
+    private void LateUpdate()
+    {
+        if (hudMainHealthFill == null || localPlayer == null) return;
 
+        MushroomEffectHandler fx = localPlayer.GetComponent<MushroomEffectHandler>();
+        bool poisoned = isLocalPlayerPoisoned || (fx != null && fx.IsPoisoned);
+
+        if (poisoned)
+        {
+            hudMainHealthFill.sprite = ChaosChanceUIThemeInstaller.GetOrCreateBeveledBarFillSprite();
+            hudMainHealthFill.color = new Color(0.12f, 0.52f, 0.18f, 1f); // Koyu zehir yeşili
+        }
+    }
     private void HandleEscapePauseMenuAndCrosshair()
     {
         if (!isGameOverShown && Input.GetKeyDown(KeyCode.Escape))
@@ -3036,7 +3059,9 @@ public class UIManager : MonoBehaviour
                 StoreUpgradeType uType = TrackedStoreUpgrades[i];
                 BuffIconSlotUI slot = GetOrCreateSingleBuffIconSlot(hudBuffIconsContainer, uType);
                 activeBuffSlots[uType] = slot;
+
             }
+
         }
     }
 
@@ -3127,7 +3152,158 @@ public class UIManager : MonoBehaviour
             levelText = lvTmp
         };
     }
+    private BuffIconSlotUI CreatePoisonDebuffSlot(RectTransform parent)
+    {
+        Transform existing = parent.Find("DebuffSlot_Poison");
+        if (existing != null)
+        {
+            return new BuffIconSlotUI
+            {
+                rootObj = existing.gameObject,
+                borderImg = existing.GetComponent<Image>(),
+                iconImg = existing.Find("InnerBg/SymbolIcon")?.GetComponent<Image>(),
+                levelText = existing.Find("InnerBg/LevelText")?.GetComponent<TextMeshProUGUI>()
+            };
+        }
 
+        GameObject slotObj = new GameObject("DebuffSlot_Poison");
+        slotObj.transform.SetParent(parent, false);
+        RectTransform rt = slotObj.AddComponent<RectTransform>();
+        rt.anchorMin = new Vector2(1f, 0f);
+        rt.anchorMax = new Vector2(1f, 0f);
+        rt.pivot = new Vector2(1f, 0f);
+        rt.sizeDelta = new Vector2(40f, 40f);
+
+        Color poisonGreen = new Color(0.22f, 0.85f, 0.28f, 1f);
+
+        Image borderImg = slotObj.AddComponent<Image>();
+        borderImg.color = new Color(0.16f, 0.65f, 0.22f, 0.95f);
+        borderImg.raycastTarget = false;
+
+        GameObject innerObj = new GameObject("InnerBg");
+        innerObj.transform.SetParent(slotObj.transform, false);
+        RectTransform inRT = innerObj.AddComponent<RectTransform>();
+        inRT.anchorMin = Vector2.zero;
+        inRT.anchorMax = Vector2.one;
+        inRT.offsetMin = new Vector2(2f, 2f);
+        inRT.offsetMax = new Vector2(-2f, -2f);
+        Image inBg = innerObj.AddComponent<Image>();
+        inBg.color = new Color(0.06f, 0.11f, 0.08f, 0.96f);
+        inBg.raycastTarget = false;
+
+        GameObject iconObj = new GameObject("SymbolIcon");
+        iconObj.transform.SetParent(innerObj.transform, false);
+        RectTransform icRT = iconObj.AddComponent<RectTransform>();
+        icRT.anchorMin = new Vector2(0.14f, 0.26f);
+        icRT.anchorMax = new Vector2(0.86f, 0.92f);
+        icRT.offsetMin = Vector2.zero;
+        icRT.offsetMax = Vector2.zero;
+        Image icImg = iconObj.AddComponent<Image>();
+        icImg.sprite = ChaosChanceUIThemeInstaller.GetOrCreateKillSkullIconSprite();
+        icImg.color = poisonGreen;
+        icImg.preserveAspect = true;
+        icImg.raycastTarget = false;
+
+        GameObject lvlObj = new GameObject("LevelText");
+        lvlObj.transform.SetParent(innerObj.transform, false);
+        RectTransform lvRT = lvlObj.AddComponent<RectTransform>();
+        lvRT.anchorMin = new Vector2(0f, 0f);
+        lvRT.anchorMax = new Vector2(1f, 0.34f);
+        lvRT.offsetMin = Vector2.zero;
+        lvRT.offsetMax = Vector2.zero;
+        TextMeshProUGUI lvTmp = lvlObj.AddComponent<TextMeshProUGUI>();
+        lvTmp.fontSize = 11f;
+        lvTmp.fontStyle = FontStyles.Bold;
+        lvTmp.alignment = TextAlignmentOptions.Center;
+        lvTmp.color = new Color(0.65f, 1f, 0.68f, 1f);
+        lvTmp.raycastTarget = false;
+
+        slotObj.SetActive(false);
+
+        return new BuffIconSlotUI
+        {
+            rootObj = slotObj,
+            iconImg = icImg,
+            borderImg = borderImg,
+            levelText = lvTmp
+        };
+    }
+    private BuffIconSlotUI CreateDamageDebuffSlot(RectTransform parent)
+    {
+        Transform existing = parent.Find("DebuffSlot_DamageDown");
+        if (existing != null)
+        {
+            return new BuffIconSlotUI
+            {
+                rootObj = existing.gameObject,
+                borderImg = existing.GetComponent<Image>(),
+                iconImg = existing.Find("InnerBg/SymbolIcon")?.GetComponent<Image>(),
+                levelText = existing.Find("InnerBg/LevelText")?.GetComponent<TextMeshProUGUI>()
+            };
+        }
+
+        GameObject slotObj = new GameObject("DebuffSlot_DamageDown");
+        slotObj.transform.SetParent(parent, false);
+        RectTransform rt = slotObj.AddComponent<RectTransform>();
+        rt.anchorMin = new Vector2(1f, 0f);
+        rt.anchorMax = new Vector2(1f, 0f);
+        rt.pivot = new Vector2(1f, 0f);
+        rt.sizeDelta = new Vector2(40f, 40f);
+
+        Color debuffOrange = new Color(0.95f, 0.45f, 0.12f, 1f);
+
+        Image borderImg = slotObj.AddComponent<Image>();
+        borderImg.color = new Color(0.80f, 0.32f, 0.06f, 0.95f);
+        borderImg.raycastTarget = false;
+
+        GameObject innerObj = new GameObject("InnerBg");
+        innerObj.transform.SetParent(slotObj.transform, false);
+        RectTransform inRT = innerObj.AddComponent<RectTransform>();
+        inRT.anchorMin = Vector2.zero;
+        inRT.anchorMax = Vector2.one;
+        inRT.offsetMin = new Vector2(2f, 2f);
+        inRT.offsetMax = new Vector2(-2f, -2f);
+        Image inBg = innerObj.AddComponent<Image>();
+        inBg.color = new Color(0.14f, 0.08f, 0.05f, 0.96f);
+        inBg.raycastTarget = false;
+
+        GameObject iconObj = new GameObject("SymbolIcon");
+        iconObj.transform.SetParent(innerObj.transform, false);
+        RectTransform icRT = iconObj.AddComponent<RectTransform>();
+        icRT.anchorMin = new Vector2(0.14f, 0.26f);
+        icRT.anchorMax = new Vector2(0.86f, 0.92f);
+        icRT.offsetMin = Vector2.zero;
+        icRT.offsetMax = Vector2.zero;
+        Image icImg = iconObj.AddComponent<Image>();
+        icImg.sprite = GetOrCreateProceduralBuffSprite(StoreUpgradeType.DamageMultiplier);
+        icImg.color = debuffOrange;
+        icImg.preserveAspect = true;
+        icImg.raycastTarget = false;
+
+        GameObject lvlObj = new GameObject("LevelText");
+        lvlObj.transform.SetParent(innerObj.transform, false);
+        RectTransform lvRT = lvlObj.AddComponent<RectTransform>();
+        lvRT.anchorMin = new Vector2(0f, 0f);
+        lvRT.anchorMax = new Vector2(1f, 0.34f);
+        lvRT.offsetMin = Vector2.zero;
+        lvRT.offsetMax = Vector2.zero;
+        TextMeshProUGUI lvTmp = lvlObj.AddComponent<TextMeshProUGUI>();
+        lvTmp.fontSize = 11f;
+        lvTmp.fontStyle = FontStyles.Bold;
+        lvTmp.alignment = TextAlignmentOptions.Center;
+        lvTmp.color = new Color(1f, 0.72f, 0.40f, 1f);
+        lvTmp.raycastTarget = false;
+
+        slotObj.SetActive(false);
+
+        return new BuffIconSlotUI
+        {
+            rootObj = slotObj,
+            iconImg = icImg,
+            borderImg = borderImg,
+            levelText = lvTmp
+        };
+    }
     private void UpdateModernPlayerHudAndBuffs()
     {
         if (localPlayer == null) return;
@@ -3155,7 +3331,31 @@ public class UIManager : MonoBehaviour
         lastRecordedPlayerHp = curHp;
 
         if (hudMainHealthFill != null)
+        {
+            if (!defaultMainHealthCaptured)
+            {
+                defaultMainHealthSprite = hudMainHealthFill.sprite;
+                defaultMainHealthColor = hudMainHealthFill.color;
+                defaultMainHealthCaptured = true;
+            }
+
+            MushroomEffectHandler fx = localPlayer.GetComponent<MushroomEffectHandler>();
+            bool poisoned = isLocalPlayerPoisoned || (fx != null && fx.IsPoisoned);
+
+            if (poisoned)
+            {
+                hudMainHealthFill.sprite = ChaosChanceUIThemeInstaller.GetOrCreateBeveledBarFillSprite();
+                hudMainHealthFill.color = new Color(0.18f, 0.88f, 0.25f, 1f); // Canlı zehir yeşili
+                
+            }
+            else
+            {
+                hudMainHealthFill.sprite = defaultMainHealthSprite;
+                hudMainHealthFill.color = defaultMainHealthColor;
+            }
+
             hudMainHealthFill.fillAmount = targetRatio;
+        }
 
         if (ghostHealthDisplayRatio < targetRatio)
         {
@@ -3208,6 +3408,56 @@ public class UIManager : MonoBehaviour
             RectTransform rt = slot.rootObj.GetComponent<RectTransform>();
             rt.anchoredPosition = new Vector2(-col * slotStep, row * slotStep);
             visibleIndex++;
+        }
+        // 4. Aktif Mantar Zehri İkonu ve Geri Sayım (Mevcut buff ikonlarının hemen soluna dizilir)
+        if (hudBuffIconsContainer != null)
+        {
+            MushroomEffectHandler fx = localPlayer.GetComponent<MushroomEffectHandler>();
+            float poisonLeft = fx != null ? fx.RemainingPoisonTime : 0f;
+
+            if (poisonLeft > 0f)
+            {
+                if (poisonDebuffSlot == null)
+                    poisonDebuffSlot = CreatePoisonDebuffSlot(hudBuffIconsContainer);
+
+                if (!poisonDebuffSlot.rootObj.activeSelf)
+                    poisonDebuffSlot.rootObj.SetActive(true);
+
+                poisonDebuffSlot.levelText.text = $"{Mathf.CeilToInt(poisonLeft)}s";
+
+                int col = visibleIndex % maxPerRow;
+                int row = visibleIndex / maxPerRow;
+                RectTransform pRT = poisonDebuffSlot.rootObj.GetComponent<RectTransform>();
+                pRT.anchoredPosition = new Vector2(-col * slotStep, row * slotStep);
+                visibleIndex++;
+            }
+            else if (poisonDebuffSlot != null && poisonDebuffSlot.rootObj.activeSelf)
+            {
+                poisonDebuffSlot.rootObj.SetActive(false);
+            }
+            // 5. Aktif Mantar Hasar Azaltma İkonu ve Geri Sayım (Üst üste binince süre toplanır)
+            float dmgDebuffLeft = fx != null ? fx.RemainingDamageDebuffTime : 0f;
+
+            if (dmgDebuffLeft > 0f)
+            {
+                if (damageDebuffSlot == null)
+                    damageDebuffSlot = CreateDamageDebuffSlot(hudBuffIconsContainer);
+
+                if (!damageDebuffSlot.rootObj.activeSelf)
+                    damageDebuffSlot.rootObj.SetActive(true);
+
+                damageDebuffSlot.levelText.text = $"{Mathf.CeilToInt(dmgDebuffLeft)}s";
+
+                int col = visibleIndex % maxPerRow;
+                int row = visibleIndex / maxPerRow;
+                RectTransform dRT = damageDebuffSlot.rootObj.GetComponent<RectTransform>();
+                dRT.anchoredPosition = new Vector2(-col * slotStep, row * slotStep);
+                visibleIndex++;
+            }
+            else if (damageDebuffSlot != null && damageDebuffSlot.rootObj.activeSelf)
+            {
+                damageDebuffSlot.rootObj.SetActive(false);
+            }
         }
     }
 
