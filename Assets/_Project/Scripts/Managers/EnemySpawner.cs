@@ -55,7 +55,7 @@ public class EnemySpawner : MonoBehaviour
     [Tooltip("Kaç saniyede bir haritada kaçan Altýn Hazine Goblini doðsun? (240sn = 4 Dakika)")]
     public float treasureGoblinSpawnInterval = 240f;
     private float nextGoblinSpawnTime = 160f; // Ýlk altýn iskelet en erken 2 dk 40 sn sonra çýkar
-    [Range(0f, 1f)] public float eliteShieldedTankChance = 0.35f;
+    [Range(0f, 1f)] public float eliteShieldedTankChance = 0.25f;
 
     private void Awake()
     {
@@ -344,7 +344,7 @@ public class EnemySpawner : MonoBehaviour
         float earlyDmgRatio = Mathf.Lerp(0.65f, 1.0f, earlyOnboardingT);
         float earlySpeedOffset = Mathf.Lerp(-0.55f, 0f, earlyOnboardingT);
 
-        float expectedPowerByTime = 1f + (diffLevel * 0.30f) + (Mathf.Pow(diffLevel, 1.68f) * 0.14f);
+        float expectedPowerByTime = 1f + (diffLevel * 0.30f) + (Mathf.Pow(diffLevel, 1.68f) * 0.10f);
 
         float adaptiveMultiplier = 1f;
         if (cachedActualPowerFactor > expectedPowerByTime)
@@ -356,7 +356,7 @@ public class EnemySpawner : MonoBehaviour
         float targetTotalHp = baseHp * targetHpMultiplier;
         extraHp = targetTotalHp - baseHp;
 
-        float targetDmgMultiplier = earlyDmgRatio * (1f + (diffLevel * 0.18f) + (Mathf.Pow(diffLevel, 1.35f) * 0.06f)) * tierDmgMultiplier;
+        float targetDmgMultiplier = earlyDmgRatio * (1f + (diffLevel * 0.18f) + (Mathf.Pow(diffLevel, 1.35f) * 0.045f)) * tierDmgMultiplier;
         float targetTotalDmg = baseDmg * targetDmgMultiplier;
         extraDmg = targetTotalDmg - baseDmg;
 

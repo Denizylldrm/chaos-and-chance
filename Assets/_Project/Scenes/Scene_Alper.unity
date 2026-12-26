@@ -2939,7 +2939,7 @@ MonoBehaviour:
     isEliteEnemy: 0
   - enemyPrefab: {fileID: 4717053061818849719, guid: 50ba03932f66b52489c8b19e569639b6, type: 3}
     spawnWeight: 20
-    unlockTime: 30
+    unlockTime: 45
     isEliteEnemy: 0
   spawnRadius: 25
   scaleWithPlayerCount: 1
@@ -2958,7 +2958,7 @@ MonoBehaviour:
   bonusArmorPerLevel: 2
   bonusSpeedPerLevel: 0.2
   treasureGoblinSpawnInterval: 240
-  eliteShieldedTankChance: 0.35
+  eliteShieldedTankChance: 0.25
 --- !u!4 &183582122
 Transform:
   m_ObjectHideFlags: 0

@@ -122,9 +122,9 @@ public class InGameStore : MonoBehaviour
         {
             upgradeType = StoreUpgradeType.CriticalDamage;
             upgradeAmount = 0.35f;
-            secondaryUpgradeAmount = 0.15f;
+            secondaryUpgradeAmount = 0.08f;
             secondaryIncreasePerPurchase = 0f;
-            itemName = "+%35 Kritik Hasar & +0.15sn Atýþ Süresi";
+            itemName = "+%35 Kritik Hasar & +0.08sn Atýþ Süresi";
             cost = 35;
             costIncreasePerPurchase = 20;
         }
@@ -338,7 +338,7 @@ public class InGameStore : MonoBehaviour
         if (upgradeType == StoreUpgradeType.CriticalDamage)
         {
             if (upgradeAmount <= 0.05f || upgradeAmount >= 2.5f) upgradeAmount = 0.35f;
-            if (secondaryUpgradeAmount <= 0.01f) secondaryUpgradeAmount = 0.15f;
+            if (secondaryUpgradeAmount <= 0.01f) secondaryUpgradeAmount = 0.08f;
             return;
         }
 
@@ -351,7 +351,7 @@ public class InGameStore : MonoBehaviour
                 secondaryIncreasePerPurchase = 15f;
                 break;
             case StoreUpgradeType.ProjectileSize:
-                secondaryUpgradeAmount = 0.75f;
+                secondaryUpgradeAmount = 0.40f;
                 projectileFlightSpeedBonus = 0.35f;
                 break;
             case StoreUpgradeType.Luck:
@@ -394,7 +394,7 @@ public class InGameStore : MonoBehaviour
             case StoreUpgradeType.BonusProjectileCount:
                 itemName = "+1 Mermi"; upgradeAmount = 1f; secondaryUpgradeAmount = 30f; secondaryIncreasePerPurchase = 15f; break;
             case StoreUpgradeType.ProjectileSize:
-                itemName = "+%25 Boyut"; upgradeAmount = 0.25f; secondaryUpgradeAmount = 0.75f; secondaryIncreasePerPurchase = 0f; projectileFlightSpeedBonus = 0.35f; break;
+                itemName = "+%25 Boyut"; upgradeAmount = 0.25f; secondaryUpgradeAmount = 0.40f; secondaryIncreasePerPurchase = 0f; projectileFlightSpeedBonus = 0.35f; break;
             case StoreUpgradeType.Luck:
                 itemName = "+10 Þans (Jackpot)"; upgradeAmount = 10f; secondaryUpgradeAmount = 1f; secondaryIncreasePerPurchase = 0f; break;
             case StoreUpgradeType.JumpForce:
@@ -414,7 +414,7 @@ public class InGameStore : MonoBehaviour
             case StoreUpgradeType.GoldMagnetRange:
                 itemName = "+3m Altýn Çekim Gücü & +%8 Kritik Þansý"; upgradeAmount = 3f; secondaryUpgradeAmount = 8f; secondaryIncreasePerPurchase = 0f; break;
             case StoreUpgradeType.CriticalDamage:
-                itemName = "+%35 Kritik Hasar & +0.15sn Atýþ Süresi"; upgradeAmount = 0.35f; secondaryUpgradeAmount = 0.15f; secondaryIncreasePerPurchase = 0f; critCooldownIsPenalty = true; break;
+                itemName = "+%35 Kritik Hasar & +0.08sn Atýþ Süresi"; upgradeAmount = 0.35f; secondaryUpgradeAmount = 0.08f; secondaryIncreasePerPurchase = 0f; critCooldownIsPenalty = true; break;
         }
     }
 

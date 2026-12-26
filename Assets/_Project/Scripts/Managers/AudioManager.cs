@@ -60,6 +60,12 @@ public class AudioManager : MonoBehaviour
     public int maxGoldComboSteps = 10;
 
     private AudioSource musicSource;
+    private AudioSource bossMusicSource;
+    private const float BossFadeSeconds = 1.5f;
+    private float bossMix;
+    private bool bossActive;
+    private bool normalMusicPaused;
+    private bool inMenu;
     private readonly List<AudioSource> sfxPool = new List<AudioSource>();
     private const int SFX_POOL_SIZE = 20;
     private int poolIndex = 0;
@@ -122,19 +128,62 @@ public class AudioManager : MonoBehaviour
 
     private void OnSceneLoaded(UnityEngine.SceneManagement.Scene scene, UnityEngine.SceneManagement.LoadSceneMode mode)
     {
+        if (mode == UnityEngine.SceneManagement.LoadSceneMode.Single)
+        {
+            bossMusicSource.Stop();
+            bossMix = 0f;
+            bossActive = false;
+            normalMusicPaused = false;
+            if (!inMenu) musicSource.Stop();
+        }
         UpdateMusicForCurrentScene();
     }
 
     private void Update()
     {
-        // Oyun içindeyken çalan þarký bittiðinde otomatik olarak listeden yeni bir rastgele þarkýya geç!
-        if (musicSource != null && !musicSource.loop && !musicSource.isPlaying && musicSource.clip != null)
+        if (inMenu || musicSource == null) return;
+
+        UpdateBossMusic(HasActiveBoss(), Time.unscaledDeltaTime);
+        if (!bossActive && !AudioListener.pause && !musicSource.loop && !musicSource.isPlaying && musicSource.clip != null)
+            PlayRandomInGameMusic();
+    }
+
+    private bool HasActiveBoss()
+    {
+        if (bossMusicSource.clip == null || GameManager.AreAllPlayersPermanentlyDead()) return false;
+        foreach (Enemy boss in Enemy.ActiveBosses)
         {
-            string sceneName = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name.ToLowerInvariant();
-            if (!sceneName.Contains("menu"))
+            if (boss != null && boss.gameObject.activeInHierarchy && boss.currentHealth > 0f)
+                return true;
+        }
+        return false;
+    }
+
+    private void UpdateBossMusic(bool hasBoss, float deltaTime)
+    {
+        if (bossActive != hasBoss)
+        {
+            bossActive = hasBoss;
+            if (bossActive && bossMix == 0f)
+                bossMusicSource.Play();
+            else if (!bossActive && normalMusicPaused)
             {
-                PlayRandomInGameMusic();
+                musicSource.UnPause();
+                normalMusicPaused = false;
             }
+        }
+
+        float target = bossActive ? 1f : 0f;
+        if (bossMix == target) return;
+
+        bossMix = Mathf.MoveTowards(bossMix, target, deltaTime / BossFadeSeconds);
+        RefreshVolumes();
+        if (bossMix == 0f)
+            bossMusicSource.Stop();
+        else if (bossMix == 1f && musicSource.isPlaying)
+        {
+            musicSource.Pause();
+            normalMusicPaused = true;
         }
     }
 
@@ -184,6 +233,14 @@ public class AudioManager : MonoBehaviour
             musicSource.loop = true;
             musicSource.playOnAwake = false;
             musicSource.spatialBlend = 0f;
+
+            GameObject bossObj = new GameObject("Boss_Music_Source");
+            bossObj.transform.SetParent(transform, false);
+            bossMusicSource = bossObj.AddComponent<AudioSource>();
+            bossMusicSource.playOnAwake = false;
+            bossMusicSource.spatialBlend = 0f;
+            bossMusicSource.loop = true;
+            bossMusicSource.clip = Resources.Load<AudioClip>("Boss_Battle_01");
         }
 
         if (sfxPool.Count == 0)
@@ -205,10 +262,9 @@ public class AudioManager : MonoBehaviour
 
     public void RefreshVolumes()
     {
-        if (musicSource != null)
-        {
-            musicSource.volume = GameSettingsManager.MasterVolume * GameSettingsManager.MusicVolume * musicMasterDampener;
-        }
+        float volume = GameSettingsManager.MasterVolume * GameSettingsManager.MusicVolume * musicMasterDampener;
+        if (musicSource != null) musicSource.volume = volume * (1f - bossMix);
+        if (bossMusicSource != null) bossMusicSource.volume = volume * bossMix;
     }
 
     public void UpdateMusicForCurrentScene()
@@ -216,9 +272,9 @@ public class AudioManager : MonoBehaviour
         if (musicSource == null) InitializeAudioSources();
 
         string sceneName = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name.ToLowerInvariant();
-        musicSource.volume = GameSettingsManager.MasterVolume * GameSettingsManager.MusicVolume * musicMasterDampener;
-
-        if (sceneName.Contains("menu"))
+        RefreshVolumes();
+        inMenu = sceneName.Contains("menu");
+        if (inMenu)
         {
             if (mainMenuMusicClip == null)
             {
@@ -234,7 +290,7 @@ public class AudioManager : MonoBehaviour
                 musicSource.Play();
             }
         }
-        else
+        else if (!bossActive && (musicSource.clip == null || musicSource.clip == mainMenuMusicClip || !musicSource.isPlaying))
         {
             PlayRandomInGameMusic();
         }
@@ -243,6 +299,7 @@ public class AudioManager : MonoBehaviour
     public void PlayRandomInGameMusic()
     {
         if (musicSource == null) InitializeAudioSources();
+        if (bossActive) return;
 
         if (inGameMusicClips == null || inGameMusicClips.Length == 0)
         {
@@ -277,7 +334,7 @@ public class AudioManager : MonoBehaviour
 
         musicSource.clip = selectedTrack;
         musicSource.loop = (validIndices.Count == 1);
-        musicSource.volume = GameSettingsManager.MasterVolume * GameSettingsManager.MusicVolume * musicMasterDampener;
+        RefreshVolumes();
         musicSource.Play();
     }
 

@@ -276,7 +276,7 @@ public class Enemy : MonoBehaviour
         if (oldEyes != null) Destroy(oldEyes.gameObject);
     }
 
-    // 2. KALKANLI / ZIRHLI TANK KURULUMU (Geniş/Kilolu, Yavaş, Önden %65 Hasar Bloklar)
+    // 2. KALKANLI / ZIRHLI TANK KURULUMU (Geniş/Kilolu, Yavaş, Önden %55 Hasar Bloklar)
     public void SetupAsShieldedTank()
     {
         if (isBoss || isTreasureGoblin) return;
@@ -287,9 +287,10 @@ public class Enemy : MonoBehaviour
         Vector3 s = transform.localScale;
         transform.localScale = new Vector3(s.x * 1.38f, s.y * 1.15f, s.z * 1.38f);
 
-        maxHealth *= 2.2f;
+        maxHealth *= 1.7f;
         currentHealth = maxHealth;
-        armor += 45f;
+        armor += 35f;
+        frontShieldBlockMitigation = 0.55f;
         moveSpeed = Mathf.Clamp(moveSpeed * 0.72f, 2.3f, 4.5f);
         UpdateMitingationDisplay();
 
