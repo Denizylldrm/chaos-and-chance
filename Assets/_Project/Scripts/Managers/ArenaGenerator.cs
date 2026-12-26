@@ -102,6 +102,15 @@ public class ArenaGenerator : MonoBehaviour
     [SerializeField] private float minGrassScale = 0.8f;
     [SerializeField] private float maxGrassScale = 1.4f;
 
+    [Header("6. Yenilebilir Mantarlar")]
+    [SerializeField] private GameObject[] mushroomPrefabs;
+    [Range(0f, 1f)]
+    [SerializeField] private float mushroomSpawnChance = 0.35f;
+    [SerializeField] private int minMushroomsPerTile = 1;
+    [SerializeField] private int maxMushroomsPerTile = 2;
+    [SerializeField] private float minMushroomScale = 0.4f;
+    [SerializeField] private float maxMushroomScale = 0.6f;
+
     [Header("Seed ayarı")]
     [SerializeField] private int mapSeed = 0;
 
@@ -848,6 +857,14 @@ public class ArenaGenerator : MonoBehaviour
                 SpawnSingleEnvironmentItem(grassPrefabs, tileCenterPos, parentTile, 0.45f, minGrassScale, maxGrassScale);
             }
         }
+        if (mushroomPrefabs != null && mushroomPrefabs.Length > 0 && Random.value <= mushroomSpawnChance)
+        {
+            int count = Random.Range(minMushroomsPerTile, maxMushroomsPerTile + 1);
+            for (int i = 0; i < count; i++)
+            {
+                SpawnSingleEnvironmentItem(mushroomPrefabs, tileCenterPos, parentTile, 0.42f, minMushroomScale, maxMushroomScale, -0.02f, false, placedSolidPositions, 2.5f);
+            }
+        }
     }
     private void TrySpawnRampDecorations(Vector3 tileCenterPos, Transform rampTile)
     {
@@ -899,6 +916,14 @@ public class ArenaGenerator : MonoBehaviour
             for (int i = 0; i < count; i++)
             {
                 SpawnSingleRampItem(grassPrefabs, tileCenterPos, rampTile, rampColliders, 0.42f, minGrassScale, maxGrassScale, -0.06f);
+            }
+        }
+        if (mushroomPrefabs != null && mushroomPrefabs.Length > 0 && Random.value <= mushroomSpawnChance)
+        {
+            int count = Random.Range(minMushroomsPerTile, maxMushroomsPerTile + 1);
+            for (int i = 0; i < count; i++)
+            {
+                SpawnSingleRampItem(mushroomPrefabs, tileCenterPos, rampTile, rampColliders, 0.40f, minMushroomScale, maxMushroomScale, -0.04f, false, placedSolidPositions, 2.5f);
             }
         }
     }
@@ -1163,6 +1188,7 @@ public class ArenaGenerator : MonoBehaviour
             if (go.GetComponentInParent<Animator>() != null) continue;
             if (go.GetComponentInParent<Rigidbody>() != null) continue;
             if (go.name.Contains("Jackpot") || go.name.Contains("Hologram")) continue;
+            if (go.GetComponentInParent<EdibleMushroom>() != null) continue;
 
             // 3. Rüzgar shader'ı kullanan materyalleri atla (vertex animasyonu bozulmasın)
             bool usesWindShader = false;
@@ -1203,5 +1229,6 @@ public class ArenaGenerator : MonoBehaviour
             Debug.LogWarning("[ArenaGenerator] Read/Write kapalı olduğu için birleştirilemeyen mesh'ler: " +
                              string.Join(", ", unreadableMeshes));
         }
+
     }
 }

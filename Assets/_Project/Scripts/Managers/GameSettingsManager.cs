@@ -271,7 +271,11 @@ public static class GameSettingsManager
             }
         }
 
-        TextMeshProUGUI headerTxt = CreateText(contentContainer, "Header_Title", LocalizationManager.Get("BTN_SETTINGS"), new Vector2(0f, 282f), new Vector2(600f, 40f), 26f, new Color(0.48f, 0.91f, 1f, 1f), TextAlignmentOptions.Center);
+        TextMeshProUGUI headerTxt = CreateText(contentContainer, "Header_Title", LocalizationManager.Get("BTN_SETTINGS"), Vector2.zero, new Vector2(600f, 40f), 26f, new Color(0.48f, 0.91f, 1f, 1f), TextAlignmentOptions.Center);
+        // Center of the title plaque in the settings panel sprite.
+        Vector2 plaqueCenter = new Vector2(0.5f, 0.9285f);
+        headerTxt.rectTransform.anchorMin = plaqueCenter;
+        headerTxt.rectTransform.anchorMax = plaqueCenter;
         AddLocalizedKey(headerTxt, "BTN_SETTINGS");
 
         float curY = 232f;
