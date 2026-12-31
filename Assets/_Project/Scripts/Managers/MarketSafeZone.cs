@@ -41,6 +41,109 @@ public class MarketSafeZone : MonoBehaviour
     private int lastDisplayedSecond = -1;
     private bool lastDisplayedOvertime = false;
 
+    private readonly Dictionary<Material, Material> exteriorMaterials = new Dictionary<Material, Material>();
+
+    private readonly Dictionary<Material, Material> interiorMaterials = new Dictionary<Material, Material>();
+    internal Renderer CameraDoor { get; private set; }
+
+    private void TintInterior()
+    {
+        var lit = Shader.Find("Universal Render Pipeline/Lit");
+        if (!lit) return;
+        foreach (var renderer in GetComponentsInChildren<MeshRenderer>(true))
+        {
+            string part = renderer.name.Split('_')[0];
+            Color tint;
+            switch (part)
+            {
+                case "cabinWallsInterior": tint = new Color(0.78f, 0.91f, 1f); break;
+                case "cabinFloor": tint = new Color(0.85f, 0.89f, 0.91f); break;
+                case "door": tint = new Color(0.76f, 0.85f, 0.91f); break;
+                case "cabinInteriorFireplace": tint = new Color(0.68f, 0.69f, 0.7f); break;
+                default:
+                    if (!part.StartsWith("table", System.StringComparison.OrdinalIgnoreCase)) continue;
+                    tint = new Color(0.87f, 0.87f, 0.85f);
+                    break;
+            }
+
+            var materials = renderer.sharedMaterials;
+            for (int i = 0; i < materials.Length; i++)
+            {
+                var source = materials[i];
+                if (!source || !source.mainTexture) continue;
+                if (!interiorMaterials.TryGetValue(source, out var variant))
+                {
+                    variant = source.shader == lit ? new Material(source) : new Material(lit)
+                    {
+                        mainTexture = source.mainTexture,
+                        mainTextureScale = source.mainTextureScale,
+                        mainTextureOffset = source.mainTextureOffset
+                    };
+                    variant.color = tint;
+                    variant.SetFloat("_Smoothness", 0.16f);
+                    if (source.shader != lit)
+                    {
+                        // Keep the grain visible in the shaded room without lighting the scene.
+                        variant.EnableKeyword("_EMISSION");
+                        variant.SetTexture("_EmissionMap", source.mainTexture);
+                        variant.SetColor("_EmissionColor", tint * 0.10f);
+                    }
+                    interiorMaterials.Add(source, variant);
+                }
+                materials[i] = variant;
+            }
+            renderer.sharedMaterials = materials;
+        }
+    }
+
+    private void TintExterior()
+    {
+        var shader = Shader.Find("Universal Render Pipeline/Lit");
+        if (!shader) return;
+        foreach (var renderer in GetComponentsInChildren<MeshRenderer>(true))
+        {
+            string part = renderer.name.Split('_')[0];
+            Color tint;
+            switch (part)
+            {
+                case "cabinRoof": case "cabinTopRoof": case "supportStones": case "cabinExteriorFireplace":
+                    tint = new Color(0.64f, 0.65f, 0.66f);
+                    break;
+                case "cabinWallsExterior": case "cabinBase": case "cabinUpperWalls": case "porchFloor":
+                case "porchPole": case "woodPillar": case "wallTimberJoint": case "porchFloorSupportTimber":
+                case "porchTimbersSupport": case "cabinWoodWork": case "window": case "doorFrame":
+                case "doorAttachFrame": case "doorThreshold":
+                    tint = new Color(0.76f, 0.76f, 0.75f);
+                    break;
+                default: continue;
+            }
+            var materials = renderer.sharedMaterials;
+            for (int i = 0; i < materials.Length; i++)
+            {
+                var source = materials[i];
+                if (!source || !source.mainTexture) continue;
+                if (!exteriorMaterials.TryGetValue(source, out var variant))
+                {
+                    variant = new Material(shader) { mainTexture = source.mainTexture, color = tint };
+                    variant.SetFloat("_Smoothness", 0.12f);
+                    variant.mainTextureScale = source.mainTextureScale;
+                    variant.mainTextureOffset = source.mainTextureOffset;
+                    exteriorMaterials.Add(source, variant);
+                }
+                materials[i] = variant;
+            }
+            renderer.sharedMaterials = materials;
+        }
+    }
+
+    private void OnDestroy()
+    {
+        foreach (var material in interiorMaterials.Values)
+            if (material) Destroy(material);
+        foreach (var material in exteriorMaterials.Values)
+            if (material) Destroy(material);
+    }
+
     private void Awake()
     {
         // Fanlarýn aþýrý çalýþmasýný önlemek için masaüstünde saðlýklý FPS üst sýnýrý (144 FPS)
@@ -49,6 +152,8 @@ public class MarketSafeZone : MonoBehaviour
             Application.targetFrameRate = 144;
         }
 
+        TintExterior();
+        TintInterior();
         zoneCollider = GetComponent<BoxCollider>();
         zoneCollider.isTrigger = true;
         SyncColliderBounds();
@@ -360,6 +465,7 @@ public class MarketSafeZone : MonoBehaviour
             if (objName.Contains("lod1") || objName.Contains("lod2") || objName.Contains("lod3")) continue;
             if (objName.Contains("door_01"))
             {
+                CameraDoor = mr;
                 Collider existingDoorCol = mr.GetComponent<Collider>();
                 if (existingDoorCol != null) DestroyImmediate(existingDoorCol);
                 continue;

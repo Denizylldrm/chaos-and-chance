@@ -44,6 +44,7 @@ GameObject:
   - component: {fileID: 1075341072235236108}
   - component: {fileID: 7602546535934178293}
   - component: {fileID: 3725098436101204059}
+  - component: {fileID: 7473501921455001101}
   m_Layer: 0
   m_Name: Enemy_Parasite
   m_TagString: Enemy
@@ -2558,3 +2559,22 @@ Transform:
   - {fileID: 931798365272056631}
   m_Father: {fileID: 1894285362503043727}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!205 &7473501921455001101
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 255297707832928207}
+  serializedVersion: 3
+  m_LocalReferencePoint: {x: 0, y: 1.26, z: 0}
+  m_Size: 3.3
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.08
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 4644248239702731131}
+  m_Enabled: 1

@@ -40,7 +40,7 @@ SkinnedMeshRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 160217114256213132}
   m_Enabled: 1
-  m_CastShadows: 1
+  m_CastShadows: 0
   m_ReceiveShadows: 1
   m_DynamicOccludee: 1
   m_StaticShadowCaster: 0
@@ -269,21 +269,21 @@ LODGroup:
   serializedVersion: 3
   m_LocalReferencePoint: {x: 0.087259114, y: 1.1693305, z: 0.12722832}
   m_Size: 2.9759176
-  m_FadeMode: 1
+  m_FadeMode: 0
   m_AnimateCrossFading: 0
   m_LastLODIsBillboard: 0
   m_LODs:
-  - screenRelativeHeight: 0.14
-    fadeTransitionWidth: 0.04
+  - screenRelativeHeight: 0.29
+    fadeTransitionWidth: 0
     renderers:
     - renderer: {fileID: 894928813768319133}
     - renderer: {fileID: 6384305587894170731}
-  - screenRelativeHeight: 0.055
-    fadeTransitionWidth: 0.15
+  - screenRelativeHeight: 0.16
+    fadeTransitionWidth: 0
     renderers:
     - renderer: {fileID: 5705094763407891031}
     - renderer: {fileID: 2149550690437478369}
-  - screenRelativeHeight: 0
+  - screenRelativeHeight: 0.075
     fadeTransitionWidth: 0
     renderers:
     - renderer: {fileID: 1933216825210324935}
@@ -330,7 +330,7 @@ SkinnedMeshRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 5047240320196956283}
   m_Enabled: 1
-  m_CastShadows: 1
+  m_CastShadows: 0
   m_ReceiveShadows: 1
   m_DynamicOccludee: 1
   m_StaticShadowCaster: 0
@@ -433,7 +433,7 @@ SkinnedMeshRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 6139350659179940630}
   m_Enabled: 1
-  m_CastShadows: 1
+  m_CastShadows: 0
   m_ReceiveShadows: 1
   m_DynamicOccludee: 1
   m_StaticShadowCaster: 0
@@ -536,7 +536,7 @@ SkinnedMeshRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 8454102586950717798}
   m_Enabled: 1
-  m_CastShadows: 1
+  m_CastShadows: 0
   m_ReceiveShadows: 1
   m_DynamicOccludee: 1
   m_StaticShadowCaster: 0

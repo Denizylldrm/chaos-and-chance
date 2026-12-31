@@ -38,7 +38,6 @@ public class MushroomEffectHandler : MonoBehaviour
             if (stats.IsIncapacitated)
             {
                 poisonTimer = 0f;
-                if (stats.isLocalPlayer) UIManager.SetLocalPlayerPoisoned(false);
             }
             else
             {
@@ -54,7 +53,6 @@ public class MushroomEffectHandler : MonoBehaviour
                 if (poisonTimer <= 0f)
                 {
                     poisonTimer = 0f;
-                    if (stats.isLocalPlayer) UIManager.SetLocalPlayerPoisoned(false);
                 }
             }
         }
@@ -84,7 +82,6 @@ public class MushroomEffectHandler : MonoBehaviour
 
         if (stats.isLocalPlayer)
         {
-            UIManager.SetLocalPlayerPoisoned(true);
             ShowFeedback($"ZEHÝRLÝ MANTAR BULUTU! ({duration:F0} sn zehir)", new Color(0.35f, 0.95f, 0.25f));
         }
     }

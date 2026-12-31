@@ -18,6 +18,8 @@ public class UIManager : MonoBehaviour
     [Header("Modern RPG Can Barı (Portre + Ghost Bar) & Aktif Buff İkonları")]
     public GameObject modernPlayerHudRoot;
     public Image hudPortraitImage;
+    private PlayerStats portraitPlayer;
+    private CharacterData portraitCharacter;
     public Image hudGhostHealthFill;
     public Image hudMainHealthFill;
     public TextMeshProUGUI hudHealthValueText;
@@ -31,7 +33,9 @@ public class UIManager : MonoBehaviour
     private Sprite defaultMainHealthSprite;
     private Color defaultMainHealthColor = Color.white;
     private bool defaultMainHealthCaptured = false;
-    private static bool isLocalPlayerPoisoned = false;
+    private Image poisonVignette;
+    private float poisonOpacity;
+    private PlayerStats poisonOwner;
     private class BuffIconSlotUI
     {
         public GameObject rootObj;
@@ -69,6 +73,8 @@ public class UIManager : MonoBehaviour
 
     [Header("Üst Ekran Boss Can Barı (Sahnedeki Gerçek Objeler)")]
     public GameObject bossHealthBarContainer;
+    private Enemy portraitBoss;
+    private Image bossPortraitImage;
     public Slider bossHealthSlider;
     public TextMeshProUGUI bossNameText;
     public TextMeshProUGUI bossHealthValueText;
@@ -92,8 +98,6 @@ public class UIManager : MonoBehaviour
     [Header("Jackpot Ekran Bildirimi")]
     public GameObject jackpotRewardPanel;
     public TextMeshProUGUI jackpotRewardText;
-    private static float jackpotRewardTimer = 0f;
-    private static UIManager uiInstance;
 
     private PlayerStats localPlayer;
     private bool isTabPanelOpen = false;
@@ -120,7 +124,6 @@ public class UIManager : MonoBehaviour
     public TextMeshProUGUI jackpotInteractPromptText;
     public GameObject jackpotRewardBannerPanel;
     public TextMeshProUGUI jackpotRewardBannerText;
-    private float jackpotRewardBannerTimer = 0f;
     private static UIManager instanceRef;
 
     [Header("Game Over (Oyun Sonu) Gerçek Paneli")]
@@ -160,6 +163,11 @@ public class UIManager : MonoBehaviour
     public RectTransform[] crosshairTicks = new RectTransform[4];
 
     public static bool IsGamePausedOrModalOpen { get; private set; } = false;
+    public static bool IsOnlinePauseMenuOpen { get; private set; }
+    public static int OnlinePauseSequence { get; private set; }
+    public static bool IsOnlineResumeFrame => Time.frameCount == onlineResumeFrame;
+    public static bool GameplayInputBlocked => IsGamePausedOrModalOpen || IsOnlineResumeFrame;
+    private static int onlineResumeFrame = -1;
     private bool isPauseMenuOpen = false;
     private static float crosshairRecoilBloom = 0f;
 
@@ -183,10 +191,6 @@ public class UIManager : MonoBehaviour
     private float killStreakPunchScale = 1f;
 
 
-    public static void SetLocalPlayerPoisoned(bool poisoned)
-    {
-        isLocalPlayerPoisoned = poisoned;
-    }
     public static void NotifyManualShotFired()
     {
         crosshairRecoilBloom = 1f;
@@ -195,8 +199,9 @@ public class UIManager : MonoBehaviour
     private void Awake()
     {
         instanceRef = this;
-        uiInstance = this;
         IsGamePausedOrModalOpen = false;
+        IsOnlinePauseMenuOpen = false;
+        onlineResumeFrame = -1;
         Time.timeScale = 1f;
         GameSettingsManager.Init();
 
@@ -252,6 +257,8 @@ public class UIManager : MonoBehaviour
     {
         Time.timeScale = 1f;
         IsGamePausedOrModalOpen = false;
+        IsOnlinePauseMenuOpen = false;
+        onlineResumeFrame = -1;
     }
 
     private void OnEnable()
@@ -522,40 +529,26 @@ public class UIManager : MonoBehaviour
             timerText.text = string.Format("{0:00}:{1:00}", minutes, seconds);
         }
 
-        if (!isPauseMenuOpen)
+        showRevive = false;
+        if (!GameplayInputBlocked)
         {
             HandleTabPanelInputAndRefresh();
             HandleCoopReviveAndSpectatorLogic();
         }
 
-        // JACKPOT UI TIMER KONTROLÜ
-        if (jackpotRewardTimer > 0f)
-        {
-            jackpotRewardTimer -= Time.unscaledDeltaTime;
-            if (jackpotRewardTimer <= 0f && jackpotRewardPanel != null)
-            {
-                jackpotRewardPanel.SetActive(false);
-            }
-        }
-
+        UpdateReviveHud();
+        promptNotice.Tick();
+        rewardNotice.Tick();
+        remoteNotice.Tick();
         CheckAndHandleGameOverState();
         UpdateLowHealthHeartbeatVignette();
-
-        if (jackpotRewardBannerTimer > 0f)
-        {
-            jackpotRewardBannerTimer -= Time.unscaledDeltaTime;
-            if (jackpotRewardBannerTimer <= 0f && jackpotRewardBannerPanel != null)
-            {
-                jackpotRewardBannerPanel.SetActive(false);
-            }
-        }
     }
     private void LateUpdate()
     {
         if (hudMainHealthFill == null || localPlayer == null) return;
 
         MushroomEffectHandler fx = localPlayer.GetComponent<MushroomEffectHandler>();
-        bool poisoned = isLocalPlayerPoisoned || (fx != null && fx.IsPoisoned);
+        bool poisoned = localPlayer.isLocalPlayer && !localPlayer.IsIncapacitated && fx != null && fx.IsPoisoned;
 
         if (poisoned)
         {
@@ -616,7 +609,21 @@ public class UIManager : MonoBehaviour
     public void SetPauseMenuOpen(bool open)
     {
         EnsurePauseSettingsAndCrosshairUIExists();
+        bool online = GameSessionManager.Instance != null && GameSessionManager.Instance.isMultiplayer;
+        if (online && open != isPauseMenuOpen)
+        {
+            if (open)
+            {
+                OnlinePauseSequence++;
+                CancelLocalRevive();
+            }
+            else
+            {
+                onlineResumeFrame = Time.frameCount;
+            }
+        }
         isPauseMenuOpen = open;
+        IsOnlinePauseMenuOpen = open && online;
         IsGamePausedOrModalOpen = isPauseMenuOpen || isGameOverShown;
 
         if (isPauseMenuOpen)
@@ -630,8 +637,7 @@ public class UIManager : MonoBehaviour
             Cursor.visible = true;
 
             // Tek oyunculuda zamanı durdur, Online Co-op'ta arka planda devam ettir
-            bool isMultiplayer = GameSessionManager.Instance != null && GameSessionManager.Instance.isMultiplayer;
-            Time.timeScale = isMultiplayer ? 1f : 0f;
+            if (!online) Time.timeScale = 0f;
         }
         else
         {
@@ -639,7 +645,7 @@ public class UIManager : MonoBehaviour
             if (confirmLeaveModalPanel != null) confirmLeaveModalPanel.SetActive(false);
             if (inGameSettingsModalPanel != null) inGameSettingsModalPanel.SetActive(false);
 
-            Time.timeScale = 1f;
+            if (!online) Time.timeScale = 1f;
             if (!isGameOverShown)
             {
                 Cursor.lockState = CursorLockMode.Locked;
@@ -660,6 +666,7 @@ public class UIManager : MonoBehaviour
             inGameSettingsModalPanel.SetActive(true);
             // Oyun içi ayarlarda DİL SEÇENEĞİ YOK (includeLanguageRow = false)
             GameSettingsManager.BuildOrUpdateSettingsPanelUI(inGameSettingsModalPanel, false, CloseInGameSettingsToPauseMenu);
+            ChaosChanceUIThemeInstaller.Instance?.SkinSingleSettingsPanel(inGameSettingsModalPanel);
         }
     }
 
@@ -953,7 +960,11 @@ public class UIManager : MonoBehaviour
         if (tabStatsPanel != null && tabStatsPanel.activeSelf != isTabPanelOpen)
         {
             tabStatsPanel.SetActive(isTabPanelOpen);
-            if (isTabPanelOpen) RefreshTabPanelTexts();
+            if (isTabPanelOpen)
+            {
+                ChaosChanceUIThemeInstaller.Instance?.SkinTabScoreBoardLikePhoto4(this, false);
+                RefreshTabPanelTexts();
+            }
         }
 
         if (isTabPanelOpen && Time.unscaledTime >= nextTabRefreshTime)
@@ -1038,6 +1049,7 @@ public class UIManager : MonoBehaviour
             sbRight.AppendLine($"• <b>{LocalizationManager.Get("TAB_STAT_GOLD_ELITE")}:</b> <color=#6BFF8E>%{goldGainPct:0}</color> | <color=#FFB84D>%{eliteDmgPct:0}</color>");
 
             tabPersonalStatsText.text = sbRight.ToString();
+            ChaosChanceUIThemeInstaller.Instance?.DistributeStatsInto15Rows(tabPersonalStatsText.text);
         }
     }
 
@@ -1081,7 +1093,7 @@ public class UIManager : MonoBehaviour
                 Sprite portrait = GetOrGenerateCharacterPortrait(p);
                 if (portrait != null)
                 {
-                    tabPlayerPortraitImages[i].sprite = portrait;
+                    tabPlayerPortraitImages[i].sprite = ChaosChanceUIThemeInstaller.GetOrCreateTransparentPortrait(portrait);
                     tabPlayerPortraitImages[i].preserveAspect = true;
                     tabPlayerPortraitImages[i].color = Color.white;
                 }
@@ -1090,7 +1102,7 @@ public class UIManager : MonoBehaviour
             if (tabPlayerKillTexts != null && i < tabPlayerKillTexts.Length && tabPlayerKillTexts[i] != null)
             {
                 LocalizationManager.EnsureFontSupportForText(tabPlayerKillTexts[i]);
-                tabPlayerKillTexts[i].text = LocalizationManager.Get("TAB_KILLS_LABEL", p.killCount);
+                tabPlayerKillTexts[i].text = p.killCount.ToString();
             }
         }
     }
@@ -1174,29 +1186,24 @@ public class UIManager : MonoBehaviour
             {
                 Renderer r = renderers[i];
                 if (r == null || r is ParticleSystemRenderer || r is TrailRenderer) continue;
-                if (r is SkinnedMeshRenderer smr) smr.updateWhenOffscreen = true;
+                if (onlyFaceCloseUp && (!(r is SkinnedMeshRenderer) || !r.gameObject.activeInHierarchy))
+                {
+                    r.enabled = false;
+                    continue;
+                }
+                if (r is SkinnedMeshRenderer smr)
+                {
+                    if (bossComp && onlyFaceCloseUp) smr.enabled = true;
+                    smr.updateWhenOffscreen = true;
+                }
 
                 if (!foundMesh) { b = r.bounds; foundMesh = true; }
                 else b.Encapsulate(r.bounds);
             }
         }
 
-        if (foundMesh && b.size.y > 0.1f && onlyFaceCloseUp && data == null)
-        {
-            float normalizeFactor = 2.0f / b.size.y;
-            clone.transform.localScale *= normalizeFactor;
-            Physics.SyncTransforms();
-
-            foundMesh = false;
-            for (int i = 0; i < renderers.Length; i++)
-            {
-                Renderer r = renderers[i];
-                if (r == null || r is ParticleSystemRenderer || r is TrailRenderer) continue;
-                if (!foundMesh) { b = r.bounds; foundMesh = true; }
-                else b.Encapsulate(r.bounds);
-            }
-        }
-
+        // Keep the evaluated skinned pose at its original scale. Rescaling it here
+        // moves the camera inside the previous frame's mesh on the first render.
         float minY = foundMesh ? (b.min.y - studio.transform.position.y) : 0f;
         float height = foundMesh ? Mathf.Clamp(b.size.y, 0.8f, 4.0f) : 2f;
 
@@ -1213,11 +1220,22 @@ public class UIManager : MonoBehaviour
         if (onlyFaceCloseUp && data == null && bossComp != null)
         {
             Vector3 boundsCenterLocal = foundMesh ? (b.center - studio.transform.position) : Vector3.zero;
-            float targetY = minY + (height * bossComp.bossPortraitHeightRatio);
-            float dist = height * bossComp.bossPortraitDistanceMult;
-
-            camObj.transform.localPosition = new Vector3(boundsCenterLocal.x, targetY, boundsCenterLocal.z + dist);
-            camObj.transform.localEulerAngles = new Vector3(bossComp.bossPortraitPitch, 180f, 0f);
+            Transform head = anim && anim.isHuman ? anim.GetBoneTransform(HumanBodyBones.Head) : null;
+            float bossHeight = foundMesh ? Mathf.Max(0.8f, b.size.y) : height;
+            if (head)
+            {
+                Vector3 center = head.position + Vector3.up * (bossHeight * 0.035f);
+                float distance = bossHeight * bossComp.bossPortraitDistanceMult * 0.65f;
+                camObj.transform.position = center + Vector3.forward * distance;
+                camObj.transform.LookAt(center);
+            }
+            else
+            {
+                float targetY = minY + bossHeight * bossComp.bossPortraitHeightRatio;
+                camObj.transform.localPosition = new Vector3(boundsCenterLocal.x, targetY,
+                    boundsCenterLocal.z + bossHeight * bossComp.bossPortraitDistanceMult);
+                camObj.transform.localEulerAngles = new Vector3(bossComp.bossPortraitPitch, 180f, 0f);
+            }
         }
         else if (onlyFaceCloseUp)
         {
@@ -1237,15 +1255,8 @@ public class UIManager : MonoBehaviour
                 headLocalToStudio = new Vector3(boundsCenterLocal.x, minY + (height * 0.82f), boundsCenterLocal.z);
             }
 
-            float frontMostLocalZ = foundMesh ? (b.max.z - studio.transform.position.z) : headLocalToStudio.z;
-            float safeBaseZ = Mathf.Max(headLocalToStudio.z, frontMostLocalZ * 0.65f);
-            float cameraDistanceFromHead = Mathf.Clamp(height * 0.42f, 0.72f, 1.05f);
-
-            camObj.transform.localPosition = new Vector3(
-                headLocalToStudio.x,
-                headLocalToStudio.y + 0.03f,
-                safeBaseZ + cameraDistanceFromHead
-            );
+            float distance = Mathf.Clamp(height * 0.48f, 1.15f, 1.95f);
+            camObj.transform.localPosition = headLocalToStudio + new Vector3(0f, 0.045f, distance);
             camObj.transform.localEulerAngles = new Vector3(4f, 180f, 0f);
         }
         else
@@ -1263,7 +1274,7 @@ public class UIManager : MonoBehaviour
         cam.backgroundColor = new Color(0.08f, 0.10f, 0.14f, 1f);
         cam.fieldOfView = onlyFaceCloseUp ? 38f : 40f;
         cam.nearClipPlane = 0.03f;
-        cam.farClipPlane = 25f;
+        cam.farClipPlane = bossComp && onlyFaceCloseUp ? Mathf.Max(25f, b.size.y * 3f) : 25f;
 
         RenderTexture rt = RenderTexture.GetTemporary(256, 256, 24, RenderTextureFormat.ARGB32);
         cam.targetTexture = rt;
@@ -1565,6 +1576,7 @@ public class UIManager : MonoBehaviour
             inGameSettingsModalPanel = new GameObject("InGameSettings_ModalPanel");
             inGameSettingsModalPanel.transform.SetParent(canvas.transform, false);
             GameSettingsManager.BuildOrUpdateSettingsPanelUI(inGameSettingsModalPanel, false, CloseInGameSettingsToPauseMenu);
+            ChaosChanceUIThemeInstaller.Instance?.SkinSingleSettingsPanel(inGameSettingsModalPanel);
             inGameSettingsModalPanel.SetActive(false);
         }
     }
@@ -1737,7 +1749,7 @@ public class UIManager : MonoBehaviour
                 kTmp.fontSize = 15.5f;
                 kTmp.alignment = TextAlignmentOptions.Center;
                 kTmp.color = new Color(0.85f, 0.92f, 1f, 1f);
-                kTmp.text = LocalizationManager.Get("TAB_KILLS_LABEL", 0);
+                kTmp.text = "0";
                 tabPlayerKillTexts[i] = kTmp;
             }
             else
@@ -1817,15 +1829,113 @@ public class UIManager : MonoBehaviour
         }
     }
 
+    private CanvasGroup reviveGroup;
+    private bool showRevive;
+    private Image reviveIcon;
+    private Image reviveMedallion;
+
+    private void ShowReviveHud(PlayerStats target, bool local, bool reviving)
+    {
+        if (!reviveHudContainer || !revivePromptText || !reviveProgressBar || !reviveTimerText) return;
+        if (!reviveGroup)
+        {
+            reviveGroup = reviveHudContainer.GetComponent<CanvasGroup>();
+            if (!reviveGroup) reviveGroup = reviveHudContainer.AddComponent<CanvasGroup>();
+            reviveGroup.alpha = 0f;
+            reviveGroup.interactable = reviveGroup.blocksRaycasts = false;
+            var rect = (RectTransform)reviveHudContainer.transform;
+            rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0f);
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.sizeDelta = new Vector2(506f, 101f);
+            rect.anchoredPosition = new Vector2(0f, 139f);
+            var frame = reviveHudContainer.GetComponent<Image>();
+            var theme = ChaosChanceUIThemeInstaller.Instance;
+            frame.sprite = theme ? theme.customComboPlaque : null;
+            frame.color = frame.sprite ? Color.white : new Color(0.08f, 0.1f, 0.14f, 0.96f);
+            frame.raycastTarget = false;
+            reviveMedallion = new GameObject("Revive medallion", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            reviveMedallion.transform.SetParent(rect, false);
+            reviveMedallion.sprite = theme ? theme.sliderThumbIron : null;
+            reviveMedallion.raycastTarget = false;
+            Notice.Place(reviveMedallion.rectTransform, 0.036f, 0.415f, 0.141f, 0.915f);
+            reviveIcon = new GameObject("Revive icon", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            reviveIcon.transform.SetParent(rect, false);
+            reviveIcon.preserveAspect = true;
+            reviveIcon.raycastTarget = false;
+            Notice.Place(reviveIcon.rectTransform, 0.055f, 0.5f, 0.12f, 0.83f);
+
+            Notice.Style(revivePromptText, 20f);
+            Notice.Place(revivePromptText.rectTransform, 0.16f, 0.465f, 0.92f, 0.865f);
+            var bar = (RectTransform)reviveProgressBar.transform;
+            Notice.Place(bar, 0.09f, 0.145f, 0.755f, 0.265f);
+            var track = bar.GetComponent<Image>();
+            if (track) track.color = new Color(0.055f, 0.07f, 0.095f);
+            reviveProgressBar.interactable = false;
+            reviveProgressBar.minValue = 0f;
+            reviveProgressBar.maxValue = 1f;
+            // The serialized fill reference can point at another HUD bar.
+            if (reviveProgressBar.fillRect && reviveProgressBar.fillRect.TryGetComponent(out Image fill))
+                reviveBarFillImage = fill;
+            if (!reviveBarFillImage) return;
+            reviveProgressBar.transition = Selectable.Transition.None;
+            reviveBarFillImage.sprite = ChaosChanceUIThemeInstaller.GetOrCreateBeveledBarFillSprite();
+            reviveBarFillImage.type = Image.Type.Simple;
+            reviveTimerText.transform.SetParent(rect, false);
+            Notice.Style(reviveTimerText, 18f);
+            Notice.Place(reviveTimerText.rectTransform, 0.77f, 0.065f, 0.942f, 0.345f);
+        }
+
+        if (!reviveBarFillImage) return;
+        showRevive = true;
+        reviveHudContainer.SetActive(true);
+        float remaining = Mathf.Max(0f, reviving ? target.reviveDuration - target.currentReviveProgress : target.bleedoutTimer);
+        float duration = reviving ? target.reviveDuration : target.maxBleedoutTime;
+        float ratio = Mathf.Clamp01(remaining / Mathf.Max(0.1f, duration));
+        Color accent = reviving ? new Color(0.38f, 0.96f, 0.6f) :
+            local ? Color.Lerp(new Color(1f, 0.30f, 0.22f), new Color(1f, 0.67f, 0.27f), ratio) :
+            new Color(1f, 0.78f, 0.3f);
+        reviveIcon.sprite = local && !reviving ? ChaosChanceUIThemeInstaller.GetOrCreateKillSkullIconSprite() :
+            GetOrCreateProceduralBuffSprite(StoreUpgradeType.MaxHealthAndHeal);
+        reviveIcon.color = reviveMedallion.color = reviveTimerText.color = reviveBarFillImage.color = accent;
+        reviveProgressBar.value = reviving ? 1f - ratio : ratio;
+        reviveTimerText.text = reviving ? $"{remaining:0.0}s" : $"{Mathf.CeilToInt(remaining)}s";
+        if (local)
+        {
+            revivePromptText.text = LocalizationManager.Get(reviving ? "UI_BEING_REVIVED" : "UI_KNOCKED_WAITING");
+        }
+        else
+        {
+            string instruction = reviving ? "[R] " + LocalizationManager.Get("UI_REVIVE_ACTION") : LocalizationManager.Get("UI_REVIVE_HOLD");
+            revivePromptText.text = $"<color=#{ColorUtility.ToHtmlStringRGB(accent)}>{instruction}</color>    <noparse>{target.playerDisplayName}</noparse>";
+        }
+    }
+
+    private void UpdateReviveHud()
+    {
+        if (!reviveGroup || !reviveHudContainer) return;
+        if (promptNotice.panel && promptNotice.panel.activeSelf)
+            ((RectTransform)promptNotice.panel.transform).anchoredPosition = new Vector2(0f, 153f + 102f * reviveGroup.alpha);
+        if (!localPlayer || !localPlayer.isLocalPlayer || localPlayer.isDead || isGameOverShown)
+        {
+            reviveGroup.alpha = 0f;
+            reviveHudContainer.SetActive(false);
+            return;
+        }
+        reviveGroup.alpha = Mathf.MoveTowards(reviveGroup.alpha, showRevive ? 1f : 0f, Time.unscaledDeltaTime * 9f);
+        reviveHudContainer.transform.localScale = Vector3.one * Mathf.Lerp(0.96f, 1f, reviveGroup.alpha);
+        if (reviveGroup.alpha <= 0f) reviveHudContainer.SetActive(false);
+    }
+
     private void HandleCoopReviveAndSpectatorLogic()
     {
-        if (localPlayer == null || isGameOverShown) return;
+        if (localPlayer == null || !localPlayer.isLocalPlayer || isGameOverShown) return;
 
         EnsureReviveAndGameOverUIExists();
 
         // DURUM 1: Yerel oyuncu tamamen ÖLDÜ -> Spectator (İzleyici) Kamerası Modu
         if (localPlayer.isDead)
         {
+            CancelLocalRevive();
             if (reviveHudContainer != null && reviveHudContainer.activeSelf)
                 reviveHudContainer.SetActive(false);
 
@@ -1856,41 +1966,16 @@ public class UIManager : MonoBehaviour
         // DURUM 2: Yerel oyuncu YERDE KNOCKDOWN -> 30sn Geri Sayım Barı (veya Arkadaşı R Basıyorsa 5sn Dolum Barı)
         if (localPlayer.isKnockedDown)
         {
-            if (reviveHudContainer != null && !reviveHudContainer.activeSelf)
-                reviveHudContainer.SetActive(true);
-
-            LocalizationManager.EnsureFontSupportForText(revivePromptText);
-            LocalizationManager.EnsureFontSupportForText(reviveTimerText);
-
-            if (localPlayer.isBeingRevived)
-            {
-                float ratio = Mathf.Clamp01(localPlayer.currentReviveProgress / Mathf.Max(0.1f, localPlayer.reviveDuration));
-                if (reviveProgressBar != null) { reviveProgressBar.minValue = 0f; reviveProgressBar.maxValue = 1f; reviveProgressBar.value = ratio; }
-                if (reviveBarFillImage != null) reviveBarFillImage.color = new Color(0.2f, 0.92f, 0.42f, 1f);
-                if (revivePromptText != null) revivePromptText.text = LocalizationManager.Get("UI_BEING_REVIVED");
-                if (reviveTimerText != null) reviveTimerText.text = $"{(localPlayer.reviveDuration - localPlayer.currentReviveProgress):0.0}s";
-            }
-            else
-            {
-                float ratio = Mathf.Clamp01(localPlayer.bleedoutTimer / Mathf.Max(1f, localPlayer.maxBleedoutTime));
-                if (reviveProgressBar != null) { reviveProgressBar.minValue = 0f; reviveProgressBar.maxValue = 1f; reviveProgressBar.value = ratio; }
-                if (reviveBarFillImage != null) reviveBarFillImage.color = new Color(0.95f, 0.25f, 0.22f, 1f);
-                if (revivePromptText != null) revivePromptText.text = LocalizationManager.Get("UI_KNOCKED_WAITING");
-                if (reviveTimerText != null) reviveTimerText.text = $"{Mathf.CeilToInt(localPlayer.bleedoutTimer)}s";
-            }
+            CancelLocalRevive();
+            ShowReviveHud(localPlayer, true, localPlayer.isBeingRevived);
             return;
         }
 
         // DURUM 3: Yerel oyuncu AYAKTA -> Yakında Yerde Knockdown Olan Takım Arkadaşı Var mı Kontrol Et
         PlayerStats closestDowned = FindClosestKnockedDownTeammate();
+        if (currentReviveTarget != closestDowned) CancelLocalRevive();
         if (closestDowned != null)
         {
-            if (reviveHudContainer != null && !reviveHudContainer.activeSelf)
-                reviveHudContainer.SetActive(true);
-
-            LocalizationManager.EnsureFontSupportForText(revivePromptText);
-            LocalizationManager.EnsureFontSupportForText(reviveTimerText);
-
             bool holdingR = Input.GetKey(KeyCode.R);
             if (holdingR)
             {
@@ -1899,11 +1984,7 @@ public class UIManager : MonoBehaviour
                 closestDowned.currentReviveProgress += Time.deltaTime;
 
                 float ratio = Mathf.Clamp01(closestDowned.currentReviveProgress / Mathf.Max(0.1f, closestDowned.reviveDuration));
-                if (reviveProgressBar != null) { reviveProgressBar.minValue = 0f; reviveProgressBar.maxValue = 1f; reviveProgressBar.value = ratio; }
-                if (reviveBarFillImage != null) reviveBarFillImage.color = new Color(0.2f, 0.92f, 0.42f, 1f);
-                if (revivePromptText != null) revivePromptText.text = $"<b><color=#6BFF8E>[R]</color> {LocalizationManager.Get("UI_REVIVE_ACTION")}</b> ({closestDowned.playerDisplayName})";
-                if (reviveTimerText != null) reviveTimerText.text = $"{(closestDowned.reviveDuration - closestDowned.currentReviveProgress):0.0}s";
-
+                ShowReviveHud(closestDowned, false, true);
                 if (NetworkManager.Instance != null)
                 {
                     NetworkManager.Instance.BroadcastReviveProgress(closestDowned.playerSlotIndex, localPlayer.playerSlotIndex, true, ratio);
@@ -1918,6 +1999,7 @@ public class UIManager : MonoBehaviour
                         NetworkManager.Instance.BroadcastReviveComplete(closestDowned.playerSlotIndex);
                     }
                     wasSendingRevivePacket = false;
+                    showRevive = false;
                 }
             }
             else
@@ -1934,32 +2016,29 @@ public class UIManager : MonoBehaviour
                     wasSendingRevivePacket = false;
                 }
 
-                float bleedRatio = Mathf.Clamp01(closestDowned.bleedoutTimer / Mathf.Max(1f, closestDowned.maxBleedoutTime));
-                if (reviveProgressBar != null) { reviveProgressBar.minValue = 0f; reviveProgressBar.maxValue = 1f; reviveProgressBar.value = bleedRatio; }
-                if (reviveBarFillImage != null) reviveBarFillImage.color = new Color(1f, 0.75f, 0.2f, 1f);
-                if (revivePromptText != null) revivePromptText.text = $"<b><color=#FFE047>[R]</color> {LocalizationManager.Get("UI_REVIVE_ACTION")}</b> — {closestDowned.playerDisplayName}";
-                if (reviveTimerText != null) reviveTimerText.text = $"{Mathf.CeilToInt(closestDowned.bleedoutTimer)}s";
+                ShowReviveHud(closestDowned, false, false);
             }
         }
         else
         {
-            if (wasSendingRevivePacket && currentReviveTarget != null)
-            {
-                currentReviveTarget.isBeingRevived = false;
-                currentReviveTarget.reviverSlotIndex = -1;
-                currentReviveTarget.currentReviveProgress = 0f;
-                if (NetworkManager.Instance != null)
-                {
-                    NetworkManager.Instance.BroadcastReviveProgress(currentReviveTarget.playerSlotIndex, localPlayer.playerSlotIndex, false, 0f);
-                }
-                wasSendingRevivePacket = false;
-            }
-
-            if (reviveHudContainer != null && reviveHudContainer.activeSelf)
-                reviveHudContainer.SetActive(false);
+            CancelLocalRevive();
         }
 
         currentReviveTarget = closestDowned;
+    }
+
+    private void CancelLocalRevive()
+    {
+        if (!wasSendingRevivePacket) return;
+        wasSendingRevivePacket = false;
+        if (currentReviveTarget == null || localPlayer == null ||
+            currentReviveTarget.reviverSlotIndex != localPlayer.playerSlotIndex) return;
+
+        currentReviveTarget.isBeingRevived = false;
+        currentReviveTarget.reviverSlotIndex = -1;
+        currentReviveTarget.currentReviveProgress = 0f;
+        if (NetworkManager.Instance != null)
+            NetworkManager.Instance.BroadcastReviveProgress(currentReviveTarget.playerSlotIndex, localPlayer.playerSlotIndex, false, 0f);
     }
 
     private PlayerStats FindClosestKnockedDownTeammate()
@@ -1989,6 +2068,7 @@ public class UIManager : MonoBehaviour
         if (!GameManager.AreAllPlayersPermanentlyDead()) return;
 
         isGameOverShown = true;
+        if (IsOnlinePauseMenuOpen) SetPauseMenuOpen(false);
         if (GameManager.Instance != null) GameManager.Instance.isTimerRunning = false;
 
         Cursor.lockState = CursorLockMode.None;
@@ -2070,8 +2150,7 @@ public class UIManager : MonoBehaviour
 
     private void EnsureReviveAndGameOverUIExists()
     {
-        Canvas canvas = GetComponentInParent<Canvas>();
-        if (canvas == null) canvas = FindFirstObjectByType<Canvas>();
+        Canvas canvas = ResolveMainHudCanvas();
         if (canvas == null) return;
 
         // 1. ALT EKRAN REVIVE & KNOCKDOWN BARI (Sahnedeki Gerçek Obje)
@@ -2304,6 +2383,9 @@ public class UIManager : MonoBehaviour
             targetAlpha = Mathf.Max(targetAlpha, lowHpAlpha);
         }
 
+        if (localPlayer && localPlayer.isKnockedDown && !lowHealthVignetteImage.sprite)
+            lowHealthVignetteImage.sprite = GetOrCreateRadialVignetteSprite();
+        UpdatePoisonVignette(targetAlpha);
         bool shouldBeActive = targetAlpha > 0.005f && !isGameOverShown;
         if (lowHealthVignetteImage.gameObject.activeSelf != shouldBeActive)
             lowHealthVignetteImage.gameObject.SetActive(shouldBeActive);
@@ -2314,10 +2396,40 @@ public class UIManager : MonoBehaviour
         }
     }
 
+    private void UpdatePoisonVignette(float criticalAlpha)
+    {
+        bool valid = localPlayer && localPlayer.isLocalPlayer && !localPlayer.IsIncapacitated && !isGameOverShown;
+        if (!valid || poisonOwner != localPlayer)
+        {
+            poisonOpacity = 0f;
+            poisonOwner = valid ? localPlayer : null;
+        }
+
+        bool poisoned = valid && localPlayer.TryGetComponent(out MushroomEffectHandler effect) && effect.IsPoisoned;
+        poisonOpacity = Mathf.MoveTowards(poisonOpacity, poisoned ? 1f : 0f, Time.unscaledDeltaTime * (poisoned ? 4f : 2.5f));
+        if (!poisonVignette && poisonOpacity > 0f)
+        {
+            var obj = new GameObject("PoisonVignette_HUD", typeof(RectTransform), typeof(Image));
+            poisonVignette = obj.GetComponent<Image>();
+            var rt = poisonVignette.rectTransform;
+            rt.SetParent(lowHealthVignetteImage.transform.parent, false);
+            rt.SetAsFirstSibling();
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = rt.offsetMax = Vector2.zero;
+            poisonVignette.raycastTarget = false;
+            poisonVignette.sprite = GetOrCreateRadialVignetteSprite();
+        }
+        if (!poisonVignette) return;
+        if (poisonVignette.gameObject.activeSelf != (poisonOpacity > 0f))
+            poisonVignette.gameObject.SetActive(poisonOpacity > 0f);
+        float pulse = 0.28f + 0.055f * Mathf.Sin(Time.unscaledTime * 3.2f);
+        poisonVignette.color = new Color(0.18f, 0.78f, 0.12f, pulse * poisonOpacity * (1f - criticalAlpha * 0.45f));
+    }
+
     private void EnsureLowHealthVignetteExists()
     {
-        Canvas canvas = GetComponentInParent<Canvas>();
-        if (canvas == null) canvas = FindFirstObjectByType<Canvas>();
+        Canvas canvas = ResolveMainHudCanvas();
         if (canvas == null) return;
 
         if (lowHealthVignetteImage == null)
@@ -2377,8 +2489,7 @@ public class UIManager : MonoBehaviour
 
     private void EnsureJackpotRewardUIExists()
     {
-        Canvas canvas = GetComponentInParent<Canvas>();
-        if (canvas == null) canvas = FindFirstObjectByType<Canvas>();
+        Canvas canvas = ResolveMainHudCanvas();
         if (canvas == null) return;
 
         if (jackpotRewardPanel == null)
@@ -2422,36 +2533,159 @@ public class UIManager : MonoBehaviour
         }
     }
 
-    public static void ShowJackpotRewardUI(string symbolName, JackpotRarity rarity)
+    private sealed class Notice
     {
-        UIManager targetUI = uiInstance != null ? uiInstance : instanceRef;
-        if (targetUI == null) return;
+        public GameObject panel;
+        public TextMeshProUGUI title, detail;
+        public Image badge;
+        public Image medallion;
+        public CanvasGroup group;
+        public float time;
+        public string key;
 
-        targetUI.EnsureJackpotRewardUIExists();
-        if (targetUI.jackpotRewardPanel == null || targetUI.jackpotRewardText == null) return;
-
-        string colorHex = "#F5ECD7";
-        string rarityName = "SIRADAN";
-        switch (rarity)
+        public void Show(GameObject root, TextMeshProUGUI text, bool prompt, Sprite icon, string heading, string body)
         {
-            case JackpotRarity.Common: colorHex = "#F5ECD7"; rarityName = "SIRADAN"; break;
-            case JackpotRarity.Rare: colorHex = "#4DA6FF"; rarityName = "ENDER"; break;
-            case JackpotRarity.Epic: colorHex = "#C864FF"; rarityName = "NADİR"; break;
-            case JackpotRarity.Legendary: colorHex = "#FFD700"; rarityName = "EFSANEVİ"; break;
+            if (!root || !text) return;
+            var theme = ChaosChanceUIThemeInstaller.Instance;
+            if (!group)
+            {
+                panel = root;
+                group = root.GetComponent<CanvasGroup>();
+                if (!group) group = root.AddComponent<CanvasGroup>();
+                group.blocksRaycasts = false;
+                group.interactable = false;
+                group.alpha = 0f;
+                var rect = (RectTransform)root.transform;
+                rect.anchorMin = rect.anchorMax = new Vector2(0.5f, prompt ? 0f : 1f);
+                rect.pivot = new Vector2(0.5f, 0.5f);
+                rect.anchoredPosition = new Vector2(0f, prompt ? 153f : -153f);
+                rect.sizeDelta = new Vector2(prompt ? 570f : 640f, prompt ? 106f : 116f);
+                var frame = root.GetComponent<Image>();
+                frame.raycastTarget = false;
+                frame.sprite = theme ? theme.customComboPlaque : null;
+                frame.color = frame.sprite ? Color.white : new Color(0.07f, 0.09f, 0.12f, 0.96f);
+
+                medallion = new GameObject("Medallion", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+                medallion.transform.SetParent(rect, false);
+                medallion.raycastTarget = false;
+                medallion.sprite = theme ? theme.sliderThumbIron : null;
+                medallion.enabled = medallion.sprite != null;
+                Place(medallion.rectTransform, 0.036f, 0.415f, 0.141f, 0.915f);
+
+                badge = new GameObject("Reward icon", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+                badge.transform.SetParent(rect, false);
+                badge.preserveAspect = true;
+                badge.raycastTarget = false;
+                Place(badge.rectTransform, 0.052f, 0.505f, 0.125f, 0.835f);
+                detail = text;
+                title = new GameObject("Notice title", typeof(RectTransform), typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
+                title.transform.SetParent(rect, false);
+                title.font = detail.font;
+                Style(title, 21f);
+                Style(detail, prompt ? 17f : 20f);
+                Place(title.rectTransform, 0.16f, 0.465f, 0.918f, 0.865f);
+                Place(detail.rectTransform, 0.09f, 0.075f, 0.943f, 0.335f);
+            }
+            bool boss = theme && icon == theme.soulCurrencyIcon;
+            medallion.color = boss ? new Color(1f, 0.6f, 0.45f) : Color.white;
+            badge.sprite = icon;
+            badge.enabled = icon != null;
+            title.text = heading;
+            detail.text = body;
+            detail.enabled = !string.IsNullOrEmpty(body);
+            panel.SetActive(true);
+            time = prompt ? float.PositiveInfinity : 4.5f;
         }
 
-        LocalizationManager.EnsureFontSupportForText(targetUI.jackpotRewardText);
-        targetUI.jackpotRewardText.text = $"<size=75%><b><color={colorHex}>★ {rarityName} JACKPOT KAZANILDI ★</color></b></size>\n<size=115%><b>{symbolName}</b></size>";
+        public static void Place(RectTransform rect, float left, float bottom, float right, float top)
+        {
+            rect.anchorMin = new Vector2(left, bottom);
+            rect.anchorMax = new Vector2(right, top);
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
+        }
 
-        targetUI.jackpotRewardPanel.SetActive(true);
-        UIJuiceAnimator.AnimatePanelOpen(targetUI.jackpotRewardPanel);
-        jackpotRewardTimer = 4.5f;
+        public static void Style(TextMeshProUGUI text, float size)
+        {
+            LocalizationManager.EnsureFontSupportForText(text);
+            text.raycastTarget = false;
+            text.alignment = TextAlignmentOptions.Center;
+            text.textWrappingMode = TextWrappingModes.NoWrap;
+            text.overflowMode = TextOverflowModes.Ellipsis;
+            text.enableAutoSizing = true;
+            text.fontSizeMin = 10f;
+            text.fontSizeMax = size;
+            text.color = Color.white;
+        }
+
+        public void Hide()
+        {
+            time = 0f;
+            key = null;
+        }
+
+        public void Tick()
+        {
+            if (!group || !panel.activeSelf) return;
+            time -= Time.unscaledDeltaTime;
+            float alpha = Mathf.Min(1f, Mathf.Max(0f, time) * 6f);
+            group.alpha = Mathf.MoveTowards(group.alpha, alpha, Time.unscaledDeltaTime * 9f);
+            panel.transform.localScale = Vector3.one * Mathf.Lerp(0.96f, 1f, group.alpha);
+            if (group.alpha <= 0f) panel.SetActive(false);
+        }
+    }
+
+    private readonly Notice promptNotice = new Notice();
+    private readonly Notice rewardNotice = new Notice();
+    private readonly Notice remoteNotice = new Notice();
+
+    private static string RarityLabel(JackpotRarity rarity)
+    {
+        switch (rarity)
+        {
+            case JackpotRarity.Legendary: return "<color=#FFD700>" + LocalizationManager.Get("SLOT_LEGENDARY") + "</color>";
+            case JackpotRarity.Epic: return "<color=#C864FF>" + LocalizationManager.Get("SLOT_EPIC") + "</color>";
+            case JackpotRarity.Rare: return "<color=#4DA6FF>" + LocalizationManager.Get("SLOT_RARE") + "</color>";
+            default: return "<color=#F5ECD7>" + LocalizationManager.Get("SLOT_COMMON") + "</color>";
+        }
+    }
+
+    public static void ShowJackpotRewardUI(string symbolName, JackpotRarity rarity)
+    {
+        var ui = instanceRef;
+        if (!ui) return;
+        ui.EnsureJackpotRewardUIExists();
+        ui.ShowReward(true, ChaosChanceUIThemeInstaller.Instance?.sharedVaultIcon, RarityLabel(rarity) + "   JACKPOT", symbolName);
+    }
+
+    private void ShowReward(bool remote, Sprite icon, string title, string message)
+    {
+        var notice = remote ? remoteNotice : rewardNotice;
+        var previous = remote ? rewardNotice : remoteNotice;
+        previous.Hide();
+        if (previous.panel) previous.panel.SetActive(false);
+        notice.Show(remote ? jackpotRewardPanel : jackpotRewardBannerPanel,
+            remote ? jackpotRewardText : jackpotRewardBannerText, false, icon, title, message);
+    }
+
+    public static void ShowBossReward(int souls)
+    {
+        var ui = instanceRef;
+        if (!ui) return;
+        ui.ShowReward(false, ChaosChanceUIThemeInstaller.Instance?.soulCurrencyIcon,
+            "<color=#FFB28B>" + LocalizationManager.Get("BOSS_DEFEATED") + "</color>",
+            $"<color=#9CEBFF>+{souls}</color>  {LocalizationManager.Get("BOSS_SOULS")}");
+    }
+
+    public static void ShowTreasureReward()
+    {
+        if (!instanceRef) return;
+        instanceRef.ShowReward(false, ChaosChanceUIThemeInstaller.Instance?.personalGoldIcon,
+            "<color=#FFD700>" + LocalizationManager.Get("TREASURE_GOBLIN") + "</color>", LocalizationManager.Get("TREASURE_SHOWER"));
     }
 
     private void EnsureJackpotUIExists()
     {
-        Canvas canvas = GetComponentInParent<Canvas>();
-        if (canvas == null) canvas = FindFirstObjectByType<Canvas>();
+        Canvas canvas = ResolveMainHudCanvas();
         if (canvas == null) return;
 
         // 1. [E] KOLU ÇEK Etkileşim Kutusu (Ekranın Alt-Orta Kısmında Çok Net Okunur)
@@ -2541,75 +2775,47 @@ public class UIManager : MonoBehaviour
         }
     }
 
-    public static void SetJackpotInteractPrompt(bool show, int cost = 0, int sharedGold = 0, float cPct = 0f, float rPct = 0f, float ePct = 0f, float lPct = 0f, float luck = 0f, string customStatus = "")
+    public static void SetJackpotInteractPrompt(bool show, int cost = 0, int sharedGold = 0, float cPct = 0f, float rPct = 0f, float ePct = 0f, float lPct = 0f, float luck = 0f, string customStatus = "", float cursePct = 25f)
     {
-        if (instanceRef == null) return;
-        instanceRef.EnsureJackpotUIExists();
-        if (instanceRef.jackpotInteractPromptPanel == null) return;
-
+        var ui = instanceRef;
+        if (!ui) return;
+        var notice = ui.promptNotice;
         if (!show || IsGamePausedOrModalOpen)
         {
-            if (instanceRef.jackpotInteractPromptPanel.activeSelf)
-                instanceRef.jackpotInteractPromptPanel.SetActive(false);
+            notice.Hide();
             return;
         }
-
-        if (!instanceRef.jackpotInteractPromptPanel.activeSelf)
-            instanceRef.jackpotInteractPromptPanel.SetActive(true);
-
-        if (instanceRef.jackpotInteractPromptText != null)
+        string key = customStatus;
+        if (!string.IsNullOrEmpty(customStatus) && notice.key == key && notice.panel && notice.panel.activeSelf) return;
+        string title = customStatus;
+        string body = "";
+        if (string.IsNullOrEmpty(customStatus))
         {
-            LocalizationManager.EnsureFontSupportForText(instanceRef.jackpotInteractPromptText);
-            if (!string.IsNullOrEmpty(customStatus))
-            {
-                instanceRef.jackpotInteractPromptText.text = customStatus;
-            }
-            else
-            {
-                string priceCol = sharedGold >= cost ? "#FFE047" : "#FF6B6B";
-                string goldUnitName = MetaProgressionManager.IsSingleplayerMode() ? "Altın" : "Ortak Altın";
-                string luckLine = $"<size=72%><color=#F2E8D1>Sıradan %{cPct:0}</color> | <color=#55B8FF>Ender %{rPct:0}</color> | <color=#D46BFF>Nadir %{ePct:0}</color> | <color=#FFD700>Efsanevi %{lPct:0}</color> <color=#6BFF8E>(Şans: +{luck:0})</color></size>";
-                instanceRef.jackpotInteractPromptText.text = $"<b><color=#7CE8FF>[E]</color> <color={priceCol}>JACKPOT KOLUNU ÇEK — {cost} Ortak Altın</color></b>\n{luckLine}";
-            }
+            var color = sharedGold >= cost ? "#FFE047" : "#FF8B79";
+            title = $"<color=#F7EDD5>[E]  {LocalizationManager.Get("SLOT_PULL")}</color>    <color={color}>{cost} {LocalizationManager.Get("SLOT_GOLD")}</color>";
+            title += $"    <color=#6BFF8E>{LocalizationManager.Get("SLOT_LUCK")} +{luck:0.#}</color>";
+            title += $"    {LocalizationManager.Get("SLOT_BOON")} {100f - cursePct:0.##}%";
+            body = $"<color=#F2E8D1>{LocalizationManager.Get("SLOT_COMMON")} {cPct:0.##}%</color>  " +
+                $"<color=#55B8FF>{LocalizationManager.Get("SLOT_RARE")} {rPct:0.##}%</color>  " +
+                $"<color=#D46BFF>{LocalizationManager.Get("SLOT_EPIC")} {ePct:0.##}%</color>  " +
+                $"<color=#FFD700>{LocalizationManager.Get("SLOT_LEGENDARY")} {lPct:0.##}%</color>  " +
+                $"<color=#FF737D>{LocalizationManager.Get("SLOT_CURSE")} {cursePct:0.##}%</color>";
+            if (notice.title && notice.title.text == title && notice.detail.text == body && notice.time > 0f) return;
         }
+        notice.key = key;
+        notice.Show(ui.jackpotInteractPromptPanel, ui.jackpotInteractPromptText, true,
+            ChaosChanceUIThemeInstaller.Instance?.sharedVaultIcon, title, body);
     }
 
-    public static void ShowJackpotRewardScreenBanner(string symbolName, JackpotRarity rarity, bool isTeamReward, string spinnerPlayerName = "")
+    public static void ShowJackpotRewardScreenBanner(string symbolName, JackpotRarity rarity, bool isTeamReward, string spinnerPlayerName = "", Sprite icon = null, bool curse = false)
     {
-        if (instanceRef == null) return;
-        instanceRef.EnsureJackpotUIExists();
-        if (instanceRef.jackpotRewardBannerPanel == null || instanceRef.jackpotRewardBannerText == null) return;
-
-        string rarityHex = rarity switch
-        {
-            JackpotRarity.Legendary => "#FFD700",
-            JackpotRarity.Epic => "#C864FF",
-            JackpotRarity.Rare => "#4DA6FF",
-            _ => "#E2E5EA"
-        };
-
-        string rarityTitle = rarity switch
-        {
-            JackpotRarity.Legendary => "EFSANEVİ JACKPOT!",
-            JackpotRarity.Epic => "NADİR JACKPOT!",
-            JackpotRarity.Rare => "ENDER JACKPOT!",
-            _ => "SIRADAN JACKPOT"
-        };
-
-        string scopeBadge = isTeamReward
-            ? "<color=#6BFF8E>[TÜM TAKIMA ETKİ EDER]</color>"
-            : "<color=#FFE047>[SADECE SANA ÖZEL]</color>";
-
-        string whoPulled = !string.IsNullOrEmpty(spinnerPlayerName) ? $" <size=80%><color=#B0C4DE>({spinnerPlayerName})</color></size>" : "";
-
-        LocalizationManager.EnsureFontSupportForText(instanceRef.jackpotRewardBannerText);
-        instanceRef.jackpotRewardBannerText.text =
-            $"<size=78%><b><color={rarityHex}>★ {rarityTitle} ★</color></b>  {scopeBadge}{whoPulled}</size>\n" +
-            $"<size=112%><b><color=#FFFFFF>{symbolName}</color></b></size>";
-
-        instanceRef.jackpotRewardBannerPanel.SetActive(true);
-        UIJuiceAnimator.AnimatePanelOpen(instanceRef.jackpotRewardBannerPanel);
-        instanceRef.jackpotRewardBannerTimer = 4.5f;
+        var ui = instanceRef;
+        if (!ui) return;
+        string scope = LocalizationManager.Get(isTeamReward ? "SLOT_TEAM" : "SLOT_SELF");
+        string name = string.IsNullOrEmpty(spinnerPlayerName) ? "" : "  ·  " + spinnerPlayerName;
+        string label = curse ? $"<color=#FF737D>{LocalizationManager.Get("SLOT_CURSE")}</color>" : RarityLabel(rarity);
+        string heading = $"{label}  JACKPOT    <color=#A1D6B2>{scope}</color><color=#C7D1DF>{name}</color>";
+        ui.ShowReward(false, icon ? icon : ChaosChanceUIThemeInstaller.Instance?.sharedVaultIcon, heading, symbolName);
     }
 
     private Image killStreakSkullIconImage;
@@ -3304,16 +3510,37 @@ public class UIManager : MonoBehaviour
             levelText = lvTmp
         };
     }
+
+    internal void CaptureDefaultHealthStyle()
+    {
+        defaultMainHealthSprite = hudMainHealthFill.sprite;
+        defaultMainHealthColor = hudMainHealthFill.color;
+        defaultMainHealthCaptured = true;
+    }
+
     private void UpdateModernPlayerHudAndBuffs()
     {
-        if (localPlayer == null) return;
-        EnsureModernPlayerHudAndBuffsExists();
-        if (modernPlayerHudRoot == null) return;
+        if (localPlayer == null)
+        {
+            if (poisonDebuffSlot?.rootObj != null) poisonDebuffSlot.rootObj.SetActive(false);
+            return;
+        }
+        if (modernPlayerHudRoot == null)
+        {
+            EnsureModernPlayerHudAndBuffsExists();
+            if (modernPlayerHudRoot == null) return;
+            ChaosChanceUIThemeInstaller.Instance?.SkinBottomRightPlayerHUD(this);
+        }
 
         // 1. Karakter Portresi (Kafa + Omuz Üstü Net Kadraj)
-        if (hudPortraitImage != null)
+        if (hudPortraitImage && (portraitPlayer != localPlayer || portraitCharacter != localPlayer.assignedCharacterData || !hudPortraitImage.sprite))
         {
-            hudPortraitImage.sprite = GetOrGenerateCharacterPortrait(localPlayer, true);
+            portraitPlayer = localPlayer;
+            portraitCharacter = localPlayer.assignedCharacterData;
+            Sprite portrait = GetOrGenerateCharacterPortrait(localPlayer, true);
+            hudPortraitImage.sprite = ChaosChanceUIThemeInstaller.GetOrCreateTransparentPortrait(portrait);
+            hudPortraitImage.color = Color.white;
+            hudPortraitImage.enabled = hudPortraitImage.sprite != null;
         }
 
         // 2. Gecikmeli Eriyen Ghost Bar ve Ana Can Barı Matematiği
@@ -3333,14 +3560,10 @@ public class UIManager : MonoBehaviour
         if (hudMainHealthFill != null)
         {
             if (!defaultMainHealthCaptured)
-            {
-                defaultMainHealthSprite = hudMainHealthFill.sprite;
-                defaultMainHealthColor = hudMainHealthFill.color;
-                defaultMainHealthCaptured = true;
-            }
+                CaptureDefaultHealthStyle();
 
             MushroomEffectHandler fx = localPlayer.GetComponent<MushroomEffectHandler>();
-            bool poisoned = isLocalPlayerPoisoned || (fx != null && fx.IsPoisoned);
+            bool poisoned = localPlayer.isLocalPlayer && !localPlayer.IsIncapacitated && fx != null && fx.IsPoisoned;
 
             if (poisoned)
             {
@@ -3391,7 +3614,13 @@ public class UIManager : MonoBehaviour
         for (int i = 0; i < TrackedStoreUpgrades.Length; i++)
         {
             StoreUpgradeType type = TrackedStoreUpgrades[i];
-            if (!activeBuffSlots.TryGetValue(type, out BuffIconSlotUI slot) || slot == null) continue;
+            if (!activeBuffSlots.TryGetValue(type, out BuffIconSlotUI slot) || slot.rootObj == null)
+            {
+                if (hudBuffIconsContainer == null) continue;
+                slot = GetOrCreateSingleBuffIconSlot(hudBuffIconsContainer, type);
+                activeBuffSlots[type] = slot;
+                ChaosChanceUIThemeInstaller.Instance?.SkinBuffBorder(slot.borderImg);
+            }
 
             int level = GetPlayerSkillLevel(localPlayer, type);
             if (level <= 0)
@@ -3413,12 +3642,15 @@ public class UIManager : MonoBehaviour
         if (hudBuffIconsContainer != null)
         {
             MushroomEffectHandler fx = localPlayer.GetComponent<MushroomEffectHandler>();
-            float poisonLeft = fx != null ? fx.RemainingPoisonTime : 0f;
+            float poisonLeft = localPlayer.isLocalPlayer && !localPlayer.IsIncapacitated && fx != null ? fx.RemainingPoisonTime : 0f;
 
             if (poisonLeft > 0f)
             {
-                if (poisonDebuffSlot == null)
+                if (poisonDebuffSlot == null || poisonDebuffSlot.rootObj == null)
+                {
                     poisonDebuffSlot = CreatePoisonDebuffSlot(hudBuffIconsContainer);
+                    ChaosChanceUIThemeInstaller.Instance?.SkinBuffBorder(poisonDebuffSlot.borderImg);
+                }
 
                 if (!poisonDebuffSlot.rootObj.activeSelf)
                     poisonDebuffSlot.rootObj.SetActive(true);
@@ -3431,7 +3663,7 @@ public class UIManager : MonoBehaviour
                 pRT.anchoredPosition = new Vector2(-col * slotStep, row * slotStep);
                 visibleIndex++;
             }
-            else if (poisonDebuffSlot != null && poisonDebuffSlot.rootObj.activeSelf)
+            else if (poisonDebuffSlot != null && poisonDebuffSlot.rootObj != null && poisonDebuffSlot.rootObj.activeSelf)
             {
                 poisonDebuffSlot.rootObj.SetActive(false);
             }
@@ -3440,8 +3672,11 @@ public class UIManager : MonoBehaviour
 
             if (dmgDebuffLeft > 0f)
             {
-                if (damageDebuffSlot == null)
+                if (damageDebuffSlot == null || damageDebuffSlot.rootObj == null)
+                {
                     damageDebuffSlot = CreateDamageDebuffSlot(hudBuffIconsContainer);
+                    ChaosChanceUIThemeInstaller.Instance?.SkinBuffBorder(damageDebuffSlot.borderImg);
+                }
 
                 if (!damageDebuffSlot.rootObj.activeSelf)
                     damageDebuffSlot.rootObj.SetActive(true);
@@ -3454,12 +3689,164 @@ public class UIManager : MonoBehaviour
                 dRT.anchoredPosition = new Vector2(-col * slotStep, row * slotStep);
                 visibleIndex++;
             }
-            else if (damageDebuffSlot != null && damageDebuffSlot.rootObj.activeSelf)
+            else if (damageDebuffSlot != null && damageDebuffSlot.rootObj != null && damageDebuffSlot.rootObj.activeSelf)
             {
                 damageDebuffSlot.rootObj.SetActive(false);
             }
         }
+
+        for (int i = 0; i < jackpotSlots.Length; i++)
+        {
+            int seconds = JackpotEffects.SecondsLeft(i);
+            var slot = jackpotSlots[i];
+            if (seconds <= 0)
+            {
+                if (slot != null && slot.rootObj && slot.rootObj.activeSelf) slot.rootObj.SetActive(false);
+                continue;
+            }
+            if (slot == null || !slot.rootObj)
+            {
+                var effect = JackpotEffects.All[i];
+                slot = jackpotSlots[i] = CreateSingleBuffIconSlot(hudBuffIconsContainer, StoreUpgradeType.Luck);
+                slot.rootObj.name = "Jackpot_" + effect.Type;
+                slot.iconImg.sprite = GetJackpotIcon(effect);
+                ChaosChanceUIThemeInstaller.Instance?.SkinBuffBorder(slot.borderImg);
+                slot.levelText.fontSize = 12f;
+                Color tint = JackpotEffects.IsCurse(effect.Type) ? new Color(1f, 0.32f, 0.4f)
+                    : effect.Rarity == JackpotRarity.Epic ? new Color(0.83f, 0.42f, 1f)
+                    : effect.Rarity == JackpotRarity.Rare ? new Color(0.32f, 0.7f, 1f) : new Color(0.95f, 0.91f, 0.82f);
+                slot.iconImg.color = effect.Type == JackpotRewardType.GoldRain ? Color.white : tint;
+                slot.borderImg.color = tint;
+                jackpotSeconds[i] = 0;
+            }
+            if (!slot.iconImg.sprite) slot.iconImg.sprite = GetJackpotIcon(JackpotEffects.All[i]);
+            if (!slot.rootObj.activeSelf) slot.rootObj.SetActive(true);
+            if (jackpotSeconds[i] != seconds)
+            {
+                slot.levelText.text = seconds + "s";
+                jackpotSeconds[i] = seconds;
+            }
+            var rect = (RectTransform)slot.rootObj.transform;
+            rect.anchoredPosition = new Vector2(-(visibleIndex % maxPerRow) * slotStep, visibleIndex / maxPerRow * slotStep);
+            visibleIndex++;
+        }
     }
+
+    private static readonly Sprite[] jackpotIcons = new Sprite[JackpotEffects.Count];
+
+    private static Sprite GetJackpotIcon(JackpotEffects.Effect effect)
+    {
+        int index = (int)effect.Type - JackpotEffects.First;
+        if (jackpotIcons[index]) return jackpotIcons[index];
+        if (effect.Type < JackpotRewardType.Freeze) return effect.Icon;
+
+        // HUD-only glyphs. The reel artwork and the normal skill sprites are shared elsewhere.
+        const int size = 64;
+        var pixels = new Color32[size * size];
+        void Stroke(float width, params Vector2[] path)
+        {
+            float radius = width * 0.5f;
+            for (int i = 1; i < path.Length; i++)
+            {
+                Vector2 a = path[i - 1], b = path[i], line = b - a;
+                float length = line.sqrMagnitude;
+                for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    var point = new Vector2(x, y) - a;
+                    float along = length > 0f ? Mathf.Clamp01(Vector2.Dot(point, line) / length) : 0f;
+                    float distance = (point - along * line).magnitude;
+                    byte alpha = (byte)(255f * Mathf.Clamp01(radius + 0.5f - distance));
+                    int pixel = y * size + x;
+                    if (alpha > pixels[pixel].a) pixels[pixel] = new Color32(255, 255, 255, alpha);
+                }
+            }
+        }
+
+        Vector2 P(float x, float y) => new Vector2(x, y);
+        switch (effect.Type)
+        {
+            case JackpotRewardType.Freeze:
+                for (int i = 0; i < 6; i++)
+                {
+                    float angle = i * Mathf.PI / 3f;
+                    var d = P(Mathf.Cos(angle), Mathf.Sin(angle));
+                    var n = P(-d.y, d.x);
+                    Vector2 center = P(32, 32);
+                    Stroke(5, center, center + d * 27);
+                    Stroke(4, center + d * 23 + n * 8, center + d * 15, center + d * 23 - n * 8);
+                }
+                break;
+            case JackpotRewardType.Frenzy:
+                for (int i = 0; i < 3; i++)
+                    Stroke(7, P(6 + i * 15, 11), P(25 + i * 15, 32), P(6 + i * 15, 53));
+                break;
+            case JackpotRewardType.Giant:
+                Stroke(10, P(24, 53), P(24, 53));
+                Stroke(8, P(10, 31), P(15, 42), P(33, 42), P(38, 31));
+                Stroke(10, P(24, 42), P(24, 25));
+                Stroke(8, P(16, 7), P(24, 25), P(32, 7));
+                Stroke(6, P(51, 10), P(51, 51));
+                Stroke(6, P(42, 42), P(51, 52), P(60, 42));
+                break;
+            case JackpotRewardType.Weakness:
+                Stroke(7, P(9, 8), P(23, 22));
+                Stroke(6, P(11, 32), P(33, 10));
+                Stroke(8, P(23, 22), P(30, 29), P(24, 34));
+                Stroke(8, P(37, 32), P(33, 39), P(51, 55));
+                Stroke(5, P(47, 52), P(56, 56), P(53, 47));
+                break;
+            case JackpotRewardType.Fragility:
+                Stroke(6, P(32, 57), P(10, 48), P(13, 24), P(32, 6), P(51, 24), P(54, 48), P(32, 57));
+                Stroke(6, P(35, 53), P(24, 34), P(39, 34), P(28, 14));
+                break;
+            case JackpotRewardType.HeavySteps:
+                Stroke(7, P(12, 51), P(12, 19), P(48, 19), P(43, 30), P(29, 32), P(29, 51), P(12, 51));
+                Stroke(6, P(12, 9), P(48, 9));
+                Stroke(5, P(45, 52), P(45, 37));
+                Stroke(5, P(38, 44), P(45, 37), P(52, 44));
+                break;
+            case JackpotRewardType.Poverty:
+                Stroke(6, P(32, 56), P(49, 49), P(56, 32), P(49, 15), P(32, 8), P(15, 15), P(8, 32), P(15, 49), P(32, 56));
+                Stroke(5, P(32, 20), P(32, 44));
+                Stroke(6, P(8, 55), P(56, 7));
+                break;
+            case JackpotRewardType.Invasion:
+                for (int i = 0; i < 3; i++)
+                {
+                    int x = 13 + i * 19, y = i == 1 ? 39 : 23;
+                    Stroke(8, P(x, y), P(x, y));
+                    Stroke(5, P(x - 8, y - 14), P(x - 6, y - 9), P(x + 6, y - 9), P(x + 8, y - 14));
+                    Stroke(4, P(x - 6, y + 8), P(x, y + 3), P(x + 6, y + 8));
+                }
+                break;
+            case JackpotRewardType.Drought:
+                Stroke(6, P(32, 57), P(15, 28), P(15, 17), P(24, 8), P(41, 8), P(49, 17), P(49, 28), P(32, 57));
+                Stroke(6, P(9, 49), P(55, 12));
+                break;
+            case JackpotRewardType.Sluggish:
+                Stroke(6, P(11, 55), P(53, 55));
+                Stroke(6, P(11, 9), P(53, 9));
+                Stroke(6, P(17, 53), P(19, 42), P(32, 32), P(45, 20), P(47, 11));
+                Stroke(6, P(47, 53), P(45, 42), P(32, 32), P(19, 20), P(17, 11));
+                Stroke(5, P(24, 18), P(40, 18));
+                break;
+            case JackpotRewardType.Empowered:
+                Stroke(6, P(32, 8), P(9, 32), P(9, 44), P(17, 52), P(24, 52), P(32, 45), P(40, 52), P(47, 52), P(55, 44), P(55, 32), P(32, 8));
+                Stroke(6, P(22, 32), P(42, 32));
+                Stroke(6, P(32, 22), P(32, 42));
+                break;
+            default: return effect.Icon;
+        }
+
+        var texture = new Texture2D(size, size, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear };
+        texture.SetPixels32(pixels);
+        texture.Apply(false, true);
+        return jackpotIcons[index] = Sprite.Create(texture, new Rect(0, 0, size, size), Vector2.one * 0.5f);
+    }
+
+    private readonly BuffIconSlotUI[] jackpotSlots = new BuffIconSlotUI[JackpotEffects.Count];
+    private readonly int[] jackpotSeconds = new int[JackpotEffects.Count];
 
     private static Color GetBuffThemeColor(StoreUpgradeType type)
     {
@@ -3495,7 +3882,7 @@ public class UIManager : MonoBehaviour
     }
 
     // 12 Mağaza Özelliği İçin Prosedürel Keskin İkon Üretici (Tasarımcısız %100 Temiz Semboller)
-    private static Sprite GetOrCreateProceduralBuffSprite(StoreUpgradeType type)
+    internal static Sprite GetOrCreateProceduralBuffSprite(StoreUpgradeType type)
     {
         if (proceduralBuffIcons.TryGetValue(type, out Sprite cached) && cached != null)
             return cached;
@@ -3609,6 +3996,12 @@ public class UIManager : MonoBehaviour
             {
                 bossHealthBarContainer.SetActive(false);
             }
+            if (bossPortraitImage)
+            {
+                bossPortraitImage.sprite = null;
+                bossPortraitImage.enabled = false;
+            }
+            portraitBoss = null;
             lastRecordedBossHp = -1f;
             return;
         }
@@ -3627,7 +4020,8 @@ public class UIManager : MonoBehaviour
         Transform trackT = bossHealthBarContainer.transform.Find("InnerDarkSlateBg/HealthBarTrack");
         Image bossMainFill = trackT != null ? trackT.Find("MainHealthFill")?.GetComponent<Image>() : null;
         Image bossGhostFill = trackT != null ? trackT.Find("GhostDamageFill")?.GetComponent<Image>() : null;
-        Image bossPortrait = bossHealthBarContainer.transform.Find("PortraitFrame/PortraitMask/PortraitImage")?.GetComponent<Image>();
+        if (!bossPortraitImage)
+            bossPortraitImage = bossHealthBarContainer.transform.Find("PortraitFrame/PortraitMask/PortraitImage")?.GetComponent<Image>();
 
         float maxHp = Mathf.Max(1f, activeBoss.maxHealth);
         float curHp = Mathf.Clamp(activeBoss.currentHealth, 0f, maxHp);
@@ -3662,37 +4056,27 @@ public class UIManager : MonoBehaviour
         if (bossHealthValueText != null)
             bossHealthValueText.text = $"{Mathf.CeilToInt(curHp)} / {Mathf.CeilToInt(maxHp)}";
 
-        if (bossPortrait != null)
+        if (!bossPortraitImage || (portraitBoss == activeBoss && bossPortraitImage.sprite)) return;
+        portraitBoss = activeBoss;
+        Sprite portrait = activeBoss.customBossPortrait;
+        if (!portrait)
         {
-            if (activeBoss.customBossPortrait != null)
+            var skin = activeBoss.GetComponentInChildren<SkinnedMeshRenderer>(true);
+            string bossKey = string.Format("boss_{0}_{1:F3}_{2:F3}_{3:F1}_{4:F1}",
+                skin && skin.sharedMesh ? skin.sharedMesh.name : activeBoss.gameObject.name.Replace("(Clone)", "").Trim(),
+                activeBoss.bossPortraitHeightRatio,
+                activeBoss.bossPortraitDistanceMult,
+                activeBoss.bossPortraitPitch,
+                activeBoss.bossPortraitYawOffset);
+            if (!cachedPortraitSprites.TryGetValue(bossKey, out portrait) || !portrait)
             {
-                bossPortrait.sprite = activeBoss.customBossPortrait;
-                bossPortrait.color = Color.white;
-                bossPortrait.enabled = true;
-            }
-            else
-            {
-                string bossKey = string.Format("{0}_{1:F3}_{2:F3}_{3:F1}_{4:F1}",
-                    activeBoss.gameObject.name.Replace("(Clone)", "").Trim(),
-                    activeBoss.bossPortraitHeightRatio,
-                    activeBoss.bossPortraitDistanceMult,
-                    activeBoss.bossPortraitPitch,
-                    activeBoss.bossPortraitYawOffset);
-
-                if (!cachedPortraitSprites.TryGetValue(bossKey, out Sprite bSpr) || bSpr == null)
-                {
-                    bSpr = CaptureRuntimePortraitSnapshot(activeBoss.gameObject, null, true);
-                    if (bSpr != null) cachedPortraitSprites[bossKey] = bSpr;
-                }
-
-                if (bSpr != null)
-                {
-                    bossPortrait.sprite = bSpr;
-                    bossPortrait.color = Color.white;
-                    bossPortrait.enabled = true;
-                }
+                portrait = CaptureRuntimePortraitSnapshot(activeBoss.gameObject, null, true);
+                if (portrait) cachedPortraitSprites[bossKey] = portrait;
             }
         }
+        bossPortraitImage.sprite = portrait;
+        bossPortraitImage.color = Color.white;
+        bossPortraitImage.enabled = portrait != null;
     }
 }
 

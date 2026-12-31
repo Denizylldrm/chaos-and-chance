@@ -71,6 +71,8 @@ public static partial class LocalizationManager
 
             string[] osFontPaths = Font.GetPathsToOSFonts();
             HashSet<string> addedCategories = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var attemptedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var registeredFamilies = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             foreach (string prefix in targetFilePrefixes)
             {
@@ -84,10 +86,13 @@ public static partial class LocalizationManager
                     {
                         if (addedCategories.Contains(prefix)) break;
 
-                        Font fileFont = new Font(path);
-                        if (TryRegisterDynamicFallbackFont(fileFont, $"Fallback_File_{fileName}"))
+                        if (!File.Exists(path) || !attemptedPaths.Add(path)) continue;
+                        TMP_FontAsset font = TMP_FontAsset.CreateFontAsset(
+                            path, 0, 36, 4, GlyphRenderMode.SDFAA, 1024, 1024);
+                        if (TryRegisterDynamicFallbackFont(font, $"Fallback_File_{fileName}"))
                         {
                             addedCategories.Add(prefix);
+                            registeredFamilies.Add(font.faceInfo.familyName);
                             break;
                         }
                     }
@@ -103,6 +108,7 @@ public static partial class LocalizationManager
             };
 
             string[] installedNames = Font.GetOSInstalledFontNames();
+            var attemptedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (string keyword in osKeywords)
             {
                 for (int i = 0; i < installedNames.Length; i++)
@@ -116,9 +122,12 @@ public static partial class LocalizationManager
                         inst.IndexOf("Kalın", StringComparison.OrdinalIgnoreCase) < 0 &&
                         inst.IndexOf("Light", StringComparison.OrdinalIgnoreCase) < 0)
                     {
-                        Font dynFont = Font.CreateDynamicFontFromOSFont(inst, 36);
-                        if (TryRegisterDynamicFallbackFont(dynFont, $"Fallback_OS_{keyword}"))
+                        if (registeredFamilies.Contains(inst)) break;
+                        if (!attemptedNames.Add(inst)) continue;
+                        TMP_FontAsset font = TMP_FontAsset.CreateFontAsset(inst, "Regular", 36);
+                        if (TryRegisterDynamicFallbackFont(font, $"Fallback_OS_{keyword}"))
                         {
+                            registeredFamilies.Add(font.faceInfo.familyName);
                             break;
                         }
                     }
@@ -137,22 +146,13 @@ public static partial class LocalizationManager
         catch { }
     }
 
-    private static bool TryRegisterDynamicFallbackFont(Font sourceFont, string assetName)
+    private static bool TryRegisterDynamicFallbackFont(TMP_FontAsset tmpFallback, string assetName)
     {
-        if (sourceFont == null) return false;
+        if (tmpFallback == null) return false;
 
         try
         {
-            TMP_FontAsset tmpFallback = TMP_FontAsset.CreateFontAsset(
-                sourceFont, 36, 4, GlyphRenderMode.SDFAA, 1024, 1024, AtlasPopulationMode.Dynamic, true);
-
-            if (tmpFallback == null)
-                tmpFallback = TMP_FontAsset.CreateFontAsset(sourceFont);
-
-            if (tmpFallback == null) return false;
-
             tmpFallback.name = assetName;
-            tmpFallback.atlasPopulationMode = AtlasPopulationMode.Dynamic;
             tmpFallback.isMultiAtlasTexturesEnabled = true;
             tmpFallback.TryAddCharacters("ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩαβγδεζηθικλμνξοπρστυφχψωАБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдеёжзийклмнопрстуфхцчшщъыьэюя简体中文繁體中文日本語한국어语言語言言語언어返回設定设置설정");
 
@@ -198,7 +198,7 @@ public static partial class LocalizationManager
         for (int i = 0; i < runtimeFallbackFonts.Count; i++)
         {
             TMP_FontAsset fb = runtimeFallbackFonts[i];
-            if (fb != null && fb.atlasPopulationMode == AtlasPopulationMode.Dynamic)
+            if (fb != null && fb.atlasPopulationMode != AtlasPopulationMode.Static)
             {
                 fb.TryAddCharacters(allChars, out _);
             }
@@ -231,7 +231,7 @@ public static partial class LocalizationManager
                 {
                     TMP_FontAsset fb = runtimeFallbackFonts[f];
                     if (fb == null) continue;
-                    if (fb.atlasPopulationMode == AtlasPopulationMode.Dynamic)
+                    if (fb.atlasPopulationMode != AtlasPopulationMode.Static)
                     {
                         fb.TryAddCharacters(c.ToString(), out _);
                     }
@@ -669,6 +669,96 @@ public static partial class LocalizationManager
         Reg(l, "UI_SHARED_GOLD",
             "ORTAK KASA: {0}", "SHARED GOLD: {0}", "ORO CONDIVISO: {0}", "OR PARTAGÉ : {0}", "GETEILTES GOLD: {0}", "ΚΟΙΝΟΧΡΗΣΤΟΣ ΧΡΥΣΟΣ: {0}",
             "ОБЩЕЕ ЗОЛОТО: {0}", "共享金币: {0}", "共享金幣: {0}", "ORO COMPARTIDO: {0}", "OURO COMPARTILHADO: {0}", "共有ゴールド: {0}", "공유 골드: {0}");
+        Reg(l, "BOSS_DEFEATED",
+            "BOSS YENİLDİ", "BOSS DEFEATED", "BOSS SCONFITTO", "BOSS VAINCU", "BOSS BESIEGT", "ΤΟ ΑΦΕΝΤΙΚΟ ΝΙΚΗΘΗΚΕ", "БОСС ПОБЕЖДЁН", "首领已击败", "首領已擊敗", "JEFE DERROTADO", "CHEFE DERROTADO", "ボス撃破", "보스 처치");
+        Reg(l, "BOSS_SOULS",
+            "Kalıcı Ruh", "Permanent Souls", "Anime permanenti", "Âmes permanentes", "Dauerhafte Seelen", "Μόνιμες ψυχές", "Постоянные души", "永久灵魂", "永久靈魂", "Almas permanentes", "Almas permanentes", "永続の魂", "영구 영혼");
+        Reg(l, "SLOT_BattleFury",
+            "Savaş öfkesi", "Battle fury", "Furia bellica", "Fureur guerrière", "Kampfwut", "Οργή μάχης", "Ярость боя", "战斗狂怒", "戰鬥狂怒", "Furia bélica", "Fúria de batalha", "戦闘の怒り", "전투의 분노");
+        Reg(l, "SLOT_GoldRain",
+            "Altın yağmuru", "Gold rain", "Pioggia d'oro", "Pluie d'or", "Goldregen", "Βροχή χρυσού", "Золотой дождь", "金币雨", "金幣雨", "Lluvia de oro", "Chuva de ouro", "黄金の雨", "황금비");
+        Reg(l, "SLOT_Adrenaline",
+            "Adrenalin", "Adrenaline", "Adrenalina", "Adrénaline", "Adrenalin", "Αδρεναλίνη", "Адреналин", "肾上腺素", "腎上腺素", "Adrenalina", "Adrenalina", "アドレナリン", "아드레날린");
+        Reg(l, "SLOT_IronSkin",
+            "Demir deri", "Iron skin", "Pelle di ferro", "Peau de fer", "Eisenhaut", "Σιδερένιο δέρμα", "Железная кожа", "铁肤", "鐵膚", "Piel de hierro", "Pele de ferro", "鉄の肌", "철의 피부");
+        Reg(l, "SLOT_LifeForce",
+            "Yaşam gücü", "Life force", "Forza vitale", "Force vitale", "Lebenskraft", "Ζωτική δύναμη", "Жизненная сила", "生命力", "生命力", "Fuerza vital", "Força vital", "生命力", "생명력");
+        Reg(l, "SLOT_Precision",
+            "Ölümcül isabet", "Deadly precision", "Mira letale", "Précision mortelle", "Tödliche Präzision", "Θανάσιμη ακρίβεια", "Меткость", "致命精准", "致命精準", "Precisión letal", "Precisão letal", "必殺の精度", "치명적 정밀도");
+        Reg(l, "SLOT_Magnetic",
+            "Manyetik alan", "Magnetic field", "Campo magnetico", "Champ magnétique", "Magnetfeld", "Μαγνητικό πεδίο", "Магнитное поле", "磁场", "磁場", "Campo magnético", "Campo magnético", "磁場", "자기장");
+        Reg(l, "SLOT_Freeze",
+            "Donma", "Freeze", "Gelo", "Gel", "Frost", "Πάγος", "Мороз", "冰冻", "冰凍", "Hielo", "Gelo", "凍結", "빙결");
+        Reg(l, "SLOT_Frenzy",
+            "Düşman öfkesi", "Enemy frenzy", "Furia nemica", "Rage ennemie", "Feindeswut", "Οργή εχθρών", "Ярость врагов", "敌人狂暴", "敵人狂暴", "Furia enemiga", "Fúria inimiga", "敵の狂乱", "적의 광란");
+        Reg(l, "SLOT_Giant",
+            "Dev laneti", "Giant curse", "Maledizione gigante", "Malédiction géante", "Riesenfluch", "Κατάρα γιγάντων", "Проклятие гиганта", "巨人诅咒", "巨人詛咒", "Maldición gigante", "Maldição gigante", "巨人の呪い", "거인의 저주");
+        Reg(l, "SLOT_Weakness",
+            "Zayıflık", "Weakness", "Debolezza", "Faiblesse", "Schwäche", "Αδυναμία", "Слабость", "虚弱", "虛弱", "Debilidad", "Fraqueza", "弱体化", "약화");
+        Reg(l, "SLOT_Fragility",
+            "Kırılganlık", "Fragility", "Fragilità", "Fragilité", "Gebrechlichkeit", "Ευθραυστότητα", "Хрупкость", "脆弱", "脆弱", "Fragilidad", "Fragilidade", "脆弱", "취약");
+        Reg(l, "SLOT_HeavySteps",
+            "Ağır adımlar", "Heavy steps", "Passi pesanti", "Pas lourds", "Schwere Schritte", "Βαριά βήματα", "Тяжёлые шаги", "沉重步伐", "沉重步伐", "Pasos pesados", "Passos pesados", "重い足取り", "무거운 발걸음");
+        Reg(l, "SLOT_Poverty",
+            "Yoksulluk", "Poverty", "Povertà", "Pauvreté", "Armut", "Φτώχεια", "Бедность", "贫困", "貧困", "Pobreza", "Pobreza", "貧困", "빈곤");
+        Reg(l, "SLOT_Invasion",
+            "Karanlık istila", "Dark invasion", "Invasione oscura", "Invasion sombre", "Dunkle Invasion", "Σκοτεινή εισβολή", "Вторжение тьмы", "黑暗入侵", "黑暗入侵", "Invasión oscura", "Invasão sombria", "闇の侵攻", "어둠의 침공");
+        Reg(l, "SLOT_Drought",
+            "Yaşam kuraklığı", "Life drought", "Siccità vitale", "Tarissement", "Lebensdürre", "Ξηρασία ζωής", "Иссушение", "生命枯竭", "生命枯竭", "Sequía vital", "Seca vital", "生命の渇き", "생명 고갈");
+        Reg(l, "SLOT_Sluggish",
+            "Yavaş silahlar", "Slow weapons", "Armi lente", "Armes lentes", "Träge Waffen", "Αργά όπλα", "Медленное оружие", "武器迟缓", "武器遲緩", "Armas lentas", "Armas lentas", "武器鈍化", "무기 둔화");
+        Reg(l, "SLOT_Empowered",
+            "Güçlü düşmanlar", "Empowered foes", "Nemici potenziati", "Ennemis renforcés", "Starke Feinde", "Ισχυροί εχθροί", "Сильные враги", "敌人强化", "敵人強化", "Enemigos fuertes", "Inimigos fortes", "敵強化", "적 강화");
+        Reg(l, "SLOT_CURSE",
+            "Lanet", "Curse", "Maledizione", "Malédiction", "Fluch", "Κατάρα", "Проклятие", "诅咒", "詛咒", "Maldición", "Maldição", "呪い", "저주");
+        Reg(l, "SLOT_BOON",
+            "Ödül", "Reward", "Premio", "Récompense", "Belohnung", "Αμοιβή", "Награда", "奖励", "獎勵", "Premio", "Prêmio", "報酬", "보상");
+        Reg(l, "SLOT_SPIN",
+            "SLOTLAR DÖNÜYOR…", "REELS SPINNING…", "RULLI IN MOVIMENTO…", "ROULEAUX EN ROTATION…", "WALZEN DREHEN…", "ΟΙ ΤΡΟΧΟΙ ΓΥΡΙΖΟΥΝ…", "БАРАБАНЫ ВРАЩАЮТСЯ…", "转轮旋转中…", "轉輪旋轉中…", "RODILLOS GIRANDO…", "ROLOS GIRANDO…", "リール回転中…", "릴 회전 중…");
+        Reg(l, "SLOT_PULL",
+            "KOLU ÇEK", "PULL LEVER", "TIRA LA LEVA", "TIREZ LE LEVIER", "HEBEL ZIEHEN", "ΤΡΑΒΗΞΤΕ ΤΟΝ ΜΟΧΛΟ", "ПОТЯНУТЬ РЫЧАГ", "拉动拉杆", "拉動拉桿", "TIRAR DE LA PALANCA", "PUXAR ALAVANCA", "レバーを引く", "레버 당기기");
+        Reg(l, "SLOT_TEAM",
+            "Takım", "Team", "Squadra", "Équipe", "Team", "Ομάδα", "Команда", "队伍", "隊伍", "Equipo", "Equipe", "チーム", "팀");
+        Reg(l, "SLOT_SELF",
+            "Kişisel", "Personal", "Personale", "Personnel", "Persönlich", "Προσωπικό", "Личное", "个人", "個人", "Personal", "Pessoal", "個人", "개인");
+        Reg(l, "SLOT_COMMON",
+            "Sıradan", "Common", "Comune", "Commun", "Gewöhnlich", "Κοινό", "Обычный", "普通", "普通", "Común", "Comum", "一般", "일반");
+        Reg(l, "SLOT_RARE",
+            "Ender", "Rare", "Raro", "Rare", "Selten", "Σπάνιο", "Редкий", "稀有", "稀有", "Raro", "Raro", "レア", "희귀");
+        Reg(l, "SLOT_EPIC",
+            "Nadir", "Epic", "Epico", "Épique", "Episch", "Επικό", "Эпический", "史诗", "史詩", "Épico", "Épico", "エピック", "영웅");
+        Reg(l, "SLOT_LEGENDARY",
+            "Efsanevi", "Legendary", "Leggendario", "Légendaire", "Legendär", "Θρυλικό", "Легендарный", "传说", "傳說", "Legendario", "Lendário", "伝説", "전설");
+        Reg(l, "SLOT_LUCK",
+            "Şans", "Luck", "Fortuna", "Chance", "Glück", "Τύχη", "Удача", "幸运", "幸運", "Suerte", "Sorte", "運", "행운");
+        Reg(l, "SLOT_FUNDS",
+            "Yetersiz altın", "Not enough gold", "Oro insufficiente", "Or insuffisant", "Zu wenig Gold", "Ανεπαρκής χρυσός", "Мало золота", "金币不足", "金幣不足", "Oro insuficiente", "Ouro insuficiente", "ゴールド不足", "골드 부족");
+        Reg(l, "SLOT_GOLD",
+            "Ortak Altın", "Shared Gold", "Oro condiviso", "Or partagé", "Gemeinsames Gold", "Κοινός χρυσός", "Общее золото", "共享金币", "共享金幣", "Oro compartido", "Ouro compartilhado", "共有ゴールド", "공유 골드");
+        Reg(l, "TREASURE_GOBLIN",
+            "Hazine goblini yakalandı", "Treasure goblin caught", "Goblin del tesoro catturato", "Gobelin au trésor capturé", "Schatzgoblin gefangen", "Το καλικάντζαρο πιάστηκε", "Гоблин с сокровищами пойман", "宝藏哥布林已捕获", "寶藏哥布林已捕獲", "Duende del tesoro capturado", "Goblin do tesouro capturado", "宝ゴブリン捕獲", "보물 고블린 포획");
+        Reg(l, "SLOT_HEAL",
+            "Tam şifa", "Full heal", "Cura completa", "Soin complet", "Volle Heilung", "Πλήρης θεραπεία", "Полное лечение", "完全治疗", "完全治療", "Curación total", "Cura total", "全回復", "완전 회복");
+        Reg(l, "SLOT_KNOCK",
+            "İtme", "Knockback", "Spinta", "Repoussement", "Rückstoß", "Απώθηση", "Отбрасывание", "击退", "擊退", "Empuje", "Repulsão", "ノックバック", "밀치기");
+        Reg(l, "SLOT_CRIT",
+            "Kritik hasar", "Crit damage", "Danno critico", "Dégâts critiques", "Krit. Schaden", "Κρίσιμη ζημιά", "Крит. урон", "暴击伤害", "暴擊傷害", "Daño crítico", "Dano crítico", "クリティカル威力", "치명타 피해");
+        Reg(l, "SLOT_JUMP",
+            "Hava zıplaması", "Air jump", "Salto aereo", "Saut aérien", "Luftsprung", "Άλμα στον αέρα", "Прыжок в воздухе", "空中跳跃", "空中跳躍", "Salto aéreo", "Salto aéreo", "空中ジャンプ", "공중 점프");
+        Reg(l, "SLOT_SIZE",
+            "Mermi boyutu", "Projectile size", "Dim. colpo", "Taille du projectile", "Projektilgröße", "Μέγεθος βλήματος", "Размер снаряда", "弹射物大小", "彈射物大小", "Tamaño del proyectil", "Tamanho do projétil", "弾サイズ", "발사체 크기");
+        Reg(l, "SLOT_COOLDOWN",
+            "Atış süresi", "Cooldown", "Ricarica", "Recharge", "Abklingzeit", "Χρόνος αναμονής", "Перезарядка", "冷却", "冷卻", "Recarga", "Recarga", "間隔", "발사 시간");
+        Reg(l, "SLOT_GOLD_GAIN",
+            "Altın kazancı", "Gold gain", "Guadagno oro", "Gain en or", "Goldbonus", "Κέρδος χρυσού", "Доход золота", "金币收益", "金幣收益", "Ganancia de oro", "Ganho de ouro", "ゴールド獲得", "골드 획득");
+        Reg(l, "SLOT_WIPE",
+            "Tüm düşmanları yok et", "Clear all enemies", "Elimina tutti i nemici", "Élimine tous les ennemis", "Alle Gegner besiegen", "Εξόντωση εχθρών", "Уничтожить всех врагов", "消灭所有敌人", "消滅所有敵人", "Elimina a todos los enemigos", "Elimina todos os inimigos", "敵全滅", "모든 적 처치");
+        Reg(l, "SLOT_ELITE",
+            "Elit hasarı", "Elite damage", "Danno élite", "Dégâts élite", "Elite-Schaden", "Ζημιά ελίτ", "Урон элите", "精英伤害", "精英傷害", "Daño a élites", "Dano a elites", "エリートダメージ", "정예 피해");
+        Reg(l, "SLOT_REVIVE",
+            "Diriliş", "Revive", "Rianimazione", "Réanimation", "Wiederbelebung", "Ανάσταση", "Воскрешение", "复活", "復活", "Revivir", "Reviver", "復活", "부활");
+        Reg(l, "TREASURE_SHOWER",
+            "Altın yağmuru", "Gold shower", "Pioggia di oro", "Pluie de or", "Goldregen", "Βροχή χρυσού", "Золотой дождь", "金币雨", "金幣雨", "Lluvia de oro", "Chuva de ouro", "ゴールドの雨", "골드 비");
         Reg(l, "UI_BOSS_HEADER",
             "BOSS — DALGA {0}", "BOSS — WAVE {0}", "BOSS — ONDATA {0}", "BOSS — VAGUE {0}", "BOSS — WELLE {0}", "BOSS — ΚΥΜΑ {0}",
             "БОСС — ВОЛНА {0}", "首领 — 第 {0} 波", "首領 — 第 {0} 波", "JEFE — OLEADA {0}", "CHEFE — ONDA {0}", "ボス — ウェーブ {0}", "보스 — 웨이브 {0}");
@@ -683,8 +773,8 @@ public static partial class LocalizationManager
             "[E] {0} Al\n<color=yellow>{1} Altın</color>", "[E] Buy {0}\n<color=yellow>{1} Gold</color>", "[E] Compra {0}\n<color=yellow>{1} Oro</color>", "[E] Acheter {0}\n<color=yellow>{1} Or</color>", "[E] {0} Kaufen\n<color=yellow>{1} Gold</color>", "[E] Αγορά {0}\n<color=yellow>{1} Χρυσός</color>",
             "[E] Купить {0}\n<color=yellow>{1} Золота</color>", "[E] 购买 {0}\n<color=yellow>{1} 金币</color>", "[E] 購買 {0}\n<color=yellow>{1} 金幣</color>", "[E] Comprar {0}\n<color=yellow>{1} Oro</color>", "[E] Comprar {0}\n<color=yellow>{1} Ouro</color>", "[E] {0} を購入\n<color=yellow>{1} ゴールド</color>", "[E] {0} 구매\n<color=yellow>{1} 골드</color>");
         Reg(l, "STORE_SOLD_OUT",
-            "<color=gray>TÜKENDİ</color>", "<color=gray>SOLD OUT</color>", "<color=gray>ESAURITO</color>", "<color=gray>ÉPUISÉ</color>", "<color=gray>AUSVERKAUFT</color>", "<color=gray>ΕΞΑΝΤΛΗΘΗΚΕ</color>",
-            "<color=gray>ПРОДАНО</color>", "<color=gray>已售罄</color>", "<color=gray>已售罄</color>", "<color=gray>AGOTADO</color>", "<color=gray>ESGOTADO</color>", "<color=gray>売り切れ</color>", "<color=gray>품절</color>");
+            "TÜKENDİ", "SOLD OUT", "ESAURITO", "ÉPUISÉ", "AUSVERKAUFT", "ΕΞΑΝΤΛΗΘΗΚΕ",
+            "ПРОДАНО", "已售罄", "已售罄", "AGOTADO", "ESGOTADO", "売り切れ", "품절");
         Reg(l, "UI_SAFEZONE_TIMER",
             "GÜVENLİ MARKET SÜRESİ: {0}", "SAFE MARKET TIME: {0}", "TEMPO MERCATO SICURO: {0}", "TEMPS MARCHÉ SÛR : {0}", "SICHERE MARKTZEIT: {0}", "ΧΡΟΝΟΣ ΑΣΦΑΛΟΥΣ ΑΓΟΡΑΣ: {0}",
             "ВРЕМЯ В МАГАЗИНЕ: {0}", "安全商店时间: {0}", "安全商店時間: {0}", "TIEMPO EN TIENDA: {0}", "TEMPO NA LOJA: {0}", "安全ショップ時間: {0}", "안전 상점 시간: {0}");
@@ -838,6 +928,8 @@ public static partial class LocalizationManager
             "Altın Kazancı & Elit Hasarı", "Gold Gain & Elite Damage", "Guadagno Oro e Danno Elite", "Gain d'Or & Dégâts Élite", "Goldbonus & Elite-Schaden", "Κέρδος Χρυσού & Ελίτ",
             "Золото и урон по элите", "金币获取 & 精英伤害", "金幣獲取 & 精英傷害", "Ganancia Oro y Daño Élite", "Ganho Ouro e Dano Elite", "ゴールド獲得 & エリート威力", "골드 획득 & 엘리트 피해");
 
+        Reg(l, "UI_REVIVE_HOLD",
+            "R basılı tut", "Hold R", "Tieni premuto R", "Maintenez R", "R gedrückt halten", "Κρατήστε πατημένο το R", "Удерживайте R", "按住 R", "按住 R", "Mantén R", "Segure R", "R 長押し", "R 길게 누르기");
         Reg(l, "UI_REVIVE_ACTION",
             "Canlandır", "Revive", "Rianima", "Réanimer", "Wiederbeleben", "Αναζωογόνηση",
             "Оживить", "救援", "救援", "Revivir", "Reviver", "蘇生", "부활시키기");

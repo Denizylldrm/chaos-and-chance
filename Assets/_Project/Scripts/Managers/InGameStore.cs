@@ -66,10 +66,9 @@ public class InGameStore : MonoBehaviour
     private bool hasInitializedDefaults = false;
 
     private Transform hologramRoot;
-    private Transform hologramVisualCard;
-    private Transform hologramBeam;
-    private Material hologramMat;
-    private Material beamMat;
+    private Transform plateTop;
+    private SpriteRenderer plateIcon;
+    private float pressedUntil;
     private MarketSafeZone parentSafeZone;
     private string uniqueStoreKey;
 
@@ -79,14 +78,37 @@ public class InGameStore : MonoBehaviour
     private PlayerStats lastRenderedPlayer = null;
     private string lastRenderedLang = "";
 
-    private const float CARD_WIDTH = 2.15f;
-    private const float CARD_HEIGHT = 1.25f;
+    private const float CARD_WIDTH = 1.94f;
+    private const float CARD_HEIGHT = 1.15f;
     private const float MIN_RISE_HEIGHT = 1.80f;
 
     private void Awake()
     {
         AutoDetectCritButtonFromName();
         ApplyBalancedStartingEconomyCosts();
+        switch (upgradeType)
+        {
+            case StoreUpgradeType.ProjectileSize:
+                secondaryUpgradeAmount = 0.12f;
+                break;
+            case StoreUpgradeType.CriticalDamage:
+                secondaryUpgradeAmount = 0.04f;
+                break;
+            case StoreUpgradeType.BonusProjectileCount:
+                secondaryUpgradeAmount = 20f;
+                secondaryIncreasePerPurchase = 5f;
+                break;
+            case StoreUpgradeType.DamageMultiplier:
+                secondaryUpgradeAmount = 0.12f;
+                break;
+            case StoreUpgradeType.MaxHealthAndHeal:
+                secondaryUpgradeAmount = 6f;
+                break;
+            case StoreUpgradeType.LifeSteal:
+                upgradeAmount = 4f;
+                secondaryUpgradeAmount = 0.15f;
+                break;
+        }
 
         uniqueStoreKey = $"{upgradeType}_{gameObject.name}";
         parentSafeZone = FindAssociatedSafeZone();
@@ -133,7 +155,7 @@ public class InGameStore : MonoBehaviour
     // Erken oyunda oyuncunun 3-5 düþman keserek ilk geliþtirmelerini alabilmesini saðlayan MegaBonk fiyat dengesi
     private void ApplyBalancedStartingEconomyCosts()
     {
-        proportionalCostMultiplier = 1.24f;
+        proportionalCostMultiplier = 1.32f;
         switch (upgradeType)
         {
             case StoreUpgradeType.MaxHealthAndHeal:
@@ -149,17 +171,17 @@ public class InGameStore : MonoBehaviour
             case StoreUpgradeType.AttackSpeedMultiplier:
                 cost = 32; costIncreasePerPurchase = 18; break;
             case StoreUpgradeType.ProjectileSize:
-                cost = 34; costIncreasePerPurchase = 18; break;
+                cost = 40; costIncreasePerPurchase = 22; break;
             case StoreUpgradeType.DamageMultiplier:
                 cost = 35; costIncreasePerPurchase = 20; break;
             case StoreUpgradeType.CriticalDamage:
-                cost = 35; costIncreasePerPurchase = 20; break;
+                cost = 29; costIncreasePerPurchase = 16; break;
             case StoreUpgradeType.JumpForce:
                 cost = 36; costIncreasePerPurchase = 20; break;
             case StoreUpgradeType.LifeSteal:
                 cost = 38; costIncreasePerPurchase = 22; break;
             case StoreUpgradeType.BonusProjectileCount:
-                cost = 45; costIncreasePerPurchase = 25; break;
+                cost = 60; costIncreasePerPurchase = 32; break;
             case StoreUpgradeType.ExtraSkillPrefab:
                 cost = 40; costIncreasePerPurchase = 25; break;
         }
@@ -210,118 +232,104 @@ public class InGameStore : MonoBehaviour
             Destroy(hologramRoot.gameObject);
     }
 
-    private Material CreateOverlayHologramMaterial(Color col, int queue)
-    {
-        Shader sh = Shader.Find("Hidden/Internal-Colored");
-        if (sh == null) sh = Shader.Find("Sprites/Default");
-
-        Material mat = new Material(sh);
-        mat.color = col;
-        if (mat.HasProperty("_Color")) mat.SetColor("_Color", col);
-        if (mat.HasProperty("_SrcBlend")) mat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
-        if (mat.HasProperty("_DstBlend")) mat.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
-        if (mat.HasProperty("_ZWrite")) mat.SetInt("_ZWrite", 0);
-        if (mat.HasProperty("_ZTest")) mat.SetInt("_ZTest", (int)CompareFunction.Always);
-        if (mat.HasProperty("unity_GUIZTestMode")) mat.SetInt("unity_GUIZTestMode", (int)CompareFunction.Always);
-        if (mat.HasProperty("_Cull")) mat.SetInt("_Cull", (int)CullMode.Off);
-        mat.renderQueue = queue;
-        return mat;
-    }
+    private static Material plateMaterial;
+    private static Mesh plateMesh;
 
     private void SetupHologramProjector()
     {
-        GameObject rootObj = new GameObject($"Hologram_{gameObject.name}");
-        hologramRoot = rootObj.transform;
+        hologramRoot = new GameObject($"Hologram_{gameObject.name}").transform;
         hologramRoot.position = transform.position + Vector3.up * hologramRiseHeight;
-        hologramRoot.rotation = Quaternion.identity;
-        hologramRoot.localScale = Vector3.one;
-
-        hologramMat = CreateOverlayHologramMaterial(hologramColor, 3995);
-
-        GameObject cardObj = GameObject.CreatePrimitive(PrimitiveType.Quad);
-        cardObj.name = "HologramCard";
-        Destroy(cardObj.GetComponent<Collider>());
-        hologramVisualCard = cardObj.transform;
-        hologramVisualCard.SetParent(hologramRoot, false);
-        hologramVisualCard.localPosition = Vector3.zero;
-        hologramVisualCard.localScale = new Vector3(CARD_WIDTH, CARD_HEIGHT, 1f);
-
-        MeshRenderer cardRenderer = cardObj.GetComponent<MeshRenderer>();
-        cardRenderer.material = hologramMat;
-        cardRenderer.shadowCastingMode = ShadowCastingMode.Off;
-        cardRenderer.receiveShadows = false;
-        cardRenderer.sortingOrder = 50;
-
-        GameObject beamObj = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-        beamObj.name = "HologramBeam";
-        Destroy(beamObj.GetComponent<Collider>());
-        hologramBeam = beamObj.transform;
-        hologramBeam.SetParent(hologramRoot, false);
-        hologramBeam.localPosition = new Vector3(0f, -CARD_HEIGHT * 0.62f, 0f);
-        hologramBeam.localScale = new Vector3(0.16f, 0.35f, 0.16f);
-
-        beamMat = CreateOverlayHologramMaterial(new Color(hologramColor.r, hologramColor.g, hologramColor.b, 0.32f), 3990);
-        MeshRenderer beamRenderer = beamObj.GetComponent<MeshRenderer>();
-        beamRenderer.material = beamMat;
-        beamRenderer.shadowCastingMode = ShadowCastingMode.Off;
-        beamRenderer.receiveShadows = false;
-        beamRenderer.sortingOrder = 49;
+        hologramRoot.gameObject.SetActive(false);
+        var theme = ChaosChanceUIThemeInstaller.Instance;
+        if (theme && theme.settingsPanelFrameOnly)
+            AddSprite(hologramRoot, theme.settingsPanelFrameOnly, new Vector2(CARD_WIDTH, CARD_HEIGHT), 50);
 
         if (storeText == null)
-        {
-            GameObject txtObj = new GameObject("HologramText");
-            storeText = txtObj.AddComponent<TextMeshPro>();
-        }
-
+            storeText = new GameObject("HologramText").AddComponent<TextMeshPro>();
         storeText.transform.SetParent(hologramRoot, false);
-        storeText.transform.localPosition = new Vector3(0f, 0f, -0.03f);
+        storeText.transform.localPosition = new Vector3(0f, 0f, -0.012f);
         storeText.transform.localRotation = Quaternion.identity;
         storeText.transform.localScale = Vector3.one;
-
-        storeText.fontSize = 2.25f;
+        storeText.fontSize = 1.6f;
+        storeText.enableAutoSizing = true;
+        storeText.fontSizeMin = 0.82f;
+        storeText.fontSizeMax = 1.6f;
         storeText.alignment = TextAlignmentOptions.Center;
         storeText.textWrappingMode = TextWrappingModes.NoWrap;
-        storeText.overflowMode = TextOverflowModes.Overflow;
-        storeText.isOverlay = true;
+        storeText.overflowMode = TextOverflowModes.Ellipsis;
+        storeText.isOverlay = false;
         storeText.sortingOrder = 60;
-
-        RectTransform rt = storeText.GetComponent<RectTransform>();
-        if (rt != null) rt.sizeDelta = new Vector2(CARD_WIDTH, CARD_HEIGHT);
-
-        EnsureTextAlwaysVisible();
-        hologramRoot.gameObject.SetActive(false);
+        storeText.rectTransform.sizeDelta = new Vector2(CARD_WIDTH * 0.86f, CARD_HEIGHT * 0.77f);
+        LocalizationManager.EnsureFontSupportForText(storeText);
+        var renderer = storeText.GetComponent<MeshRenderer>();
+        renderer.shadowCastingMode = ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
+        SetupPlate();
     }
 
-    private void EnsureTextAlwaysVisible()
+    private static SpriteRenderer AddSprite(Transform parent, Sprite sprite, Vector2 size, int order)
     {
-        if (storeText == null) return;
-        storeText.isOverlay = true;
-        LocalizationManager.EnsureFontSupportForText(storeText);
+        var image = new GameObject("Emblem").AddComponent<SpriteRenderer>();
+        image.transform.SetParent(parent, false);
+        image.sprite = sprite;
+        image.sortingOrder = order;
+        Vector3 bounds = sprite.bounds.size;
+        image.transform.localScale = new Vector3(size.x / bounds.x, size.y / bounds.y, 1f);
+        return image;
+    }
 
-        Shader overlayShader = Shader.Find("TextMeshPro/Distance Field Overlay");
-        if (overlayShader == null) overlayShader = Shader.Find("TextMeshPro/Mobile/Distance Field Overlay");
-
-        if (storeText.fontSharedMaterial != null)
+    private void SetupPlate()
+    {
+        var cylinder = GetComponent<MeshRenderer>();
+        if (!cylinder) return;
+        if (!plateMesh)
         {
-            Material matInstance = new Material(storeText.fontSharedMaterial);
-            if (overlayShader != null) matInstance.shader = overlayShader;
-            matInstance.renderQueue = 4005;
-
-            if (matInstance.HasProperty("_ZTestMode"))
-                matInstance.SetInt("_ZTestMode", (int)CompareFunction.Always);
-            if (matInstance.HasProperty("unity_GUIZTestMode"))
-                matInstance.SetInt("unity_GUIZTestMode", (int)CompareFunction.Always);
-
-            storeText.fontMaterial = matInstance;
+            var cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            plateMesh = cube.GetComponent<MeshFilter>().sharedMesh;
+            Destroy(cube);
         }
-
-        MeshRenderer txtRenderer = storeText.GetComponent<MeshRenderer>();
-        if (txtRenderer != null)
+        if (!plateMaterial)
         {
-            txtRenderer.sortingOrder = 60;
-            txtRenderer.shadowCastingMode = ShadowCastingMode.Off;
-            txtRenderer.receiveShadows = false;
+            plateMaterial = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            plateMaterial.SetFloat("_Metallic", 0.45f);
+            plateMaterial.SetFloat("_Smoothness", 0.32f);
         }
+        cylinder.enabled = false;
+        AddPlateLayer("Base", new Vector3(1.12f, 1.08f, 1.12f), -0.70f, new Color(0.11f, 0.10f, 0.09f));
+        AddPlateLayer("Rim", new Vector3(1.04f, 0.18f, 1.04f), -0.07f, new Color(0.65f, 0.46f, 0.23f));
+        plateTop = AddPlateLayer("Face", new Vector3(0.94f, 0.32f, 0.94f), 0.18f, new Color(0.16f, 0.19f, 0.23f));
+        var icon = UIManager.GetOrCreateProceduralBuffSprite(upgradeType);
+        plateIcon = AddSprite(plateTop, icon, new Vector2(0.65f, 0.65f), 1);
+        plateIcon.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+        plateIcon.transform.localPosition = new Vector3(0f, 0.55f, 0f);
+    }
+
+    private Transform AddPlateLayer(string label, Vector3 size, float y, Color color)
+    {
+        var layer = new GameObject(label);
+        layer.transform.SetParent(transform, false);
+        layer.transform.localPosition = Vector3.up * y;
+        layer.transform.localScale = size;
+        layer.AddComponent<MeshFilter>().sharedMesh = plateMesh;
+        var renderer = layer.AddComponent<MeshRenderer>();
+        renderer.sharedMaterial = plateMaterial;
+        var properties = new MaterialPropertyBlock();
+        properties.SetColor("_BaseColor", color);
+        renderer.SetPropertyBlock(properties);
+        return layer.transform;
+    }
+
+    private void UpdatePlate(PlayerStats viewer, bool nearby)
+    {
+        if (!plateIcon) return;
+        int level = GetPurchaseCount(viewer);
+        bool sold = level >= PurchaseLimit;
+        bool affordable = viewer && viewer.personalGold >= GetCurrentCostForPlayer(level);
+        Color state = sold ? new Color(0.52f, 0.54f, 0.57f) : !affordable ? new Color(1f, 0.47f, 0.37f) :
+            nearby ? new Color(1f, 0.86f, 0.45f) : new Color(0.86f, 0.9f, 0.96f);
+        float press = Mathf.Clamp01((pressedUntil - Time.unscaledTime) / 0.22f);
+        plateTop.localPosition = Vector3.up * (0.18f - 0.15f * press);
+        plateIcon.color = Color.Lerp(state, Color.white, press);
     }
 
     private void EnsureSecondaryDefaultsIfZero()
@@ -477,6 +485,7 @@ public class InGameStore : MonoBehaviour
             }
         }
 
+        UpdatePlate(localPlayer, shouldShowHologram);
         UpdateStaticHologramTransform(shouldShowHologram);
     }
 
@@ -508,12 +517,12 @@ public class InGameStore : MonoBehaviour
         if (!hologramRoot.gameObject.activeSelf)
         {
             hologramRoot.gameObject.SetActive(true);
-            EnsureTextAlwaysVisible();
+            LocalizationManager.EnsureFontSupportForText(storeText);
         }
 
         hologramRoot.localScale = Vector3.one;
 
-        float effectiveRise = Mathf.Max(MIN_RISE_HEIGHT, hologramRiseHeight);
+        float effectiveRise = Mathf.Max(MIN_RISE_HEIGHT, hologramRiseHeight) + 0.32f;
         Vector3 targetHoloPos = transform.position + Vector3.up * effectiveRise;
 
         Camera mainCam = Camera.main;
@@ -535,28 +544,14 @@ public class InGameStore : MonoBehaviour
 
         hologramRoot.position = targetHoloPos;
 
-        if (hologramBeam != null)
-        {
-            Vector3 beamStart = transform.position + Vector3.up * 0.08f;
-            Vector3 beamEnd = targetHoloPos - Vector3.up * (CARD_HEIGHT * 0.48f);
-            Vector3 beamMid = (beamStart + beamEnd) * 0.5f;
-            Vector3 beamDir = beamEnd - beamStart;
-            float beamLen = beamDir.magnitude;
-
-            hologramBeam.position = beamMid;
-            if (beamLen > 0.01f)
-            {
-                hologramBeam.rotation = Quaternion.FromToRotation(Vector3.up, beamDir.normalized);
-                hologramBeam.localScale = new Vector3(0.16f, beamLen * 0.5f, 0.16f);
-            }
-        }
     }
 
     private void UpdateHologramTextIfNeeded(PlayerStats viewer, int boughtCount, int currentCost)
     {
         if (storeText == null) return;
 
-        bool canAfford = viewer != null && viewer.personalGold >= currentCost;
+        bool soldOut = boughtCount >= PurchaseLimit;
+        bool canAfford = !soldOut && viewer != null && viewer.personalGold >= currentCost;
         string curLang = LocalizationManager.CurrentLanguage;
 
         if (lastRenderedPlayer == viewer &&
@@ -575,10 +570,12 @@ public class InGameStore : MonoBehaviour
         LocalizationManager.EnsureFontSupportForText(storeText);
 
         GetDualSkillLines(boughtCount, out string line1, out string line2);
-        string levelHeader = $"<size=68%><color=#7CE8FF>{LocalizationManager.Get("STORE_LEVEL_HEADER", boughtCount)}</color></size>";
+        string levelHeader = $"<size=80%><color=#EBC77F>{LocalizationManager.Get("STORE_LEVEL_HEADER", boughtCount)} / {PurchaseLimit}</color></size>";
         string secondLineBlock = string.IsNullOrEmpty(line2) ? "" : $"\n{line2}";
-        string buyLine = LocalizationManager.Get("STORE_ACTION_BUY", currentCost);
-        string priceColor = canAfford ? "#FFE047" : "#FF6B6B";
+        string buyLine = soldOut ? LocalizationManager.Get("STORE_SOLD_OUT") : LocalizationManager.Get("STORE_ACTION_BUY", currentCost);
+        if (!soldOut && !canAfford)
+            buyLine = $"{LocalizationManager.Get("SLOT_FUNDS")}  ·  {currentCost}";
+        string priceColor = soldOut ? "#C5CBD4" : canAfford ? "#FFE047" : "#FF8F7E";
 
         storeText.text = $"{levelHeader}\n<b><color=#FFFFFF>{line1}</color></b>{secondLineBlock}\n<size=75%><color={priceColor}>{buyLine}</color></size>";
     }
@@ -677,6 +674,8 @@ public class InGameStore : MonoBehaviour
         return PlayerStats.ActivePlayers.Count > 0 ? PlayerStats.ActivePlayers[0] : null;
     }
 
+    private int PurchaseLimit => isSingleUse ? 1 : Mathf.Max(0, maxPurchasesPerPlayer);
+
     private int GetPurchaseCount(PlayerStats player)
     {
         if (player == null) return 0;
@@ -713,13 +712,14 @@ public class InGameStore : MonoBehaviour
     // MAÐAZA SATIN ALIMI: Ortak kasadan deðil, sadece oyuncunun kendi Kiþisel Altýnýndan (personalGold) harcar!
     private void TryBuyUpgradeForPlayer(PlayerStats buyer, int finalCost, int boughtCountBeforeBuy)
     {
-        if (buyer == null) return;
+        if (buyer == null || boughtCountBeforeBuy >= PurchaseLimit) return;
 
         GetDualSkillLines(boughtCountBeforeBuy, out string l1, out _);
         string transactionReason = $"Store ({buyer.assignedPlayerTag} -> {l1} [Lv.{boughtCountBeforeBuy + 1}])";
 
         if (buyer.TrySpendPersonalGold(finalCost, transactionReason))
         {
+            pressedUntil = Time.unscaledTime + 0.22f;
             AudioManager.PlayStorePurchase();
             ApplyUpgradeToSinglePlayer(buyer, boughtCountBeforeBuy);
             SetPurchaseCount(buyer, boughtCountBeforeBuy + 1);

@@ -162,14 +162,24 @@ public class BossAltar : MonoBehaviour
 
     private void UseAltarByLocalPlayer()
     {
+        var network = NetworkManager.Instance;
+        if (network != null && network.isNetworkActive && !network.isRoomHost)
+        {
+            network.RequestBossAltar();
+            return;
+        }
+
+        TryUseAltar(localPlayerInRange);
+    }
+
+    internal void TryUseAltar(PlayerStats player)
+    {
+        if (IsUnavailable || !player || player.IsIncapacitated || !bossPrefab ||
+            Vector3.Distance(player.transform.position, transform.position) > interactionRadius + 1.5f) return;
+
         StartSharedCooldown();
         StartCoroutine(PlayAltarRedRingsEffect());
         SpawnBossNearAltar();
-
-        if (NetworkManager.Instance != null)
-        {
-            NetworkManager.Instance.SendMessage("BroadcastBossAltarUsed", SendMessageOptions.DontRequireReceiver);
-        }
     }
 
     public static void TriggerSharedCooldownFromNetwork()
@@ -198,18 +208,38 @@ public class BossAltar : MonoBehaviour
         Vector2 randCircle = Random.insideUnitCircle.normalized;
         if (randCircle.sqrMagnitude < 0.01f) randCircle = Vector2.up;
 
-        Vector3 offset = new Vector3(randCircle.x, 0f, randCircle.y) * bossSpawnDistance;
-        Vector3 targetPos = transform.position + offset;
-
-        if (Physics.Raycast(targetPos + Vector3.up * 10f, Vector3.down, out RaycastHit hit, 25f))
+        // The altar trigger and its stone roof cover the original spawn radius.
+        var capsule = bossPrefab.GetComponentInChildren<CapsuleCollider>();
+        float clearance = capsule ? capsule.radius : 1.5f;
+        float distance = Mathf.Max(bossSpawnDistance, interactionRadius + clearance);
+        Vector3 direction = new Vector3(randCircle.x, 0f, randCircle.y);
+        Vector3 targetPos = transform.position + direction * distance;
+        for (int i = 0; i < 12; i++)
         {
-            targetPos = hit.point;
+            Vector3 point = transform.position + Quaternion.AngleAxis(i * 30f, Vector3.up) * direction * distance;
+            if (!Physics.Raycast(point + Vector3.up * 10f, Vector3.down, out RaycastHit hit, 25f,
+                ~0, QueryTriggerInteraction.Ignore)) continue;
+            if (hit.collider.name != "Floor" && hit.collider.name != "SmoothSlope") continue;
+            if (Mathf.Abs(hit.point.y - transform.position.y) > 1.8f) continue;
+            targetPos = hit.point + Vector3.up * 0.15f;
+            break;
         }
 
         Quaternion rot = Quaternion.LookRotation((transform.position - targetPos).normalized, Vector3.up);
         rot = Quaternion.Euler(0f, rot.eulerAngles.y, 0f);
 
-        Instantiate(bossPrefab, targetPos, rot);
+        var boss = Instantiate(bossPrefab, targetPos, rot).GetComponentInChildren<Enemy>();
+        var network = NetworkManager.Instance;
+        if (boss && network != null && network.isNetworkActive && network.isRoomHost)
+            network.BroadcastAltarBoss(NetworkManager.RegisterSpawnedEnemy(boss), targetPos, rot.eulerAngles.y);
+    }
+
+    internal void SpawnNetworkBoss(int id, Vector3 position, float yaw)
+    {
+        if (!bossPrefab || NetworkManager.NetworkedEnemies.ContainsKey(id)) return;
+        var boss = Instantiate(bossPrefab, position, Quaternion.Euler(0f, yaw, 0f)).GetComponentInChildren<Enemy>();
+        if (boss) NetworkManager.RegisterSpawnedEnemy(boss, id);
+        TriggerSharedCooldownFromNetwork();
     }
 
     private IEnumerator PlayAltarRedRingsEffect()
@@ -289,7 +319,9 @@ public class BossAltar : MonoBehaviour
         pObj.transform.rotation = Quaternion.Euler(-90f, 0f, 0f);
 
         ParticleSystem ps = pObj.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         var main = ps.main;
+        main.playOnAwake = false;
         main.duration = ringCount * ringSpawnInterval + 0.3f;
         main.loop = false;
         main.startLifetime = new ParticleSystem.MinMaxCurve(0.8f, 1.4f);
@@ -315,8 +347,9 @@ public class BossAltar : MonoBehaviour
         colOverLife.color = grad;
 
         var renderer = pObj.GetComponent<ParticleSystemRenderer>();
-        renderer.material = GetOrCreateRedRingMaterial();
+        renderer.sharedMaterial = GetOrCreateRedRingMaterial();
         renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        ps.Play();
     }
 
     private static Material GetOrCreateRedRingMaterial()

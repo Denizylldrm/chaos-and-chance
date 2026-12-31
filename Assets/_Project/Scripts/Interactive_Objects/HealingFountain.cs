@@ -240,7 +240,9 @@ public class HealingFountain : MonoBehaviour
         pObj.transform.rotation = Quaternion.Euler(-90f, 0f, 0f);
 
         ParticleSystem ps = pObj.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         var main = ps.main;
+        main.playOnAwake = false;
         main.duration = ringCount * ringSpawnInterval + 0.3f;
         main.loop = false;
         main.startLifetime = new ParticleSystem.MinMaxCurve(0.6f, 1.0f);
@@ -266,8 +268,10 @@ public class HealingFountain : MonoBehaviour
         colOverLife.color = grad;
 
         var renderer = pObj.GetComponent<ParticleSystemRenderer>();
-        renderer.material = GetOrCreateRingMaterial();
+        renderer.sharedMaterial = GetOrCreateRingMaterial();
         renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        ps.Play();
+        Destroy(pObj, main.duration + main.startLifetime.constantMax);
     }
 
     private static Material GetOrCreateRingMaterial()

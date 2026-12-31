@@ -1,5 +1,7 @@
 ﻿using UnityEngine;
 using System.Collections.Generic;
+using Unity.Collections;
+using Unity.Jobs;
 using UnityEditor;
 using Unity.VisualScripting;
 
@@ -7,6 +9,14 @@ using Unity.VisualScripting;
 [DefaultExecutionOrder(-100)]
 public class ArenaGenerator : MonoBehaviour
 {
+    private static readonly HashSet<EntityId> bakedInteractionMeshes = new HashSet<EntityId>();
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetInteractionMeshCache()
+    {
+        bakedInteractionMeshes.Clear();
+    }
+
     private enum TileType
     {
         Flat,
@@ -145,7 +155,52 @@ public class ArenaGenerator : MonoBehaviour
         gridPlan = new CellData[gridSize, gridSize];
 
         PlanInnerTiles();
-        BuildMapFromPlan();
+        // Harita kurulurken sunak ve heykelin çarpışma verilerini işçi iş parçacıklarında hazırla.
+        var meshes = new HashSet<EntityId>();
+        CollectColliderMeshes(BossAltarPrefab, meshes);
+        CollectColliderMeshes(givingStatuePrefab, meshes);
+        meshes.ExceptWith(bakedInteractionMeshes);
+        if (meshes.Count == 0)
+        {
+            BuildMapFromPlan(default);
+            return;
+        }
+
+        var ids = new EntityId[meshes.Count];
+        meshes.CopyTo(ids);
+        using var meshIds = new NativeArray<EntityId>(ids, Allocator.TempJob);
+        var bake = new BakeInteractionMeshes { MeshIds = meshIds }.Schedule(meshIds.Length, 1);
+        try
+        {
+            JobHandle.ScheduleBatchedJobs();
+            BuildMapFromPlan(bake);
+        }
+        finally
+        {
+            bake.Complete();
+        }
+        bakedInteractionMeshes.UnionWith(meshes);
+    }
+
+    private static void CollectColliderMeshes(GameObject prefab, HashSet<EntityId> meshes)
+    {
+        if (prefab == null) return;
+        foreach (var filter in prefab.GetComponentsInChildren<MeshFilter>())
+        {
+            Mesh mesh = filter.sharedMesh;
+            if (mesh != null && mesh.isReadable && filter.GetComponent<Collider>() == null)
+                meshes.Add(mesh.GetEntityId());
+        }
+    }
+
+    private struct BakeInteractionMeshes : IJobParallelFor
+    {
+        [ReadOnly] public NativeArray<EntityId> MeshIds;
+
+        public void Execute(int index)
+        {
+            Physics.BakeMesh(MeshIds[index], false);
+        }
     }
 
     private void PlanInnerTiles()
@@ -489,7 +544,7 @@ public class ArenaGenerator : MonoBehaviour
         return bestHeight;
     }
 
-    private void BuildMapFromPlan()
+    private void BuildMapFromPlan(JobHandle colliderBake)
     {
         float startOffset = (gridSize - 1) * tileSize * 0.5f;
         int maxIndex = gridSize - 1;
@@ -503,6 +558,11 @@ public class ArenaGenerator : MonoBehaviour
 
                 bool isXEdge = (x == 0 || x == maxIndex);
                 bool isZEdge = (z == 0 || z == maxIndex);
+
+                // Awake, MeshCollider.sharedMesh atamadan önce hazırlığın bitmiş olması gerekir.
+                if ((x == bossAltarCoord.x && z == bossAltarCoord.y) ||
+                    (x == givingStatueCoord.x && z == givingStatueCoord.y))
+                    colliderBake.Complete();
 
                 // 1. DÖRT KÖŞE DAĞI
                 if (isXEdge && isZEdge)

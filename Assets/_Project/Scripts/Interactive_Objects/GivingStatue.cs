@@ -179,7 +179,7 @@ public class GivingStatue : MonoBehaviour
                 break;
 
             case BuffType.AttackSpeedBonus:
-                TryAddStatMultiplier(player, new string[] { "attackSpeed", "fireRate", "cooldownReduction" }, bonusAttackSpeed, out bool aspdApplied);
+                TryAddStatMultiplier(player, new string[] { "attackSpeedMultiplier", "attackSpeed", "fireRate", "cooldownReduction" }, bonusAttackSpeed, out bool aspdApplied);
                 if (!aspdApplied)
                 {
                     player.maxHealth += bonusMaxHealth * 0.5f;

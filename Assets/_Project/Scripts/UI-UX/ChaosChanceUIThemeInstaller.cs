@@ -113,9 +113,7 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
     private readonly TextMeshProUGUI[] tabRowLeftTexts = new TextMeshProUGUI[15];
     private readonly TextMeshProUGUI[] tabRowRightLevelTexts = new TextMeshProUGUI[15];
 
-    private bool inGameTabLayoutInitialized = false;
-    private bool inGameHudLayoutInitialized = false;
-    private bool inGameMapFramesInitialized = false;
+    private string displayedTabStats;
 
     private void Awake()
     {
@@ -134,10 +132,6 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
             Instance = this;
         }
 
-        if (Application.isPlaying)
-        {
-            GameSettingsManager.OnSettingsChanged = null;
-        }
         DisableLegacyOverriders();
         SanitizeSceneAnimatorsToPreventWarnings();
     }
@@ -178,9 +172,7 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
 
     private void OnSceneLoaded(UnityEngine.SceneManagement.Scene scene, UnityEngine.SceneManagement.LoadSceneMode mode)
     {
-        inGameTabLayoutInitialized = false;
-        inGameHudLayoutInitialized = false;
-        inGameMapFramesInitialized = false;
+        displayedTabStats = null;
         cachedMenuCtrl = null;
         cachedUIManager = null;
         cachedMapManager = null;
@@ -189,28 +181,9 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
 
     private void LateUpdate()
     {
-        if (!Application.isPlaying) return;
-
-        DisableLegacyOverriders();
-
-        if (cachedMenuCtrl == null) cachedMenuCtrl = FindFirstObjectByType<MainMenuController>();
-        if (cachedUIManager == null) cachedUIManager = FindFirstObjectByType<UIManager>();
-        if (cachedMapManager == null) cachedMapManager = FindFirstObjectByType<MapManager>();
-
-        if (cachedMenuCtrl != null)
+        if (Application.isPlaying && cachedMenuCtrl != null)
         {
             EnforceMainMenuLiveStates(cachedMenuCtrl);
-        }
-
-        if (cachedUIManager != null)
-        {
-            EnforceInGameLiveStates(cachedUIManager);
-        }
-
-        if (cachedMapManager != null && !inGameMapFramesInitialized)
-        {
-            SkinMinimapAndFullMapFrames(cachedMapManager);
-            inGameMapFramesInitialized = true;
         }
     }
 
@@ -504,14 +477,10 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
     {
         // Senin sahnede elinle yaptığın hiçbir boyutu veya konumu ezmemesi için her zaman false zorluyoruz!
         resetInitialLayouts = false;
-        inGameTabLayoutInitialized = true;
-        inGameHudLayoutInitialized = true;
-
-        DisableLegacyOverriders();
-
         cachedMenuCtrl = FindFirstObjectByType<MainMenuController>();
         cachedUIManager = FindFirstObjectByType<UIManager>();
         cachedMapManager = FindFirstObjectByType<MapManager>();
+        DisableLegacyOverriders();
 
         if (cachedMenuCtrl != null)
         {
@@ -529,7 +498,6 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
         if (cachedMapManager != null)
         {
             SkinMinimapAndFullMapFrames(cachedMapManager);
-            inGameMapFramesInitialized = true;
         }
 
         SkinActiveSettingsPanels();
@@ -1106,11 +1074,8 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
         if (personalGoldIcon != null) ui.personalGoldIconSprite = personalGoldIcon;
         if (sharedVaultIcon != null) ui.sharedVaultIconSprite = sharedVaultIcon;
 
-        SkinTabScoreBoardLikePhoto4(ui, applyInitialLayouts || !inGameTabLayoutInitialized);
-        inGameTabLayoutInitialized = true;
-
-        SkinBottomRightPlayerHUD(ui, applyInitialLayouts || !inGameHudLayoutInitialized);
-        inGameHudLayoutInitialized = true;
+        SkinTabScoreBoardLikePhoto4(ui, applyInitialLayouts);
+        SkinBottomRightPlayerHUD(ui);
 
         SkinKillStreakComboHUD(ui);
 
@@ -1165,7 +1130,7 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
         }
     }
 
-    private void SkinTabScoreBoardLikePhoto4(UIManager ui, bool applyInitialTransforms)
+    internal void SkinTabScoreBoardLikePhoto4(UIManager ui, bool applyInitialTransforms)
     {
         if (ui == null || ui.tabStatsPanel == null) return;
 
@@ -1341,30 +1306,19 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
                         iconImg.raycastTarget = false;
                     }
 
-                    if (applyInitialTransforms)
-                    {
-                        RectTransform kRT = kTxt.GetComponent<RectTransform>();
-                        kRT.anchorMin = new Vector2(0.515f, 0.176f);
-                        kRT.anchorMax = new Vector2(0.720f, 0.248f);
-                        kRT.offsetMin = Vector2.zero;
-                        kRT.offsetMax = Vector2.zero;
-                    }
+                    RectTransform kRT = kTxt.rectTransform;
+                    kRT.anchorMin = new Vector2(iconRT.anchorMax.x, 0.176f);
+                    kRT.anchorMax = new Vector2(0.95f, 0.248f);
+                    kRT.offsetMin = new Vector2(iconRT.offsetMax.x + 3f, 0f);
+                    kRT.offsetMax = Vector2.zero;
 
                     kTxt.alignment = TextAlignmentOptions.Left;
+                    kTxt.textWrappingMode = TextWrappingModes.NoWrap;
+                    kTxt.overflowMode = TextOverflowModes.Ellipsis;
                     kTxt.enableAutoSizing = true;
                     kTxt.fontSizeMin = 10f;
                     kTxt.fontSizeMax = 15f;
                     kTxt.fontStyle = FontStyles.Bold;
-
-                    string rawKillText = kTxt.text;
-                    if (!string.IsNullOrEmpty(rawKillText) && rawKillText.Contains(":"))
-                    {
-                        int colonIdx = rawKillText.LastIndexOf(':');
-                        if (colonIdx >= 0 && colonIdx + 1 < rawKillText.Length)
-                        {
-                            kTxt.text = rawKillText.Substring(colonIdx + 1).Trim();
-                        }
-                    }
                 }
             }
         }
@@ -1422,6 +1376,7 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
             }
 
             Ensure15TabStatRowsExist(rightContainer, applyInitialTransforms);
+            displayedTabStats = null;
 
             if (ui.tabPersonalStatsText != null)
             {
@@ -1536,9 +1491,10 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
         }
     }
 
-    private void DistributeStatsInto15Rows(string rawFullText)
+    internal void DistributeStatsInto15Rows(string rawFullText)
     {
-        if (string.IsNullOrEmpty(rawFullText)) return;
+        if (string.IsNullOrEmpty(rawFullText) || rawFullText == displayedTabStats) return;
+        displayedTabStats = rawFullText;
 
         string[] lines = rawFullText.Split('\n');
         int rowIdx = 0;
@@ -1620,7 +1576,7 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
         return proceduralKillSkullSprite;
     }
 
-    private void SkinBottomRightPlayerHUD(UIManager ui, bool applyInitialTransforms)
+    internal void SkinBottomRightPlayerHUD(UIManager ui)
     {
         if (ui == null || ui.modernPlayerHudRoot == null) return;
 
@@ -1691,6 +1647,7 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
                     ui.hudMainHealthFill.fillMethod = Image.FillMethod.Horizontal;
                     ui.hudMainHealthFill.fillOrigin = (int)Image.OriginHorizontal.Left;
                     ui.hudMainHealthFill.color = customHealthBarFill != null ? Color.white : new Color(0.92f, 0.18f, 0.22f, 1f);
+                    ui.CaptureDefaultHealthStyle();
                 }
 
                 if (ui.hudHealthValueText != null)
@@ -1711,13 +1668,15 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
             {
                 Transform slot = ui.hudBuffIconsContainer.GetChild(i);
                 if (slot == null) continue;
-                Image borderImg = slot.GetComponent<Image>();
-                if (borderImg != null && portraitFrameNormal != null)
-                {
-                    borderImg.sprite = portraitFrameNormal;
-                }
+                SkinBuffBorder(slot.GetComponent<Image>());
             }
         }
+    }
+
+    internal void SkinBuffBorder(Image border)
+    {
+        if (border != null && portraitFrameNormal != null)
+            border.sprite = portraitFrameNormal;
     }
 
     // Düz çirkin kırmızı dikdörtgen yerine üstü parlak bevel ışıklı, altı derin gölgeli ve hafif segment çizgili RPG bar dokusu üretir
@@ -1762,26 +1721,6 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
         tex.Apply();
         cachedBeveledBarFillSprite = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f));
         return cachedBeveledBarFillSprite;
-    }
-
-    private void EnforceInGameLiveStates(UIManager ui)
-    {
-        if (ui.tabStatsPanel != null && ui.tabStatsPanel.activeSelf)
-        {
-            SkinTabScoreBoardLikePhoto4(ui, !inGameTabLayoutInitialized);
-            inGameTabLayoutInitialized = true;
-        }
-
-        if (ui.inGameSettingsModalPanel != null && ui.inGameSettingsModalPanel.activeSelf)
-        {
-            SkinSingleSettingsPanel(ui.inGameSettingsModalPanel);
-        }
-
-        if (ui.modernPlayerHudRoot != null && ui.modernPlayerHudRoot.activeSelf)
-        {
-            SkinBottomRightPlayerHUD(ui, !inGameHudLayoutInitialized);
-            inGameHudLayoutInitialized = true;
-        }
     }
 
     private void FixAndSkinRoomSetupModal(MainMenuController menu)
@@ -1940,7 +1879,7 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
         }
     }
 
-    private void SkinSingleSettingsPanel(GameObject panelRoot)
+    internal void SkinSingleSettingsPanel(GameObject panelRoot)
     {
         if (panelRoot == null) return;
 
@@ -1965,7 +1904,20 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
         for (int i = 0; i < content.childCount; i++)
         {
             Transform row = content.GetChild(i);
-            if (row == null || !row.name.StartsWith("Row_")) continue;
+            if (row == null) continue;
+
+            // Destroy ertelendiğinde eski ve yeni düğmeler aynı karede birlikte bulunabilir.
+            if (row.name == "Btn_ResetDefaults")
+            {
+                ApplyButtonSprites(row.GetComponent<Button>(), btnMedSlateNormal, btnMedSlateHover, btnMedSlatePressed, Vector2.zero, 16.5f);
+                continue;
+            }
+            if (row.name == "Btn_CloseSettings")
+            {
+                ApplyButtonSprites(row.GetComponent<Button>(), btnMedTealNormal, btnMedTealHover, btnMedTealPressed, Vector2.zero, 17.5f);
+                continue;
+            }
+            if (!row.name.StartsWith("Row_")) continue;
 
             Image rowBg = row.GetComponent<Image>();
             if (rowBg != null && optionRowBar != null)
@@ -2011,14 +1963,6 @@ public class ChaosChanceUIThemeInstaller : MonoBehaviour
                 }
             }
         }
-
-        Transform resetT = content.Find("Btn_ResetDefaults");
-        if (resetT != null)
-            ApplyButtonSprites(resetT.GetComponent<Button>(), btnMedSlateNormal, btnMedSlateHover, btnMedSlatePressed, Vector2.zero, 16.5f);
-
-        Transform closeT = content.Find("Btn_CloseSettings");
-        if (closeT != null)
-            ApplyButtonSprites(closeT.GetComponent<Button>(), btnMedTealNormal, btnMedTealHover, btnMedTealPressed, Vector2.zero, 17.5f);
     }
 
     private void SafeHideLegacyChild(Transform parent, string childName)

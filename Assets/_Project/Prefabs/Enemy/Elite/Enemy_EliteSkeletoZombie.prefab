@@ -464,6 +464,7 @@ GameObject:
   - component: {fileID: 8196590156271199351}
   - component: {fileID: 5570320480391764497}
   - component: {fileID: 4539613245791881221}
+  - component: {fileID: 7473501921455001101}
   m_Layer: 0
   m_Name: Enemy_EliteSkeletoZombie
   m_TagString: Enemy
@@ -2690,3 +2691,22 @@ Transform:
   - {fileID: 2136438585030388302}
   m_Father: {fileID: 7518751278882932693}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!205 &7473501921455001101
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2054400773318410478}
+  serializedVersion: 3
+  m_LocalReferencePoint: {x: 0, y: 1.84, z: 0}
+  m_Size: 4.68
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.085
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 1048457593680233584}
+  m_Enabled: 1

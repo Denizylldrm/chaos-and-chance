@@ -26,6 +26,11 @@ public class Enemy : MonoBehaviour
     [Header("Elit, Boss, Kalkanlı Tank ve Hazine Goblini Ayarları")]
     public bool isElite = false;
     public bool isBoss = false;
+    [SerializeField] private BossAttack.Kind bossAbility;
+    [SerializeField] private AnimationClip bossAttackClip;
+    [SerializeField, Min(0)] private int bossContactFrame;
+    [SerializeField] private GameObject bossOrbPrefab;
+    internal BossAttack SpecialAttack { get; private set; }
     public bool isShieldedTank = false;
     public bool isTreasureGoblin = false;
     [HideInInspector] public int bossWaveNumber = 1;
@@ -96,7 +101,14 @@ public class Enemy : MonoBehaviour
     private Rigidbody rb;
     private Collider[] myColliders;
     private Animator cachedAnimator;
+    [SerializeField] private Transform projectileAimAnchor;
+    private Transform bossHips;
+    private Transform bossChest;
+    private CapsuleCollider bossCapsule;
     private bool isDead = false;
+    internal FlyingEnemy Flight { get; private set; }
+    internal float MoveSpeed { get => moveSpeed; set => moveSpeed = value; }
+    internal bool IsDead => isDead;
     private bool hasInitialized = false;
     private int spawnedDifficultyLevel = 0;
     private int myTickSlot = 0;
@@ -127,6 +139,63 @@ public class Enemy : MonoBehaviour
     [Header("Vuruş Hissiyatı (Hit Flash & Knockback)")]
     [SerializeField] private float hitFlashDuration = 0.08f;
     private Renderer[] cachedRenderers;
+    private AnimatorCullingMode defaultCulling;
+    private bool bodyVisible = true;
+    private static readonly Plane[] viewPlanes = new Plane[6];
+    private static int viewFrame = -1;
+    private static Camera viewCamera;
+    private static Vector3 viewPosition;
+
+    private static void RefreshView()
+    {
+        if (viewFrame == Time.frameCount) return;
+        viewFrame = Time.frameCount;
+        viewCamera = Camera.main;
+        if (!viewCamera) return;
+        viewPosition = viewCamera.transform.position;
+        GeometryUtility.CalculateFrustumPlanes(viewCamera, viewPlanes);
+    }
+
+    internal static bool NearCamera(Vector3 point)
+    {
+        RefreshView();
+        return !viewCamera || (point - viewPosition).sqrMagnitude <= 60f * 60f;
+    }
+
+    internal static bool InView(Vector3 point, float padding)
+    {
+        RefreshView();
+        if (!viewCamera) return true;
+        for (int i = 0; i < viewPlanes.Length; i++)
+            if (viewPlanes[i].GetDistanceToPoint(point) < -padding) return false;
+        return true;
+    }
+
+    internal bool BodyInView()
+    {
+        Vector3 point = transform.position;
+        RefreshView();
+        if (!viewCamera) return true;
+        float distance = (point - viewPosition).sqrMagnitude;
+        if (Flight && distance > 60f * 60f) return false;
+        // Keep nearby shadows and animation across quick camera turns.
+        return distance < 15f * 15f || InView(point, isBoss ? 7f : 4f);
+    }
+
+    private void LateUpdate()
+    {
+        if (!Flight) SetBodyVisible(BodyInView());
+    }
+
+    private void SetBodyVisible(bool show)
+    {
+        if (show == bodyVisible) return;
+        bodyVisible = show;
+        foreach (var part in cachedRenderers)
+            if (part) part.forceRenderingOff = !show;
+        if (cachedAnimator && SpecialAttack == null)
+            cachedAnimator.cullingMode = show ? defaultCulling : AnimatorCullingMode.CullCompletely;
+    }
     private Color[] originalBaseColors;
     private Color assignedVariantEmission = Color.black;
     private MaterialPropertyBlock hitFlashPropBlock;
@@ -152,6 +221,7 @@ public class Enemy : MonoBehaviour
         myTickSlot = (globalEnemyCounter++) & 3;
 
         rb = GetComponent<Rigidbody>();
+        Flight = GetComponent<FlyingEnemy>();
         rb.constraints = RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ;
         rb.interpolation = RigidbodyInterpolation.None;
         currentHealth = maxHealth;
@@ -160,6 +230,7 @@ public class Enemy : MonoBehaviour
 
         myColliders = GetComponentsInChildren<Collider>(true);
         cachedAnimator = GetComponentInChildren<Animator>();
+        if (cachedAnimator) defaultCulling = cachedAnimator.cullingMode;
         cachedRenderers = GetComponentsInChildren<Renderer>(true);
         originalBaseColors = new Color[cachedRenderers.Length];
 
@@ -201,12 +272,13 @@ public class Enemy : MonoBehaviour
             RegisterAsBoss();
         }
 
-        ApplySwarmVisualAndPhysicalVariation();
+        if (!Flight) ApplySwarmVisualAndPhysicalVariation();
         PickNewWanderDirection();
     }
 
     private void Start()
     {
+        ApplyJackpotModifiers();
         // Boss'ların ve kendi özel dokusu olan düşmanların orijinal rengini ASLA mora boyama!
         if (isBoss || isTreasureGoblin || isShieldedTank) return;
 
@@ -282,12 +354,13 @@ public class Enemy : MonoBehaviour
         if (isBoss || isTreasureGoblin) return;
         isShieldedTank = true;
         isElite = true;
+        ApplyJackpotModifiers();
 
         // Biraz daha geniş ve kilolu/ağır görünüm
         Vector3 s = transform.localScale;
         transform.localScale = new Vector3(s.x * 1.38f, s.y * 1.15f, s.z * 1.38f);
 
-        maxHealth *= 1.7f;
+        maxHealth *= 1.45f;
         currentHealth = maxHealth;
         armor += 35f;
         frontShieldBlockMitigation = 0.55f;
@@ -305,6 +378,7 @@ public class Enemy : MonoBehaviour
     public void SetupAsTreasureGoblin()
     {
         isTreasureGoblin = true;
+        ApplyJackpotModifiers();
         isElite = true;
         isShieldedTank = false;
         goblinRemainingTimer = goblinEscapeTime;
@@ -322,20 +396,56 @@ public class Enemy : MonoBehaviour
         ApplyTintToAllRenderers(new Color(1.00f, 0.84f, 0.12f, 1f), new Color(1.2f, 0.85f, 0.05f, 1f));
     }
 
+    private float jackpotHealth = 1f;
+    private float jackpotSize = 1f;
+    internal float JackpotSpeed => isBoss || isTreasureGoblin ? 1f
+        : JackpotEffects.Factor(JackpotRewardType.Frenzy, 2f) * JackpotEffects.Factor(JackpotRewardType.Freeze, 0.65f);
+
+    internal void ApplyJackpotModifiers()
+    {
+        bool eligible = !isBoss && !isTreasureGoblin;
+        float health = eligible ? JackpotEffects.Factor(JackpotRewardType.Empowered, 1.5f) : 1f;
+        float size = eligible && !isElite && !isShieldedTank && !Flight
+            ? JackpotEffects.Factor(JackpotRewardType.Giant, 1.5f) : 1f;
+        if (health != jackpotHealth)
+        {
+            float ratio = health / jackpotHealth;
+            maxHealth *= ratio;
+            currentHealth *= ratio;
+            jackpotHealth = health;
+        }
+        if (size != jackpotSize)
+        {
+            transform.localScale *= size / jackpotSize;
+            jackpotSize = size;
+        }
+    }
+
     private void OnEnable()
     {
         isDead = false;
+        if (Flight)
+        {
+            currentTarget = null;
+            currentTargetStats = lastAttacker = burnAttacker = null;
+            nextTargetSearchTime = nextPopupTime = accumulatedPopupDamage = burnDamagePerTick = 0f;
+            accumulatedCritFlag = false;
+            isRepositioning = false;
+        }
         currentVerticalClimbVel = 0f;
         stuckAgainstWallTimer = 0f;
         ledgeVaultTimer = 0f;
 
-        IgnoreCollisionsWithOtherEnemies();
+        if (!Flight) IgnoreCollisionsWithOtherEnemies();
 
         if (!ActiveEnemies.Contains(this))
             ActiveEnemies.Add(this);
 
         if (isBoss && !ActiveBosses.Contains(this))
             ActiveBosses.Add(this);
+
+        if (isBoss)
+            SpecialAttack = BossAttack.Create(this, bossAbility, cachedAnimator, bossAttackClip, bossContactFrame, bossOrbPrefab);
     }
 
     private void IgnoreCollisionsWithOtherEnemies()
@@ -365,9 +475,22 @@ public class Enemy : MonoBehaviour
     private void OnDisable()
     {
         ActiveEnemies.Remove(this);
+        if (jackpotSize != 1f) transform.localScale /= jackpotSize;
+        if (jackpotHealth != 1f)
+        {
+            maxHealth /= jackpotHealth;
+            currentHealth /= jackpotHealth;
+        }
+        jackpotHealth = jackpotSize = 1f;
+        SpecialAttack?.Dispose();
+        SpecialAttack = null;
         ActiveBosses.Remove(this);
         NetworkManager.UnregisterEnemy(this);
-        ResetHitFlashVisuals();
+        if (!Flight)
+        {
+            SetBodyVisible(true);
+            ResetHitFlashVisuals();
+        }
         currentKnockbackVelocity = Vector3.zero;
         burnRemainingTime = 0f;
     }
@@ -410,21 +533,47 @@ public class Enemy : MonoBehaviour
         }
     }
 
+    public Vector3 ProjectileAimPoint(float normalHeight)
+    {
+        if (projectileAimAnchor != null) return projectileAimAnchor.position;
+        if (!isBoss) return transform.position + Vector3.up * normalHeight;
+
+        if (bossHips == null && cachedAnimator != null && cachedAnimator.isInitialized && cachedAnimator.isHuman)
+        {
+            bossHips = cachedAnimator.GetBoneTransform(HumanBodyBones.Hips);
+            bossChest = cachedAnimator.GetBoneTransform(HumanBodyBones.Chest);
+        }
+
+        if (bossHips != null && bossChest != null)
+            return Vector3.Lerp(bossHips.position, bossChest.position, 0.5f);
+        if (bossCapsule != null) return bossCapsule.transform.TransformPoint(bossCapsule.center);
+        return transform.position + Vector3.up * normalHeight;
+    }
+
+    public bool AimRayHitsBoss(Ray ray, float maxDistance)
+    {
+        return bossCapsule != null && bossCapsule.Raycast(ray, out _, maxDistance);
+    }
+
     public void RegisterAsBoss()
     {
         isBoss = true;
         isElite = true;
+        ApplyJackpotModifiers();
+        bossCapsule = GetComponent<CapsuleCollider>();
         if (!ActiveBosses.Contains(this))
             ActiveBosses.Add(this);
     }
 
     public void InitializeDifficulty(float extraHealth, float extraDamage, float extraArmor, float extraSpeed)
     {
-        maxHealth = Mathf.Max(18f, maxHealth + extraHealth);
+        maxHealth = Mathf.Max(18f, maxHealth / jackpotHealth + extraHealth);
+        jackpotHealth = 1f;
         currentHealth = maxHealth;
         attackDamage = Mathf.Max(6f, attackDamage + extraDamage);
         armor = Mathf.Max(0f, armor + extraArmor);
         moveSpeed = Mathf.Clamp(moveSpeed + extraSpeed, 2.6f, 8.8f);
+        ApplyJackpotModifiers();
         UpdateMitingationDisplay();
     }
 
@@ -486,6 +635,11 @@ public class Enemy : MonoBehaviour
     private void FixedUpdate()
     {
         if (isDead || isGoblinBurrowing) return;
+        if (Flight && NetworkManager.Instance && NetworkManager.Instance.isNetworkActive && !NetworkManager.Instance.isRoomHost)
+        {
+            Flight.Step(null);
+            return;
+        }
 
         // FixedUpdate içinde RebuildSpatialGridIfNeeded(); satırının hemen üstüne ekle:
         if (burnRemainingTime > 0f)
@@ -527,6 +681,24 @@ public class Enemy : MonoBehaviour
         {
             UpdateTarget();
             nextTargetSearchTime = Time.time + 0.18f + (myTickSlot * 0.03f);
+        }
+
+        if (Flight)
+        {
+            Flight.Step(currentTargetStats);
+            return;
+        }
+
+        if (SpecialAttack != null)
+        {
+            if (SpecialAttack.Step(currentTargetStats, rb))
+            {
+                nextAttackTime = Time.time + attackCooldown;
+                return;
+            }
+
+            if (NetworkManager.Instance != null && NetworkManager.Instance.isNetworkActive && !NetworkManager.Instance.isRoomHost)
+                return;
         }
 
         if (currentTarget != null)
@@ -632,6 +804,14 @@ public class Enemy : MonoBehaviour
         Vector3 flatToTarget = new Vector3(toTarget.x, 0f, toTarget.z);
         float flatDist = flatToTarget.magnitude;
         Vector3 desiredDir = flatDist > 0.001f ? (flatToTarget / flatDist) : transform.forward;
+        // A large capsule can land on the player and keep pushing into them,
+        // leaving the boss permanently too high to start its special.
+        if (isBoss && bossCapsule && heightDiffToTarget < -0.65f && flatDist < bossCapsule.bounds.extents.x)
+        {
+            rb.linearVelocity = -desiredDir * moveSpeed + Vector3.up * rb.linearVelocity.y;
+            return;
+        }
+
         desiredDir = AvoidSafeZones(desiredDir);
 
         CheckWallAndLedgeState(myPos, desiredDir, out bool footHitWall, out bool chestHitWall, out float ledgeTopY);
@@ -661,7 +841,7 @@ public class Enemy : MonoBehaviour
 
         bool needsToScaleWall = isBlockedByWallInFront || (stuckAgainstWallTimer >= 0.18f && heightDiffToTarget > 0.4f);
 
-        float effectiveSpeed = moveSpeed * PlayerStats.GetGlobalEnemySpeedMultiplier();
+        float effectiveSpeed = moveSpeed * JackpotSpeed * PlayerStats.GetGlobalEnemySpeedMultiplier();
         float finalVelY = rb.linearVelocity.y;
 
         if ((wasClimbingWallLastTick || footHitWall) && !chestHitWall && ledgeTopY > -900f)
@@ -694,7 +874,7 @@ public class Enemy : MonoBehaviour
             finalVelY = 3.5f;
             effectiveSpeed *= ledgeVaultBoost * 1.25f;
         }
-        else if (crowdClimbBoostY > 0.1f)
+        else if (crowdClimbBoostY > 0.1f && !(isBoss && flatDist <= attackRange && heightDiffToTarget <= 0.65f))
         {
             float maxAllowedStackY = Mathf.Max(targetPos.y + 2.8f, myPos.y);
             if (myPos.y < maxAllowedStackY)
@@ -843,20 +1023,25 @@ public class Enemy : MonoBehaviour
         }
     }
 
-    public void TakeDamage(float rawDamage, PlayerStats attacker = null, bool isCrit = false)
+    public void TakeDamage(float rawDamage, PlayerStats attacker = null, bool isCrit = false, bool elementalImpact = false)
     {
         if (isDead) return;
 
         if (NetworkManager.Instance != null && NetworkManager.Instance.isNetworkActive)
         {
             int attackerSlot = attacker != null ? attacker.playerSlotIndex : 0;
+            if (Flight)
+            {
+                NetworkManager.Instance.SendFlyingDamage(this, rawDamage, attackerSlot, isCrit);
+                return;
+            }
             NetworkManager.Instance.BroadcastEnemyHitOrDeath(this, rawDamage, attackerSlot, isCrit);
         }
 
-        ApplyNetworkDamage(rawDamage, attacker, isCrit);
+        ApplyNetworkDamage(rawDamage, attacker, isCrit, elementalImpact);
     }
 
-    public void ApplyNetworkDamage(float rawDamage, PlayerStats attacker = null, bool isCrit = false)
+    public void ApplyNetworkDamage(float rawDamage, PlayerStats attacker = null, bool isCrit = false, bool elementalImpact = false)
     {
         if (isDead) return;
 
@@ -885,7 +1070,9 @@ public class Enemy : MonoBehaviour
         float finalDamage = rawDamage * (1f - mitigation);
         currentHealth -= finalDamage;
 
-        TriggerHitFlash(isCrit);
+        bool showHit = BodyInView();
+        if (Flight) Flight.React();
+        else if (showHit) TriggerHitFlash(isCrit);
 
         if (attacker == null || attacker.isLocalPlayer)
         {
@@ -917,12 +1104,13 @@ public class Enemy : MonoBehaviour
             }
         }
 
-        if (blockedByFrontShield)
-            SpawnShieldBlockSparksVFX();
-        else
-            SpawnHitImpactVFX(isCrit);
+        if (showHit)
+        {
+            if (blockedByFrontShield) SpawnShieldBlockSparksVFX();
+            else SpawnHitImpactVFX(isCrit);
+        }
 
-        if (attacker != null && attacker.knockbackForce > 0.05f)
+        if (!Flight && attacker != null && attacker.knockbackForce > 0.05f)
         {
             float kbMult = isShieldedTank ? 0.30f : 1.0f;
             ApplyKnockbackFromAttacker(attacker.transform.position, attacker.knockbackForce * kbMult, isCrit);
@@ -948,7 +1136,7 @@ public class Enemy : MonoBehaviour
                 accumulatedPopupDamage = 0f;
                 accumulatedCritFlag = false;
             }
-            Die();
+            Die(elementalImpact);
         }
     }
 
@@ -1047,7 +1235,7 @@ public class Enemy : MonoBehaviour
 
     private void SpawnDamagePopup(int damageValue, bool isCrit = false, bool isBurn = false)
     {
-        if (damagePopUpPrefab == null || damageValue <= 0) return;
+        if (damagePopUpPrefab == null || damageValue <= 0 || !BodyInView()) return;
 
         float popupHeight = 1.8f;
         if (isBoss)
@@ -1070,10 +1258,12 @@ public class Enemy : MonoBehaviour
         }
     }
 
-    private void Die()
+    private void Die(bool elementalImpact = false)
     {
         if (isDead) return;
         isDead = true;
+        SpecialAttack?.Dispose();
+        SpecialAttack = null;
         ActiveEnemies.Remove(this);
         ActiveBosses.Remove(this);
 
@@ -1088,11 +1278,17 @@ public class Enemy : MonoBehaviour
                 AchievementService.RecordElimination(isBoss);
         }
 
-        AudioManager.PlayEnemyDeath();
-        SpawnDeathExplosionVFX();
+        if (NearCamera(transform.position)) AudioManager.PlayEnemyDeath();
+        // Elemental impacts already provide the burst. Avoid overlaying untextured smoke.
+        if (!elementalImpact && !Flight && BodyInView()) SpawnDeathExplosionVFX();
         SpawnDualCurrencyDrops(killer);
 
-        Destroy(transform.root.gameObject);
+        if (Flight)
+        {
+            NetworkManager.UnregisterEnemy(this);
+            Flight.Die();
+        }
+        else Destroy(transform.root.gameObject);
     }
 
     private static Material GetOrCreateParticleMaterial()
@@ -1214,7 +1410,8 @@ public class Enemy : MonoBehaviour
         ParticleSystem targetPS = isCrit ? sharedBloodCritPS : sharedBloodNormalPS;
         if (targetPS == null) return;
 
-        Vector3 hitPos = transform.position + Vector3.up * (isBoss ? 1.6f : 1.05f) + Random.insideUnitSphere * 0.2f;
+        Vector3 hitPos = (Flight ? ProjectileAimPoint(0f) : transform.position + Vector3.up * (isBoss ? 1.6f : 1.05f))
+            + Random.insideUnitSphere * 0.2f;
         targetPS.transform.position = hitPos;
         targetPS.Emit(isCrit ? 15 : 9);
     }
@@ -1227,12 +1424,12 @@ public class Enemy : MonoBehaviour
         sharedShieldBlockSparkPS.Emit(12);
     }
 
-    private void SpawnDeathExplosionVFX()
+    internal void SpawnDeathExplosionVFX()
     {
         EnsureSharedParticleSystemsExist();
         if (sharedDeathSmokePS == null) return;
 
-        Vector3 centerPos = transform.position + Vector3.up * (isBoss ? 1.5f : 0.95f);
+        Vector3 centerPos = Flight ? ProjectileAimPoint(0f) : transform.position + Vector3.up * (isBoss ? 1.5f : 0.95f);
         sharedDeathSmokePS.transform.position = centerPos;
         int burstCount = isBoss ? 40 : (isElite ? 26 : 18);
         sharedDeathSmokePS.Emit(burstCount);
@@ -1240,6 +1437,7 @@ public class Enemy : MonoBehaviour
 
     private void SpawnSingleGoldCoin(GameObject targetPrefab, Vector3 spawnPos, GoldPickupType type, int value, PlayerStats owner)
     {
+        if (Flight) spawnPos.y = Flight.FloorHeight + 0.45f;
         if (targetPrefab == null) targetPrefab = gold;
         if (targetPrefab != null)
         {
@@ -1273,7 +1471,7 @@ public class Enemy : MonoBehaviour
         // 0. HAZİNE GOBLİNİ ALTIN YAĞMURU
         if (isTreasureGoblin)
         {
-            UIManager.ShowJackpotRewardScreenBanner("HAZİNE GOBLİNİ YAKALANDI! (ALTIN YAĞMURU!)", JackpotRarity.Legendary, true);
+            UIManager.ShowTreasureReward();
 
             int gobSharedVal = 22 + (spawnedDifficultyLevel * 4);
             for (int i = 0; i < 10; i++)
@@ -1295,14 +1493,10 @@ public class Enemy : MonoBehaviour
         if (isBoss)
         {
             int earnedSouls = MetaProgressionManager.AwardBossKillSouls(bossWaveNumber);
-            UIManager.ShowJackpotRewardScreenBanner(
-                $"BOSS YENİLDİ! +{earnedSouls} KALICI RUH KAZANILDI!",
-                JackpotRarity.Legendary,
-                true
-            );
+            UIManager.ShowBossReward(earnedSouls);
 
-            int bossSharedBurstCount = 6 + (bossWaveNumber * 2);
-            int perCoinSharedVal = Mathf.RoundToInt((28 + (spawnedDifficultyLevel * 4)) * (1f + (bossWaveNumber - 1) * 0.4f));
+            int bossSharedBurstCount = 6 + Mathf.Min(6, bossWaveNumber * 2);
+            int perCoinSharedVal = 20 + Mathf.Min(30, spawnedDifficultyLevel);
 
             for (int i = 0; i < bossSharedBurstCount; i++)
             {
@@ -1311,16 +1505,19 @@ public class Enemy : MonoBehaviour
                 SpawnSingleGoldCoin(sPrefab, dropPos, GoldPickupType.SharedJackpotGold, perCoinSharedVal, null);
             }
 
-            int bossPersonalBurstCount = 4 + bossWaveNumber;
-            int perCoinPersonalVal = Mathf.RoundToInt((18 + (spawnedDifficultyLevel * 3)) * (1f + (bossWaveNumber - 1) * 0.35f));
+            int bossPersonalBurstCount = 4 + Mathf.Min(3, bossWaveNumber);
+            int perCoinPersonalVal = 14 + Mathf.Min(20, spawnedDifficultyLevel);
 
             for (int i = 0; i < bossPersonalBurstCount; i++)
             {
                 PlayerStats coinOwner = killer;
-                if (i % 2 == 1 && PlayerStats.ActivePlayers.Count > 1)
+                int playerCount = PlayerStats.ActivePlayers.Count;
+                for (int j = 0; j < playerCount; j++)
                 {
-                    PlayerStats candidate = PlayerStats.ActivePlayers[i % PlayerStats.ActivePlayers.Count];
-                    if (candidate != null && !candidate.isDead) coinOwner = candidate;
+                    PlayerStats candidate = PlayerStats.ActivePlayers[(i + j) % playerCount];
+                    if (!candidate || candidate.isDead) continue;
+                    coinOwner = candidate;
+                    break;
                 }
 
                 Vector2 circle = Random.insideUnitCircle * 1.8f;
@@ -1347,7 +1544,7 @@ public class Enemy : MonoBehaviour
         if (sharedRoll <= effectiveSharedChance)
         {
             int sharedEliteMult = isElite ? 3 : 1;
-            int sharedVal = (baseSharedJackpotGoldDrop + (spawnedDifficultyLevel * 3)) * sharedEliteMult;
+            int sharedVal = (baseSharedJackpotGoldDrop + Mathf.Min(18, spawnedDifficultyLevel)) * sharedEliteMult;
             Vector3 offsetPos = transform.position + new Vector3(0.35f, 0.45f, 0.35f);
             SpawnSingleGoldCoin(sPrefab, offsetPos, GoldPickupType.SharedJackpotGold, sharedVal, null);
         }
@@ -1359,7 +1556,7 @@ public class Enemy : MonoBehaviour
             int droughtCount = (killer != null && playerKillsWithoutPersonalGold.TryGetValue(killer, out int c)) ? c : 0;
             float effectivePersonalChance = Mathf.Clamp(personalGoldDropChance + (droughtCount * 0.18f), 0.45f, 0.90f);
 
-            if (droughtCount >= 2 || personalRoll <= effectivePersonalChance)
+            if (droughtCount >= (spawnedDifficultyLevel < 2 ? 1 : 2) || personalRoll <= effectivePersonalChance)
             {
                 shouldDropPersonalGold = true;
             }
@@ -1370,7 +1567,7 @@ public class Enemy : MonoBehaviour
             if (killer != null) playerKillsWithoutPersonalGold[killer] = 0;
 
             int personalEliteMult = isElite ? 2 : 1;
-            int personalVal = (basePersonalGoldDrop + (spawnedDifficultyLevel * 2)) * personalEliteMult;
+            int personalVal = (basePersonalGoldDrop + 2 + Mathf.Min(13, spawnedDifficultyLevel)) * personalEliteMult;
             Vector3 personalPos = transform.position + new Vector3(-0.35f, 0.45f, -0.35f);
 
             // Sadece öldüren oyuncunun kendi ekranında (veya Singleplayer'da) kişisel altın objesi oluşur;
@@ -1435,7 +1632,7 @@ public class Enemy : MonoBehaviour
         Vector3 moveDir = AvoidSafeZones(wanderDirection);
         wanderDirection = moveDir;
 
-        float effectiveSpeed = moveSpeed * PlayerStats.GetGlobalEnemySpeedMultiplier();
+        float effectiveSpeed = moveSpeed * JackpotSpeed * PlayerStats.GetGlobalEnemySpeedMultiplier();
         Vector3 velocity = moveDir * effectiveSpeed;
         rb.linearVelocity = new Vector3(velocity.x, rb.linearVelocity.y, velocity.z);
 
@@ -1513,7 +1710,11 @@ public class Enemy : MonoBehaviour
             if (targetStats != null && !targetStats.IsIncapacitated && !targetStats.isInSafeZone)
             {
                 float effectiveDamage = attackDamage * PlayerStats.GetGlobalEnemyDamageMultiplier();
-                targetStats.TakeDamage(effectiveDamage);
+                if (SpecialAttack != null && !targetStats.isLocalPlayer && NetworkManager.Instance != null &&
+                    NetworkManager.Instance.isNetworkActive)
+                    SpecialAttack.SendMelee(targetStats);
+                else
+                    targetStats.TakeDamage(effectiveDamage);
                 nextAttackTime = Time.time + attackCooldown;
             }
         }
@@ -1521,9 +1722,46 @@ public class Enemy : MonoBehaviour
 
     private bool isRepositioning = false;
 
+    private Vector3 lastBossCheck;
+    private int stationaryBossChecks;
+
+    internal bool BossCannotReach(PlayerStats target)
+    {
+        var position = transform.position;
+        bool stuck = (position - lastBossCheck).sqrMagnitude < 0.25f &&
+            (position - target.transform.position).sqrMagnitude > attackRange * attackRange &&
+            currentTargetStats == target && !target.isInSafeZone && !target.IsIncapacitated &&
+            (SpecialAttack == null || !SpecialAttack.IsActive);
+        lastBossCheck = position;
+        stationaryBossChecks = stuck ? stationaryBossChecks + 1 : 0;
+        if (stationaryBossChecks < 5) return false;
+        stationaryBossChecks = 0;
+        return (position - target.transform.position).sqrMagnitude > 9f * 9f ||
+            (SpecialAttack != null && !SpecialAttack.HasAttackPath(target));
+    }
+
+    internal void RecoverFromBelowTerrain(Vector3 safe)
+    {
+        if (!isBoss || isDead || !rb) return;
+        rb.linearVelocity = Vector3.zero;
+        rb.position = safe;
+        transform.position = safe;
+        lastCheckedPos = lastBossCheck = safe;
+        stationaryBossChecks = 0;
+        stuckAgainstWallTimer = ledgeVaultTimer = currentVerticalClimbVel = 0f;
+        wasClimbingWallLastTick = isBlockedByWallInFront = false;
+        currentKnockbackVelocity = Vector3.zero;
+        if (BodyInView()) SpawnDeathExplosionVFX();
+    }
+
     public void SmoothRepositionTo(Vector3 newSafePos)
     {
         if (isDead || isBoss || isTreasureGoblin || isRepositioning || !gameObject.activeInHierarchy) return;
+        if (Flight)
+        {
+            Flight.Reposition(newSafePos);
+            return;
+        }
         StartCoroutine(SmoothRepositionRoutine(newSafePos));
     }
 
@@ -1592,6 +1830,11 @@ public class Enemy : MonoBehaviour
 
         float mitigation = CalculateMitigation();
         float finalBurnDmg = Mathf.Max(1f, burnDamagePerTick * (1f - mitigation));
+        if (Flight && NetworkManager.Instance && NetworkManager.Instance.isNetworkActive)
+        {
+            NetworkManager.Instance.SendFlyingDamage(this, burnDamagePerTick, burnAttacker ? burnAttacker.playerSlotIndex : 0, false);
+            return;
+        }
         currentHealth -= finalBurnDmg;
 
         SpawnDamagePopup(Mathf.Max(1, Mathf.RoundToInt(finalBurnDmg)), false, true);
@@ -1600,7 +1843,7 @@ public class Enemy : MonoBehaviour
         {
             currentHealth = 0f;
             if (burnAttacker != null) lastAttacker = burnAttacker;
-            Die();
+            Die(true);
         }
     }
 }

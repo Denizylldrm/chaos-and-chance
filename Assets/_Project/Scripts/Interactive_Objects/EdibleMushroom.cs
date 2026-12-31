@@ -69,7 +69,7 @@ public class EdibleMushroom : MonoBehaviour
     {
         if (isConsumed || activePromptMushroom != this) return;
 
-        if (Input.GetKeyDown(interactKey))
+        if (!UIManager.GameplayInputBlocked && Input.GetKeyDown(interactKey))
         {
             StartCoroutine(ConsumeRoutine());
         }

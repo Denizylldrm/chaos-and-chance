@@ -1476,6 +1476,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Enemy
   isElite: 0
   isBoss: 1
+  bossAbility: 3
+  bossAttackClip: {fileID: -203655887218126122, guid: 7f67fc50683344c499bb180a9d3bbdfd, type: 3}
+  bossContactFrame: 38
+  bossOrbPrefab: {fileID: 3325341347739302737, guid: 2f01ee9ff553d8f448489c4b6cbc7d44, type: 3}
   isShieldedTank: 0
   isTreasureGoblin: 0
   bossWaveNumber: 1

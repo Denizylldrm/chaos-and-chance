@@ -133,8 +133,20 @@ public class PlayerStats : MonoBehaviour
         UpdateMitigationDisplay();
     }
 
+    internal float EffectiveDamage => damageMultiplier * JackpotEffects.Factor(JackpotRewardType.BattleFury, 1.5f)
+        * JackpotEffects.Factor(JackpotRewardType.Weakness, 0.5f);
+    internal float EffectiveMoveSpeed => moveSpeed * JackpotEffects.Factor(JackpotRewardType.Adrenaline, 1.25f)
+        * JackpotEffects.Factor(JackpotRewardType.HeavySteps, 0.75f);
+    internal float EffectiveAttackSpeed => attackSpeedMultiplier * JackpotEffects.Factor(JackpotRewardType.Adrenaline, 1.25f)
+        * JackpotEffects.Factor(JackpotRewardType.Sluggish, 0.7f);
+    internal float EffectiveMagnetBonus => bonusGoldMagnetRange + (JackpotEffects.Active(JackpotRewardType.Magnetic) ? 6f : 0f);
+    private float RecoveryFactor => JackpotEffects.Factor(JackpotRewardType.Drought, 0.5f);
+
     private void Update()
     {
+        if (isLocalPlayer && !IsIncapacitated && JackpotEffects.Active(JackpotRewardType.LifeForce))
+            HealMissingHealthOnly(maxHealth * 0.01f * Time.deltaTime * RecoveryFactor);
+
         if (isKnockedDown && !isDead)
         {
             if (!isBeingRevived)
@@ -193,10 +205,12 @@ public class PlayerStats : MonoBehaviour
     public float RollDamageWithCrit(float rawBaseDamage, out bool isCrit)
     {
         isCrit = false;
-        if (critChance > 0f && Random.Range(0f, 100f) < Mathf.Min(100f, critChance))
+        bool precision = JackpotEffects.Active(JackpotRewardType.Precision);
+        float chance = critChance + (precision ? 20f : 0f);
+        if (chance > 0f && Random.Range(0f, 100f) < Mathf.Min(100f, chance))
         {
             isCrit = true;
-            return rawBaseDamage * Mathf.Max(1.1f, critDamageMultiplier);
+            return rawBaseDamage * Mathf.Max(1.1f, critDamageMultiplier + (precision ? 0.5f : 0f));
         }
         return rawBaseDamage;
     }
@@ -284,43 +298,49 @@ public class PlayerStats : MonoBehaviour
         if (ricochetUpgradeCount == 1) return 1;
         if (ricochetUpgradeCount == 2) return 2;
         if (ricochetUpgradeCount == 3) return 4;
-        return 4 + ((ricochetUpgradeCount - 3) * 2);
+        return Mathf.Min(6, 4 + ((ricochetUpgradeCount - 3) * 2));
     }
 
     public static float GetGlobalEnemySpeedMultiplier()
     {
         float bonus = 0f;
+        int living = 0;
         for (int i = 0; i < ActivePlayers.Count; i++)
         {
             PlayerStats p = ActivePlayers[i];
-            if (p != null && !p.isDead)
-                bonus += p.enemySpeedIncreaseBonus;
+            if (p == null || p.isDead) continue;
+            bonus += p.enemySpeedIncreaseBonus;
+            living++;
         }
-        return Mathf.Max(0.2f, 1f + bonus);
+        return Mathf.Max(0.2f, 1f + bonus / Mathf.Max(1, living));
     }
 
     public static float GetGlobalEnemyDamageMultiplier()
     {
         float bonus = 0f;
+        int living = 0;
         for (int i = 0; i < ActivePlayers.Count; i++)
         {
             PlayerStats p = ActivePlayers[i];
-            if (p != null && !p.isDead)
-                bonus += p.enemyDamageIncreaseBonus;
+            if (p == null || p.isDead) continue;
+            bonus += p.enemyDamageIncreaseBonus;
+            living++;
         }
-        return Mathf.Max(0.2f, 1f + bonus);
+        return Mathf.Max(0.2f, 1f + bonus / Mathf.Max(1, living));
     }
 
     public static float GetGlobalEliteSpawnMultiplier()
     {
         float bonus = 0f;
+        int living = 0;
         for (int i = 0; i < ActivePlayers.Count; i++)
         {
             PlayerStats p = ActivePlayers[i];
-            if (p != null && !p.isDead)
-                bonus += p.eliteSpawnBonusMultiplier;
+            if (p == null || p.isDead) continue;
+            bonus += p.eliteSpawnBonusMultiplier;
+            living++;
         }
-        return Mathf.Max(1f, 1f + bonus);
+        return Mathf.Max(1f, 1f + bonus / Mathf.Max(1, living));
     }
 
     public void InitializeForSlot(CharacterData data, int slotIndex, bool isLocal)
@@ -408,7 +428,9 @@ public class PlayerStats : MonoBehaviour
         if (IsIncapacitated || isInSafeZone) return;
 
         float mitigation = CalculateMitigation();
-        float finalDamage = rawDamage * (1f - mitigation);
+        float finalDamage = rawDamage * (1f - mitigation)
+            * JackpotEffects.Factor(JackpotRewardType.IronSkin, 0.75f)
+            * JackpotEffects.Factor(JackpotRewardType.Fragility, 1.35f);
 
         currentHealth -= finalDamage;
 
@@ -590,8 +612,8 @@ public class PlayerStats : MonoBehaviour
     {
         if (isDead || lifeStealPercent <= 0f || damageDealt <= 0f) return;
 
-        float effectivePercent = lifeStealPercent <= 1f ? lifeStealPercent : (lifeStealPercent * 0.01f);
-        float healAmount = damageDealt * effectivePercent;
+        float effectivePercent = Mathf.Min(0.25f, lifeStealPercent * 0.01f);
+        float healAmount = damageDealt * effectivePercent * RecoveryFactor;
 
         if (healAmount > 0f && currentHealth < maxHealth)
         {
@@ -621,7 +643,9 @@ public class PlayerStats : MonoBehaviour
     public float GetEffectiveGoldMultiplier()
     {
         float streakBonus = 1f + (GetKillStreakGoldBonusPercent() * 0.01f);
-        return Mathf.Max(0.1f, goldGainMultiplier) * streakBonus;
+        return Mathf.Max(0.1f, goldGainMultiplier) * streakBonus
+            * JackpotEffects.Factor(JackpotRewardType.GoldRain, 2f)
+            * JackpotEffects.Factor(JackpotRewardType.Poverty, 0.5f);
     }
 
     public void AddPersonalGold(int baseAmount)
@@ -724,7 +748,7 @@ public class PlayerStats : MonoBehaviour
             maxHealth = 90f;
             moveSpeed = 11.2f;
             critChance += 20f;
-            critDamageMultiplier = 1.65f;
+            critDamageMultiplier = 1.75f;
             ricochetUpgradeCount += 1;
             projectileSpeedMultiplier += 0.20f;
         }
@@ -742,7 +766,7 @@ public class PlayerStats : MonoBehaviour
             maxHealth = 160f;
             moveSpeed = 9.2f;
             armor += 35f;
-            lifeStealPercent += 5f;
+            lifeStealPercent += 4f;
             damageMultiplier = 1.15f;
             knockbackForce += 2.5f;
         }
@@ -751,7 +775,7 @@ public class PlayerStats : MonoBehaviour
             maxHealth = 130f;
             moveSpeed = 9.5f;
             armor += 20f;
-            eliteDamageMultiplier += 0.35f;
+            eliteDamageMultiplier += 0.30f;
             projectileSizeMultiplier += 0.25f;
             knockbackForce += 1.5f;
         }
@@ -775,7 +799,7 @@ public class PlayerStats : MonoBehaviour
         {
             maxHealth = 105f;
             moveSpeed = 10.5f;
-            goldGainMultiplier += 0.25f;
+            goldGainMultiplier += 0.30f;
             bonusGoldMagnetRange += 4f;
             luck += 15f;
         }

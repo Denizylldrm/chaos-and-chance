@@ -4415,6 +4415,20 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 275790702}
   m_CullTransparentMesh: 1
+--- !u!114 &286398147
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1098795823}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fe981afaf85336b459964d7b67eecb41, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::FoliageCullDistance
+  foliageLayerName: Foliage
+  foliageRenderDistance: 100
 --- !u!1 &289810916
 GameObject:
   m_ObjectHideFlags: 0
@@ -5393,6 +5407,60 @@ Sprite:
   m_Bones: []
   m_ScriptableObjects: []
   m_SpriteID: 
+--- !u!1 &307530703
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 307530705}
+  - component: {fileID: 307530704}
+  m_Layer: 0
+  m_Name: BossAtmosphereController
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &307530704
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 307530703}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3e8d7b57db1a79248a6b110adc72e457, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BossAtmosphereController
+  directionalLight: {fileID: 1785666474}
+  transitionDuration: 3
+  bossSkyTint: {r: 0.3529412, g: 0.101960786, b: 0.101960786, a: 1}
+  bossSkyExposure: 0.65
+  bossLightColor: {r: 0.72156864, g: 0.47058824, b: 0.44705883, a: 1}
+  bossLightIntensityMultiplier: 0.65
+  bossFogColor: {r: 0.14901961, g: 0.050980393, b: 0.05490196, a: 1}
+  bossFogStart: 35
+  bossFogEnd: 180
+  forceBossAtmosphere: 0
+--- !u!4 &307530705
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 307530703}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: -15.06389, y: 0, z: -8.78929}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &314009307
 GameObject:
   m_ObjectHideFlags: 0
@@ -17338,20 +17406,6 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &286398147
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1098795823}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: fe981afaf85336b459964d7b67eecb41, type: 3}
-  m_Name:
-  m_EditorClassIdentifier: Assembly-CSharp::FoliageCullDistance
-  foliageLayerName: Foliage
-  foliageRenderDistance: 100
 --- !u!81 &1098795824
 AudioListener:
   m_ObjectHideFlags: 0
@@ -23739,6 +23793,13 @@ MonoBehaviour:
   maxGrassPerTile: 20
   minGrassScale: 0.8
   maxGrassScale: 1.4
+  mushroomPrefabs:
+  - {fileID: 2939943508492925146, guid: ae644826907ae1b4db9b50f22a30a88d, type: 3}
+  mushroomSpawnChance: 0.35
+  minMushroomsPerTile: 1
+  maxMushroomsPerTile: 2
+  minMushroomScale: 0.4
+  maxMushroomScale: 0.6
   mapSeed: 0
 --- !u!4 &1484050121
 Transform:
@@ -24717,6 +24778,26 @@ RectTransform:
   m_AnchoredPosition: {x: -5, y: 0}
   m_SizeDelta: {x: -20, y: 0}
   m_Pivot: {x: 0.5, y: 0.5}
+--- !u!114 &1580108540
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1718784771}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 57a3978c41b1c924299b37b775a516f0, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MapCameraSnapshot
+  initialCaptureDelay: 0.25
+  fallbackSecondCaptureDelay: 10
+  hiddenTagsDuringCapture:
+  - Player1
+  - Player2
+  - Player3
+  - Player4
+  - Enemy
 --- !u!1 &1584815512
 GameObject:
   m_ObjectHideFlags: 0
@@ -27189,26 +27270,6 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &1580108540
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1718784771}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 57a3978c41b1c924299b37b775a516f0, type: 3}
-  m_Name:
-  m_EditorClassIdentifier: Assembly-CSharp::MapCameraSnapshot
-  initialCaptureDelay: 0.25
-  fallbackSecondCaptureDelay: 10
-  hiddenTagsDuringCapture:
-  - Player1
-  - Player2
-  - Player3
-  - Player4
-  - Enemy
 --- !u!114 &1718784772
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -34940,60 +35001,6 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 4dd231215b404086ad3b5f29b68bdf5d, type: 3}
---- !u!1 &307530703
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 307530705}
-  - component: {fileID: 307530704}
-  m_Layer: 0
-  m_Name: BossAtmosphereController
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!114 &307530704
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 307530703}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 3e8d7b57db1a79248a6b110adc72e457, type: 3}
-  m_Name:
-  m_EditorClassIdentifier: Assembly-CSharp::BossAtmosphereController
-  directionalLight: {fileID: 1785666474}
-  transitionDuration: 3
-  bossSkyTint: {r: 0.3529412, g: 0.101960786, b: 0.101960786, a: 1}
-  bossSkyExposure: 0.65
-  bossLightColor: {r: 0.72156864, g: 0.47058824, b: 0.44705883, a: 1}
-  bossLightIntensityMultiplier: 0.65
-  bossFogColor: {r: 0.14901961, g: 0.050980393, b: 0.05490196, a: 1}
-  bossFogStart: 35
-  bossFogEnd: 180
-  forceBossAtmosphere: 0
---- !u!4 &307530705
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 307530703}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -15.06389, y: 0, z: -8.78929}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
