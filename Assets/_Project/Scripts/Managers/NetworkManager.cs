@@ -19,7 +19,7 @@ public class NetworkManager : MonoBehaviour
 {
     public static NetworkManager Instance;
 
-    [Header("Baðlantý ve Oda Durumu")]
+    [Header("Baï¿½lantï¿½ ve Oda Durumu")]
     public bool isNetworkActive = false;
     public bool isRoomHost = true;
     public string currentRoomCode = "";
@@ -356,13 +356,47 @@ public class NetworkManager : MonoBehaviour
         SendRawPacket($"GOLD|{newSharedGold}");
     }
 
-    public void BroadcastJackpotResult(int winningSymbolIndex, int spinnerSlot, bool isTeamReward, Vector3 machinePos)
+    internal void RequestJackpot(Vector3 position)
     {
-        if (GameSessionManager.Instance == null || !GameSessionManager.Instance.isMultiplayer) return;
+        if (!isNetworkActive || isRoomHost) return;
+        SendRawPacket(FormattableString.Invariant($"JPOTREQ|{position.x:F2}|{position.y:F2}|{position.z:F2}"));
+    }
+
+    internal void BroadcastJackpot(string command, int index, int slot, int sequence, Vector3 position)
+    {
+        if (!isNetworkActive || !isRoomHost) return;
+        SendRawPacket(FormattableString.Invariant(
+            $"{command}|{position.x:F2}|{position.y:F2}|{position.z:F2}|{index}|{slot}|{sequence}|{BossClock:R}"));
+    }
+
+    private void ProcessJackpot(string[] parts, int senderSlot)
+    {
         var ic = System.Globalization.CultureInfo.InvariantCulture;
-        string msg = string.Format(ic, "JPOT|{0}|{1}|{2}|{3:F2}|{4:F2}|{5:F2}",
-            winningSymbolIndex, spinnerSlot, isTeamReward ? 1 : 0, machinePos.x, machinePos.y, machinePos.z);
-        SendRawPacket(msg);
+        if (parts.Length < 4 || !float.TryParse(parts[1], System.Globalization.NumberStyles.Float, ic, out float x) ||
+            !float.TryParse(parts[2], System.Globalization.NumberStyles.Float, ic, out float y) ||
+            !float.TryParse(parts[3], System.Globalization.NumberStyles.Float, ic, out float z)) return;
+        var position = new Vector3(x, y, z);
+        JackpotMachine target = null;
+        float nearest = 4f;
+        foreach (var machine in FindObjectsByType<JackpotMachine>(FindObjectsSortMode.None))
+        {
+            float distance = (machine.transform.position - position).sqrMagnitude;
+            if (distance < nearest)
+            {
+                target = machine;
+                nearest = distance;
+            }
+        }
+        if (!target) return;
+        if (parts[0] == "JPOTREQ")
+        {
+            if (isRoomHost && senderSlot >= 0) target.TryStartJackpotSpin(FindPlayerBySlot(senderSlot));
+            return;
+        }
+        if (isRoomHost || parts.Length != 8 || !int.TryParse(parts[4], out int index) ||
+            !int.TryParse(parts[5], out int slot) || !int.TryParse(parts[6], out int sequence) ||
+            !float.TryParse(parts[7], System.Globalization.NumberStyles.Float, ic, out float time)) return;
+        target.ReceiveJackpot(parts[0] == "JPOTSTART", index, FindPlayerBySlot(slot), sequence, time);
     }
 
     public void BroadcastAuraSkillEquipped(int slotIndex)
@@ -403,6 +437,9 @@ public class NetworkManager : MonoBehaviour
         string msg = string.Format(System.Globalization.CultureInfo.InvariantCulture,
             "ESPAWN|{0}|{1}|{2:F2}|{3:F2}|{4:F2}|{5}|{6}",
             enemyId, prefabIndex, pos.x, pos.y, pos.z, isElite ? 1 : 0, diffLevel);
+        if (NetworkedEnemies.TryGetValue(enemyId, out var enemy) && enemy && enemy.Flight)
+            msg += string.Format(System.Globalization.CultureInfo.InvariantCulture, "|{0:R}|{1:R}|{2:R}|{3:R}",
+                enemy.maxHealth, enemy.attackDamage, enemy.armor, enemy.MoveSpeed);
         SendRawPacket(msg);
     }
 
@@ -426,6 +463,110 @@ public class NetworkManager : MonoBehaviour
         SendRawPacket(msg);
     }
 
+    internal void RequestBossAltar()
+    {
+        if (isNetworkActive && !isRoomHost) SendRawPacket("BALTARREQUEST");
+    }
+
+    internal void BroadcastAltarBoss(int id, Vector3 position, float yaw)
+    {
+        if (!isNetworkActive || !isRoomHost || id < 1) return;
+        SendRawPacket(string.Format(System.Globalization.CultureInfo.InvariantCulture,
+            "BALTAR|{0}|{1:R}|{2:R}|{3:R}|{4:R}", id, position.x, position.y, position.z, yaw));
+    }
+
+    internal float BossClock
+    {
+        get
+        {
+#if FUSION2_ENABLED
+            if (runner != null && runner.IsRunning) return runner.SimulationTime;
+#endif
+            return Time.time;
+        }
+    }
+
+    internal void BroadcastBossAttack(Enemy boss, int sequence, BossAttack.Event phase, float time, Vector3 point)
+    {
+        if (!isNetworkActive || !isRoomHost) return;
+        int id = GetEnemyNetId(boss);
+        if (id < 1) return;
+        var ic = System.Globalization.CultureInfo.InvariantCulture;
+        string packet = string.Format(ic, "BATTACK|{0}|{1}|{2}|{3:R}|{4:R}|{5:R}|{6:R}",
+            id, sequence, (int)phase, time, point.x, point.y, point.z);
+        if (phase == BossAttack.Event.Start)
+        {
+            Vector3 pos = boss.transform.position;
+            packet += string.Format(ic, "|{0:R}|{1:R}|{2:R}", pos.x, pos.y, pos.z);
+        }
+        SendRawPacket(packet);
+    }
+
+    private int flightRequestSequence;
+
+    internal void BroadcastFlight(Enemy enemy, int sequence, FlyingEnemy.Signal signal, float time, Vector3 point)
+    {
+        int id = GetEnemyNetId(enemy);
+        if (!isRoomHost || id < 1) return;
+        SendRawPacket(string.Format(System.Globalization.CultureInfo.InvariantCulture,
+            "FLIGHT|{0}|{1}|{2}|{3:R}|{4:R}|{5:R}|{6:R}", id, sequence, (int)signal, time, point.x, point.y, point.z));
+    }
+
+    internal void SendFlyingDamage(Enemy enemy, float damage, int slot, bool crit)
+    {
+        int id = GetEnemyNetId(enemy);
+        if (id < 1 || enemy.IsDead || !float.IsFinite(damage) || damage <= 0f) return;
+        var ic = System.Globalization.CultureInfo.InvariantCulture;
+        if (!isRoomHost)
+        {
+            SendRawPacket(string.Format(ic, "FREQ|{0}|{1}|{2:R}|{3}|{4}", id, ++flightRequestSequence, damage, slot, crit ? 1 : 0));
+            return;
+        }
+
+        int revision = ++enemy.Flight.DamageSequence;
+        SendRawPacket(string.Format(ic, "FDAMAGE|{0}|{1}|{2:R}|{3}|{4}", id, revision, damage, slot, crit ? 1 : 0));
+        enemy.ApplyNetworkDamage(damage, FindPlayerBySlot(slot), crit);
+    }
+
+    private void ProcessFlight(string[] parts, int senderSlot)
+    {
+        var ic = System.Globalization.CultureInfo.InvariantCulture;
+        if (parts.Length < 6 || !int.TryParse(parts[1], out int id) ||
+            !NetworkedEnemies.TryGetValue(id, out Enemy enemy) || !enemy || !enemy.Flight || enemy.IsDead ||
+            !int.TryParse(parts[2], out int sequence) || sequence <= 0) return;
+
+        if (parts[0] == "FLIGHT")
+        {
+            if (isRoomHost || parts.Length != 8 || !int.TryParse(parts[3], out int action) ||
+                action < 0 || action > (int)FlyingEnemy.Signal.PlayerHit) return;
+            if (!float.TryParse(parts[4], System.Globalization.NumberStyles.Float, ic, out float time) ||
+                !float.TryParse(parts[5], System.Globalization.NumberStyles.Float, ic, out float x) ||
+                !float.TryParse(parts[6], System.Globalization.NumberStyles.Float, ic, out float y) ||
+                !float.TryParse(parts[7], System.Globalization.NumberStyles.Float, ic, out float z) ||
+                !float.IsFinite(time) || !float.IsFinite(x) || !float.IsFinite(y) || !float.IsFinite(z)) return;
+            enemy.Flight.Receive(sequence, (FlyingEnemy.Signal)action, time, new Vector3(x, y, z));
+            return;
+        }
+
+        if (parts.Length != 6 || !int.TryParse(parts[4], out int slot) || slot < 0 || slot >= 4 ||
+            !float.TryParse(parts[3], System.Globalization.NumberStyles.Float, ic, out float damage) ||
+            !float.IsFinite(damage) || damage <= 0f) return;
+        bool crit = parts[5] == "1";
+        if (parts[0] == "FREQ")
+        {
+            if (!isRoomHost || senderSlot != slot || sequence <= enemy.Flight.LastRequests[slot]) return;
+            var attacker = FindPlayerBySlot(slot);
+            if (!attacker || attacker.IsIncapacitated || attacker.isInSafeZone) return;
+            enemy.Flight.LastRequests[slot] = sequence;
+            SendFlyingDamage(enemy, damage, slot, crit);
+        }
+        else if (!isRoomHost && sequence > enemy.Flight.DamageSequence)
+        {
+            enemy.Flight.DamageSequence = sequence;
+            enemy.ApplyNetworkDamage(damage, FindPlayerBySlot(slot), crit);
+        }
+    }
+
     private void SendHostEnemiesSync()
     {
         if (!isNetworkActive || !isRoomHost || NetworkedEnemies.Count == 0) return;
@@ -440,13 +581,20 @@ public class NetworkManager : MonoBehaviour
             Enemy e = kvp.Value;
             if (e == null) continue;
 
+            if (!e.Flight && count >= 25) continue;
             Vector3 p = e.transform.position;
+            if (e.Flight)
+            {
+                enemySyncBuilder.AppendFormat(ic, "|{0};{1:F2};{2:F2};{3:F2};{4:F1};{5:F1}", kvp.Key,
+                    p.x, p.y, p.z, e.currentHealth, e.transform.eulerAngles.y);
+                continue;
+            }
             enemySyncBuilder.AppendFormat(ic, "|{0};{1:F1};{2:F1};{3:F1};{4:F0}", kvp.Key, p.x, p.y, p.z, e.currentHealth);
             count++;
-            if (count >= 25) break;
+
         }
 
-        if (count > 0)
+        if (enemySyncBuilder.Length > 5)
         {
             SendRawPacket(enemySyncBuilder.ToString());
         }
@@ -684,36 +832,6 @@ public class NetworkManager : MonoBehaviour
                 }
                 break;
 
-            case "JPOT":
-                if (parts.Length >= 7)
-                {
-                    int symIdx = int.Parse(parts[1], ic);
-                    int spinnerSlot = int.Parse(parts[2], ic);
-                    bool isTeam = parts[3] == "1";
-                    Vector3 mPos = new Vector3(float.Parse(parts[4], ic), float.Parse(parts[5], ic), float.Parse(parts[6], ic));
-
-                    JackpotMachine[] machines = FindObjectsByType<JackpotMachine>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-                    JackpotMachine targetMachine = null;
-                    float bestDist = float.MaxValue;
-                    for (int i = 0; i < machines.Length; i++)
-                    {
-                        if (machines[i] == null) continue;
-                        float d = Vector3.Distance(machines[i].transform.position, mPos);
-                        if (d < bestDist)
-                        {
-                            bestDist = d;
-                            targetMachine = machines[i];
-                        }
-                    }
-
-                    if (targetMachine != null)
-                    {
-                        PlayerStats spinnerPlayer = FindPlayerBySlot(spinnerSlot);
-                        targetMachine.ApplyNetworkJackpotResultFromRemote(symIdx, spinnerPlayer, isTeam);
-                    }
-                }
-                break;
-
             case "ESPAWN":
                 if (parts.Length >= 8 && !isRoomHost)
                 {
@@ -726,10 +844,56 @@ public class NetworkManager : MonoBehaviour
                     EnemySpawner spawner = FindFirstObjectByType<EnemySpawner>();
                     if (spawner != null)
                     {
+                        if (NetworkedEnemies.ContainsKey(eId)) break;
                         spawner.SpawnNetworkEnemyFromHost(eId, prefabIdx, pos, elite, diff);
+                        if (parts.Length == 12 && NetworkedEnemies.TryGetValue(eId, out var flying) && flying.Flight)
+                        {
+                            flying.maxHealth = flying.currentHealth = float.Parse(parts[8], ic);
+                            flying.attackDamage = float.Parse(parts[9], ic);
+                            flying.armor = float.Parse(parts[10], ic);
+                            flying.MoveSpeed = float.Parse(parts[11], ic);
+                            flying.transform.position = pos;
+                        }
                     }
                 }
                 break;
+
+            case "BALTAR":
+                if (!isRoomHost && BossAltar.ActiveInstance != null && parts.Length == 6 &&
+                    int.TryParse(parts[1], out int altarId) && altarId > 0)
+                {
+                    var pos = new Vector3(float.Parse(parts[2], ic), float.Parse(parts[3], ic), float.Parse(parts[4], ic));
+                    BossAltar.ActiveInstance.SpawnNetworkBoss(altarId, pos, float.Parse(parts[5], ic));
+                }
+                break;
+
+            case "BATTACK":
+            {
+                if (!isRoomHost && parts.Length >= 8 &&
+                    int.TryParse(parts[1], out int bossId) && NetworkedEnemies.TryGetValue(bossId, out Enemy boss) &&
+                    boss != null && boss.SpecialAttack != null &&
+                    int.TryParse(parts[2], out int sequence) && sequence > 0 &&
+                    int.TryParse(parts[3], out int phase) && phase >= 0 && phase <= (int)BossAttack.Event.Melee &&
+                    float.TryParse(parts[4], System.Globalization.NumberStyles.Float, ic, out float time) &&
+                    float.TryParse(parts[5], System.Globalization.NumberStyles.Float, ic, out float x) &&
+                    float.TryParse(parts[6], System.Globalization.NumberStyles.Float, ic, out float y) &&
+                    float.TryParse(parts[7], System.Globalization.NumberStyles.Float, ic, out float z) &&
+                    float.IsFinite(time) && float.IsFinite(x) && float.IsFinite(y) && float.IsFinite(z))
+                {
+                    Vector3 position = default;
+                    if (phase == (int)BossAttack.Event.Start)
+                    {
+                        if (parts.Length != 11 ||
+                            !float.TryParse(parts[8], System.Globalization.NumberStyles.Float, ic, out float px) ||
+                            !float.TryParse(parts[9], System.Globalization.NumberStyles.Float, ic, out float py) ||
+                            !float.TryParse(parts[10], System.Globalization.NumberStyles.Float, ic, out float pz) ||
+                            !float.IsFinite(px) || !float.IsFinite(py) || !float.IsFinite(pz)) break;
+                        position = new Vector3(px, py, pz);
+                    }
+                    boss.SpecialAttack.Receive(sequence, (BossAttack.Event)phase, time, new Vector3(x, y, z), position);
+                }
+                break;
+            }
 
             case "BSPAWN":
                 if (parts.Length >= 12 && !isRoomHost)
@@ -763,7 +927,7 @@ public class NetworkManager : MonoBehaviour
                     if (NetworkedEnemies.TryGetValue(eId, out Enemy targetEnemy) && targetEnemy != null)
                     {
                         PlayerStats attacker = FindPlayerBySlot(attackerSlot);
-                        targetEnemy.ApplyNetworkDamage(rawDmg, attacker, isCrit);
+                        if (!targetEnemy.Flight) targetEnemy.ApplyNetworkDamage(rawDmg, attacker, isCrit);
                     }
                 }
                 break;
@@ -781,7 +945,11 @@ public class NetworkManager : MonoBehaviour
                             {
                                 Vector3 syncPos = new Vector3(float.Parse(sub[1], ic), float.Parse(sub[2], ic), float.Parse(sub[3], ic));
                                 float syncHp = float.Parse(sub[4], ic);
-                                enemy.ApplyNetworkSync(syncPos, syncHp);
+                                if (enemy.Flight)
+                                {
+                                    if (sub.Length == 6) enemy.Flight.Sync(syncPos, float.Parse(sub[5], ic));
+                                }
+                                else enemy.ApplyNetworkSync(syncPos, syncHp);
                             }
                         }
                     }
@@ -796,7 +964,7 @@ public class NetworkManager : MonoBehaviour
                     bool isGlob = parts[3] == "1";
                     int spSlot = int.Parse(parts[4], ic);
 
-                    // Eðer özellik takýma verildiyse VEYA özelliði çeken kiþi yerel oyuncuysa (sadece ona verildiyse) ekranda göster!
+                    // Eï¿½er ï¿½zellik takï¿½ma verildiyse VEYA ï¿½zelliï¿½i ï¿½eken kiï¿½i yerel oyuncuysa (sadece ona verildiyse) ekranda gï¿½ster!
                     if (isGlob || (GameSessionManager.Instance != null && GameSessionManager.Instance.localPlayerSlotIndex == spSlot))
                     {
                         UIManager.ShowJackpotRewardUI(symName, r);
@@ -857,6 +1025,52 @@ public class NetworkManager : MonoBehaviour
     public void OnReliableDataReceived(NetworkRunner runner, PlayerRef player, ReliableKey key, ReadOnlySpan<byte> data)
     {
         string packet = Encoding.UTF8.GetString(data);
+        if (packet.StartsWith("JPOTREQ|", StringComparison.Ordinal))
+        {
+            if (!isRoomHost) return;
+            int slot = 0;
+            foreach (var peer in runner.ActivePlayers)
+                if (peer.RawEncoded < player.RawEncoded) slot++;
+            ProcessJackpot(packet.Split('|'), slot);
+            return;
+        }
+        if (packet.StartsWith("JPOT|", StringComparison.Ordinal) || packet.StartsWith("JPOTSTART|", StringComparison.Ordinal))
+        {
+            if (player == runner.GetMasterClient()) ProcessJackpot(packet.Split('|'), -1);
+            return;
+        }
+        if (packet.StartsWith("FREQ|", StringComparison.Ordinal))
+        {
+            if (!isRoomHost) return;
+            int slot = 0;
+            foreach (var peer in runner.ActivePlayers)
+                if (peer.RawEncoded < player.RawEncoded) slot++;
+            ProcessFlight(packet.Split('|'), slot);
+            return;
+        }
+        if (packet.StartsWith("FLIGHT|", StringComparison.Ordinal) || packet.StartsWith("FDAMAGE|", StringComparison.Ordinal))
+        {
+            if (player == runner.GetMasterClient()) ProcessFlight(packet.Split('|'), -1);
+            return;
+        }
+        if (packet == "BALTARREQUEST")
+        {
+            if (isRoomHost && BossAltar.ActiveInstance != null)
+            {
+                var players = new List<PlayerRef>(runner.ActivePlayers);
+                players.Sort((a, b) => a.RawEncoded.CompareTo(b.RawEncoded));
+                int slot = players.IndexOf(player);
+                if (slot >= 0 && slot < 4) BossAltar.ActiveInstance.TryUseAltar(FindPlayerBySlot(slot));
+            }
+            return;
+        }
+
+        if ((packet.StartsWith("BATTACK|", StringComparison.Ordinal) ||
+             packet.StartsWith("BALTAR|", StringComparison.Ordinal) ||
+             packet.StartsWith("BSPAWN|", StringComparison.Ordinal) ||
+             packet.StartsWith("ESPAWN|", StringComparison.Ordinal) ||
+             packet.StartsWith("ESYNC|", StringComparison.Ordinal)) && player != runner.GetMasterClient())
+            return;
         ProcessReceivedPacket(packet);
     }
 
@@ -894,9 +1108,9 @@ public class NetworkManagerEditor : Editor
         DrawDefaultInspector();
         EditorGUILayout.Space(12);
 #if !FUSION2_ENABLED
-        EditorGUILayout.HelpBox("Photon Fusion 2 paketi Unity'ye import edildikten sonra aþaðýdaki yeþil butona týklayarak Online Altyapýyý aktif edebilirsin.", MessageType.Info);
+        EditorGUILayout.HelpBox("Photon Fusion 2 paketi Unity'ye import edildikten sonra aï¿½aï¿½ï¿½daki yeï¿½il butona tï¿½klayarak Online Altyapï¿½yï¿½ aktif edebilirsin.", MessageType.Info);
         GUI.backgroundColor = new Color(0.2f, 0.85f, 0.35f);
-        if (GUILayout.Button("PHOTON FUSION 2 ONLINE ALTYAPISINI AKTÝF ET", GUILayout.Height(38)))
+        if (GUILayout.Button("PHOTON FUSION 2 ONLINE ALTYAPISINI AKTï¿½F ET", GUILayout.Height(38)))
         {
             var targetGroup = EditorUserBuildSettings.selectedBuildTargetGroup;
             var namedTarget = UnityEditor.Build.NamedBuildTarget.FromBuildTargetGroup(targetGroup);
@@ -905,12 +1119,12 @@ public class NetworkManagerEditor : Editor
             {
                 defines = string.IsNullOrEmpty(defines) ? "FUSION2_ENABLED" : defines + ";FUSION2_ENABLED";
                 PlayerSettings.SetScriptingDefineSymbols(namedTarget, defines);
-                Debug.Log("[NetworkManager] FUSION2_ENABLED sembolü eklendi! Photon Fusion 2 Online Altyapýsý aktif edildi.");
+                Debug.Log("[NetworkManager] FUSION2_ENABLED sembolï¿½ eklendi! Photon Fusion 2 Online Altyapï¿½sï¿½ aktif edildi.");
             }
         }
         GUI.backgroundColor = Color.white;
 #else
-        EditorGUILayout.HelpBox("PHOTON FUSION 2 ONLINE ALTYAPISI AKTÝF!", MessageType.None);
+        EditorGUILayout.HelpBox("PHOTON FUSION 2 ONLINE ALTYAPISI AKTï¿½F!", MessageType.None);
 #endif
     }
 }

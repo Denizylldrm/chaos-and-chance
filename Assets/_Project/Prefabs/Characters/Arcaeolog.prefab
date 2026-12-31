@@ -488,10 +488,10 @@ MonoBehaviour:
   alwaysSwingMelee: 1
   baseDamage: 25
   useCooldownInSeconds: 1
-  baseFireCooldown: 2
+  baseFireCooldown: 1.85
   minFireCooldown: 0.22
   fireRate: 2
-  projectileSpeed: 12
+  projectileSpeed: 15
   attackRange: 25
   baseProjectileCount: 1
   baseProjectileSize: 1

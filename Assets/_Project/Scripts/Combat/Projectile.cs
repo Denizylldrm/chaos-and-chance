@@ -42,8 +42,21 @@ public class Projectile : MonoBehaviour
     public float burnTickDamageRatio = 0.14f;
     public float burnDuration = 2.5f;
 
-    private static readonly Queue<GameObject> blueAoESpherePool = new Queue<GameObject>();
-    private static Mesh sharedSphereMesh;
+    private static readonly Queue<GameObject> impactPool = new Queue<GameObject>();
+    private static ParticleSystem fireParticles;
+    private static ParticleSystem energyParticles;
+    private static Material fireMaterial;
+    private static Material energyMaterial;
+    private static Material trailMaterial;
+    private static int activeWaves;
+    private static GameManager impactOwner;
+    private static Mesh sharedImpactRing;
+    private static MaterialPropertyBlock impactColor;
+    private static Vector3 lastBlueImpact;
+    private static float lastBlueImpactTime = -1f;
+    private static Gradient plasmaTrailColors;
+    private Transform plasmaVisual;
+    private Vector3 plasmaVisualScale;
     private static Material sharedBlueAoEMaterial;
 
     private float damage;
@@ -62,6 +75,7 @@ public class Projectile : MonoBehaviour
 
     private PlayerStats ownerStats;
     private Enemy trackedTarget;
+    private int trackedLife;
     private Rigidbody rb;
     private SphereCollider col;
     private bool crescentCreated = false;
@@ -101,11 +115,17 @@ public class Projectile : MonoBehaviour
         }
     }
 
+    private void OnDisable()
+    {
+        if (projectileTrail) projectileTrail.Clear();
+    }
+
     public void SetOwner(PlayerStats owner, int ricochetBounces = 0, Enemy initialTarget = null, bool visualOnly = false)
     {
         ownerStats = owner;
         remainingBounces = Mathf.Max(0, ricochetBounces);
         trackedTarget = initialTarget;
+        trackedLife = initialTarget && initialTarget.Flight ? initialTarget.Flight.Life : 0;
         isVisualOnly = visualOnly;
     }
 
@@ -143,6 +163,9 @@ public class Projectile : MonoBehaviour
                 }
 
                 centeredChild.transform.localPosition = -mf.sharedMesh.bounds.center;
+                // The root renderer is disabled. Reuse the centered mesh for plasma scaling.
+                plasmaVisual = centeredChild.transform;
+                plasmaVisualScale = plasmaVisual.localScale;
             }
         }
     }
@@ -212,6 +235,9 @@ public class Projectile : MonoBehaviour
             }
         }
 
+        if (useBlueLaserTrail && !isMagmaFireProjectile && !isMeleeSlash)
+            LimitPlasmaVisualScale(safeSize);
+
         if (projectileTrail != null && !isMeleeSlash)
         {
             UpdateTrailColorAndWidth(safeSize);
@@ -237,9 +263,11 @@ public class Projectile : MonoBehaviour
         }
         else
         {
+            if (trackedTarget && trackedTarget.Flight && (trackedTarget.IsDead || trackedTarget.Flight.Life != trackedLife))
+                trackedTarget = null;
             if (trackedTarget != null && !hitEnemiesInSlash.Contains(trackedTarget))
             {
-                Vector3 targetCenter = trackedTarget.transform.position + Vector3.up * 1.0f;
+                Vector3 targetCenter = trackedTarget.ProjectileAimPoint(1f);
                 Vector3 toTarget = targetCenter - transform.position;
                 if (toTarget.sqrMagnitude > 0.001f)
                 {
@@ -252,11 +280,11 @@ public class Projectile : MonoBehaviour
             Vector3 nextPos = prevPos + moveDirection * stepDist;
 
             // DUVAR, DAÐ, TAÞ VE ZEMÝN ÇARPIÞMA KONTROLÜ:
-            if (CheckEnvironmentObstacleHit(prevPos, moveDirection, stepDist))
+            if (CheckEnvironmentObstacleHit(prevPos, moveDirection, stepDist, out Vector3 contact))
             {
                 if (hasAreaDamage)
                 {
-                    TriggerBlueAreaExplosion(transform.position, null);
+                    TriggerBlueAreaExplosion(transform.position, null, contact);
                 }
                 hasHit = true;
                 ReturnToPool();
@@ -284,10 +312,21 @@ public class Projectile : MonoBehaviour
         }
     }
 
-    private bool CheckEnvironmentObstacleHit(Vector3 origin, Vector3 dir, float distance)
+    private static readonly RaycastHit[] obstacleHits = new RaycastHit[16];
+
+    private bool CheckEnvironmentObstacleHit(Vector3 origin, Vector3 dir, float distance, out Vector3 contact)
     {
-        RaycastHit[] hits = Physics.SphereCastAll(origin, 0.16f, dir, distance, ~0, QueryTriggerInteraction.Ignore);
-        for (int i = 0; i < hits.Length; i++)
+        contact = origin;
+        float nearest = float.PositiveInfinity;
+        // The query is synchronous. Only a saturated buffer needs the full result set.
+        var hits = obstacleHits;
+        int count = Physics.SphereCastNonAlloc(origin, 0.16f, dir, hits, distance, ~0, QueryTriggerInteraction.Ignore);
+        if (count == hits.Length)
+        {
+            hits = Physics.SphereCastAll(origin, 0.16f, dir, distance, ~0, QueryTriggerInteraction.Ignore);
+            count = hits.Length;
+        }
+        for (int i = 0; i < count; i++)
         {
             Collider c = hits[i].collider;
             if (c == null || c.isTrigger) continue;
@@ -297,9 +336,11 @@ public class Projectile : MonoBehaviour
             if (c.GetComponentInParent<GoldPickup>() != null) continue;
 
             // Yere, duvara, daða, taþa veya aðaca çarptý!
-            return true;
+            if (hits[i].distance >= nearest) continue;
+            nearest = hits[i].distance;
+            contact = nearest > 0f ? hits[i].point : origin;
         }
-        return false;
+        return nearest < float.PositiveInfinity;
     }
 
     private void CheckProximityHit()
@@ -314,10 +355,9 @@ public class Projectile : MonoBehaviour
             if (enemy == null || hitEnemiesInSlash.Contains(enemy)) continue;
 
             // Dev Boss veya Elit ise vuruþ merkezini ve yarýçapýný boyuna göre büyüt ki mermiler içinden geçmesin!
-            float enemyCenterY = enemy.isBoss ? 2.5f : 1.0f;
             float effectiveHitRadius = enemy.isBoss ? (baseHitRadius + 2.2f) : (enemy.isElite ? baseHitRadius + 0.35f : baseHitRadius);
 
-            Vector3 enemyCenter = enemy.transform.position + Vector3.up * enemyCenterY;
+            Vector3 enemyCenter = enemy.ProjectileAimPoint(1f);
             Vector3 diff = enemyCenter - transform.position;
             diff.y *= 0.5f;
 
@@ -331,7 +371,7 @@ public class Projectile : MonoBehaviour
 
     private void OnTriggerEnter(Collider other)
     {
-        if (!isMeleeSlash && hasHit) return;
+        if (!isMeleeSlash && (hasHit || !gameObject.activeInHierarchy)) return;
 
         if (other.CompareTag("Player1") || other.CompareTag("Player2") ||
             other.CompareTag("Player3") || other.CompareTag("Player4") ||
@@ -370,7 +410,7 @@ public class Projectile : MonoBehaviour
             return;
         }
 
-        if (hitEnemiesInSlash.Contains(enemy)) return;
+        if (enemy.IsDead || hitEnemiesInSlash.Contains(enemy)) return;
         hitEnemiesInSlash.Add(enemy);
 
         if (!isVisualOnly)
@@ -387,7 +427,7 @@ public class Projectile : MonoBehaviour
                 }
             }
 
-            enemy.TakeDamage(finalHitDamage, ownerStats, isCrit);
+            enemy.TakeDamage(finalHitDamage, ownerStats, isCrit, hasAreaDamage && (isMagmaFireProjectile || useBlueLaserTrail));
             if (ownerStats != null) ownerStats.OnDealDamage(finalHitDamage);
 
             // Her vuruþta deðil, %42 þansla kýsa süreli (1.55sn) yanma uygular!
@@ -400,7 +440,7 @@ public class Projectile : MonoBehaviour
 
         if (hasAreaDamage)
         {
-            TriggerBlueAreaExplosion(enemy.transform.position + Vector3.up * 0.9f, enemy);
+            TriggerBlueAreaExplosion(enemy.ProjectileAimPoint(0.9f), enemy);
         }
 
         if (!isMeleeSlash)
@@ -418,14 +458,16 @@ public class Projectile : MonoBehaviour
         }
     }
 
-    private void TriggerBlueAreaExplosion(Vector3 explosionCenter, Enemy directHitEnemy)
+    private void TriggerBlueAreaExplosion(Vector3 explosionCenter, Enemy directHitEnemy, Vector3? contact = null)
     {
         float sizeBonus = ownerStats != null ? Mathf.Clamp(ownerStats.projectileSizeMultiplier, 0.8f, 2.8f) : 1f;
         float effectiveRadius = explosionRadius * sizeBonus;
 
-        SpawnZeroGCBlueZoneIndicator(explosionCenter, effectiveRadius, isMagmaFireProjectile);
+        Vector3 impactPosition = contact ?? transform.position;
+        if (Enemy.InView(impactPosition, effectiveRadius))
+            SpawnImpact(impactPosition, effectiveRadius, isMagmaFireProjectile);
 
-        if (ownerStats == null || ownerStats.isLocalPlayer)
+        if ((ownerStats == null || ownerStats.isLocalPlayer) && Enemy.NearCamera(explosionCenter))
         {
             AudioManager.PlayAreaExplosion(isMagmaFireProjectile);
         }
@@ -441,7 +483,7 @@ public class Projectile : MonoBehaviour
             Enemy e = Enemy.ActiveEnemies[i];
             if (e == null || e == directHitEnemy) continue;
 
-            Vector3 diff = (e.transform.position + Vector3.up * 0.9f) - explosionCenter;
+            Vector3 diff = e.ProjectileAimPoint(0.9f) - explosionCenter;
             if (diff.sqrMagnitude <= rSqr)
             {
                 float splashDmg = baseSplashDmg;
@@ -452,7 +494,7 @@ public class Projectile : MonoBehaviour
                     if (e.isElite) splashDmg *= ownerStats.eliteDamageMultiplier;
                 }
 
-                e.TakeDamage(splashDmg, ownerStats, isCrit);
+                e.TakeDamage(splashDmg, ownerStats, isCrit, isMagmaFireProjectile || useBlueLaserTrail);
                 if (ownerStats != null) ownerStats.OnDealDamage(splashDmg * 0.35f);
 
                 if (InflictBurnOnHit && Random.value <= 0.42f)
@@ -464,97 +506,242 @@ public class Projectile : MonoBehaviour
         }
     }
 
-    private static void SpawnZeroGCBlueZoneIndicator(Vector3 centerPos, float radius, bool isMagmaOrange = false)
+    private void LimitPlasmaVisualScale(float size)
     {
-        if (sharedSphereMesh == null)
+        if (!plasmaVisual)
         {
-            GameObject temp = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            sharedSphereMesh = temp.GetComponent<MeshFilter>().sharedMesh;
-            Destroy(temp);
+            var mesh = GetComponentInChildren<MeshRenderer>();
+            if (!mesh) return;
+            if (mesh.transform == transform)
+            {
+                // Keep the collider and projectile root at their full gameplay scale.
+                var visual = new GameObject("PlasmaVisual");
+                visual.transform.SetParent(transform, false);
+                visual.AddComponent<MeshFilter>().sharedMesh = GetComponent<MeshFilter>().sharedMesh;
+                var renderer = visual.AddComponent<MeshRenderer>();
+                renderer.sharedMaterials = mesh.sharedMaterials;
+                renderer.shadowCastingMode = mesh.shadowCastingMode;
+                renderer.receiveShadows = mesh.receiveShadows;
+                mesh.enabled = false;
+                mesh = renderer;
+            }
+            plasmaVisual = mesh.transform;
+            plasmaVisualScale = plasmaVisual.localScale;
         }
+        float displaySize = Mathf.Min(size, 0.32f + Mathf.Max(0f, size - 0.32f) * 0.35f);
+        plasmaVisual.localScale = plasmaVisualScale * (displaySize / size);
+    }
 
-        if (sharedBlueAoEMaterial == null)
+    private static Mesh CreateImpactRing()
+    {
+        const int segments = 64;
+        float[] radii = { 0.72f, 0.86f, 0.97f, 1f };
+        byte[] opacity = { 0, 65, 230, 0 };
+        var vertices = new Vector3[segments * radii.Length];
+        var colors = new Color32[vertices.Length];
+        var triangles = new int[segments * (radii.Length - 1) * 6];
+        int index = 0;
+        for (int i = 0; i < segments; i++)
         {
-            Shader sh = Shader.Find("Sprites/Default");
-            if (sh == null) sh = Shader.Find("Universal Render Pipeline/Unlit");
-            sharedBlueAoEMaterial = new Material(sh);
-            sharedBlueAoEMaterial.enableInstancing = true;
+            float angle = i * Mathf.PI * 2f / segments;
+            Vector3 edge = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
+            for (int j = 0; j < radii.Length; j++)
+            {
+                int a = i * radii.Length + j;
+                vertices[a] = edge * radii[j];
+                colors[a] = new Color32(255, 255, 255, opacity[j]);
+                if (j == radii.Length - 1) continue;
+                int b = (a + radii.Length) % vertices.Length;
+                triangles[index++] = a;
+                triangles[index++] = b;
+                triangles[index++] = a + 1;
+                triangles[index++] = b;
+                triangles[index++] = b + 1;
+                triangles[index++] = a + 1;
+            }
         }
+        var mesh = new Mesh { name = "Elemental impact wave", vertices = vertices, colors32 = colors, triangles = triangles };
+        mesh.UploadMeshData(true);
+        return mesh;
+    }
 
-        GameObject sphereObj = null;
-        while (blueAoESpherePool.Count > 0 && sphereObj == null)
+    private static Material CreateImpactMaterial(bool flame)
+    {
+        const int size = 64;
+        var pixels = new Color32[size * size];
+        for (int y = 0; y < size; y++)
+        for (int x = 0; x < size; x++)
         {
-            sphereObj = blueAoESpherePool.Dequeue();
+            float u = (x + 0.5f) / size * 2f - 1f;
+            float v = (y + 0.5f) / size * 2f - 1f;
+            if (flame)
+            {
+                u += 0.16f * Mathf.Sin(v * 5f) + 0.07f * Mathf.Sin(v * 10f);
+                u /= Mathf.Lerp(0.94f, 0.32f, Mathf.Clamp01(v + 0.25f));
+                v = (v + 0.1f) * 1.08f;
+            }
+            float strength = Mathf.Clamp01(1f - u * u - v * v);
+            float alpha = strength * strength;
+            pixels[y * size + x] = new Color32(255, 255, 255, (byte)(alpha * 255f));
         }
-
-        if (sphereObj == null)
+        var texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
         {
-            sphereObj = new GameObject("Pooled_AoE_ZoneSphere");
-            MeshFilter mf = sphereObj.AddComponent<MeshFilter>();
-            mf.sharedMesh = sharedSphereMesh;
+            wrapMode = TextureWrapMode.Clamp,
+            filterMode = FilterMode.Bilinear
+        };
+        texture.SetPixels32(pixels);
+        texture.Apply(false, true);
+        return new Material(Shader.Find("Sprites/Default")) { mainTexture = texture };
+    }
 
-            MeshRenderer mr = sphereObj.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = sharedBlueAoEMaterial;
-            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            mr.receiveShadows = false;
-        }
-
-        sphereObj.transform.position = centerPos;
-        sphereObj.SetActive(true);
-
-        if (UIManager.IsGamePausedOrModalOpen == false && GameManager.Instance != null)
+    private static ParticleSystem CreateImpactParticles(bool flame)
+    {
+        var obj = new GameObject(flame ? "Magma impact particles" : "Plasma impact particles");
+        obj.transform.SetParent(impactOwner.transform, false);
+        var particles = obj.AddComponent<ParticleSystem>();
+        var main = particles.main;
+        main.loop = true;
+        main.playOnAwake = false;
+        main.maxParticles = 384;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.gravityModifier = flame ? 0.35f : 0f;
+        main.startSpeed = 0f;
+        var emission = particles.emission;
+        emission.enabled = false;
+        var shape = particles.shape;
+        shape.enabled = false;
+        var size = particles.sizeOverLifetime;
+        size.enabled = true;
+        size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
+            new Keyframe(0f, 0.65f), new Keyframe(0.22f, 1f), new Keyframe(1f, 0.05f)));
+        var fade = particles.colorOverLifetime;
+        fade.enabled = true;
+        var gradient = new Gradient();
+        gradient.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+            new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0.8f, 0.35f), new GradientAlphaKey(0f, 1f) });
+        fade.color = gradient;
+        var renderer = obj.GetComponent<ParticleSystemRenderer>();
+        renderer.renderMode = ParticleSystemRenderMode.Billboard;
+        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
+        if (flame)
         {
-            GameManager.Instance.StartCoroutine(AnimateBlueAoESphereRoutine(sphereObj, radius, isMagmaOrange));
+            if (!fireMaterial) fireMaterial = CreateImpactMaterial(true);
+            renderer.sharedMaterial = fireMaterial;
         }
         else
         {
-            sphereObj.SetActive(false);
-            blueAoESpherePool.Enqueue(sphereObj);
+            if (!energyMaterial) energyMaterial = CreateImpactMaterial(false);
+            renderer.sharedMaterial = energyMaterial;
         }
+        particles.Play();
+        return particles;
     }
 
-    private static System.Collections.IEnumerator AnimateBlueAoESphereRoutine(GameObject sphereObj, float radius, bool isMagmaOrange = false)
+    private static void EmitImpactParticle(ParticleSystem system, Vector3 pos, Vector3 velocity,
+        float size, float lifetime, Color color)
     {
-        MeshRenderer mr = sphereObj.GetComponent<MeshRenderer>();
-        MaterialPropertyBlock propBlock = new MaterialPropertyBlock();
-
-        float duration = 0.22f;
-        float elapsed = 0f;
-        float targetDiameter = radius * 2f;
-
-        while (elapsed < duration)
+        var particle = new ParticleSystem.EmitParams
         {
-            if (sphereObj == null) yield break;
-            elapsed += Time.deltaTime;
-            float t = Mathf.Clamp01(elapsed / duration);
-
-            float scaleCurve = Mathf.Lerp(0.35f, 1.0f, Mathf.Sin(t * Mathf.PI * 0.5f));
-            sphereObj.transform.localScale = Vector3.one * (targetDiameter * scaleCurve);
-
-            if (mr != null)
-            {
-                float alpha = Mathf.Lerp(0.62f, 0.0f, t * t);
-                // Magma için sarýdan koyu alev turuncusuna doðru sýcak alan patlama rengi
-                Color zoneColor = isMagmaOrange
-                    ? Color.Lerp(new Color(1.00f, 0.82f, 0.14f, alpha), new Color(1.00f, 0.34f, 0.04f, alpha), t)
-                    : new Color(0.12f, 0.78f, 1.00f, alpha);
-                mr.GetPropertyBlock(propBlock);
-                propBlock.SetColor("_Color", zoneColor);
-                propBlock.SetColor("_BaseColor", zoneColor);
-                mr.SetPropertyBlock(propBlock);
-            }
-
-            yield return null;
-        }
-
-        if (sphereObj != null)
-        {
-            sphereObj.SetActive(false);
-            blueAoESpherePool.Enqueue(sphereObj);
-        }
+            position = pos, velocity = velocity, startSize = size, startLifetime = lifetime, startColor = color
+        };
+        system.Emit(particle, 1);
     }
 
-    private static void SpawnZeroGCBlueExplosionVFX(Vector3 pos, float radius)
+    private static void SpawnImpact(Vector3 center, float radius, bool magma)
+    {
+        var owner = GameManager.Instance;
+        if (!owner || (UIManager.IsGamePausedOrModalOpen && !UIManager.IsOnlinePauseMenuOpen)) return;
+        if (impactOwner != owner)
+        {
+            impactOwner = owner;
+            activeWaves = 0;
+            impactPool.Clear();
+            lastBlueImpactTime = -1f;
+        }
+        if (!magma)
+        {
+            if (Time.time - lastBlueImpactTime < 0.06f && (center - lastBlueImpact).sqrMagnitude < 0.64f) return;
+            lastBlueImpact = center;
+            lastBlueImpactTime = Time.time;
+        }
+        if (!energyParticles) energyParticles = CreateImpactParticles(false);
+        if (magma && !fireParticles) fireParticles = CreateImpactParticles(true);
+
+        float scale = Mathf.Clamp(radius / 3.2f, 0.8f, 1.55f);
+        Color flash = magma ? new Color(1f, 0.69f, 0.15f, 0.95f) : new Color(0.66f, 0.96f, 1f, 0.95f);
+        EmitImpactParticle(energyParticles, center, Vector3.zero, 2.7f * scale, 0.18f, flash);
+        int count = magma ? 17 : 13;
+        for (int i = 0; i < count; i++)
+        {
+            float angle = i * 2.4f;
+            Vector3 outward = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
+            float variation = (i * 0.618f) % 1f;
+            if (magma)
+            {
+                Vector3 velocity = outward * (radius * (0.95f + variation)) + Vector3.up * (2.3f + variation * 3.8f);
+                Color flame = Color.Lerp(new Color(1f, 0.19f, 0.025f, 0.95f), new Color(1f, 0.65f, 0.06f, 0.95f), variation);
+                EmitImpactParticle(fireParticles, center + outward * (0.28f * radius), velocity,
+                    (1.6f + variation * 1.25f) * scale, 0.27f + variation * 0.21f, flame);
+                if (i % 2 == 0)
+                    EmitImpactParticle(energyParticles, center, outward * (radius * 2f) + Vector3.up * (3f + variation * 4f),
+                        0.2f * scale, 0.35f + variation * 0.23f, flash);
+            }
+            else
+            {
+                Vector3 velocity = outward * (radius * (2.2f + variation)) + Vector3.up * (variation * 4f - 1.3f);
+                Color energy = Color.Lerp(new Color(0.04f, 0.36f, 1f, 0.9f), new Color(0.04f, 0.96f, 1f, 0.95f), variation);
+                EmitImpactParticle(energyParticles, center + outward * (radius * 0.12f), velocity,
+                    (0.38f + variation * 0.48f) * scale, 0.19f + variation * 0.16f, energy);
+            }
+        }
+
+        if (activeWaves >= 12) return;
+        if (impactColor == null) impactColor = new MaterialPropertyBlock();
+        if (!sharedImpactRing) sharedImpactRing = CreateImpactRing();
+        if (!sharedBlueAoEMaterial) sharedBlueAoEMaterial = new Material(Shader.Find("Sprites/Default"));
+        GameObject wave = null;
+        while (impactPool.Count > 0 && !wave) wave = impactPool.Dequeue();
+        if (!wave)
+        {
+            wave = new GameObject("Elemental impact wave");
+            wave.transform.SetParent(owner.transform, false);
+            wave.AddComponent<MeshFilter>().sharedMesh = sharedImpactRing;
+            var renderer = wave.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = sharedBlueAoEMaterial;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+        }
+
+        wave.transform.position = center + Vector3.up * 0.05f;
+        wave.SetActive(true);
+        activeWaves++;
+        owner.StartCoroutine(AnimateImpactWave(wave, radius, magma));
+    }
+
+    private static System.Collections.IEnumerator AnimateImpactWave(GameObject wave, float radius, bool magma)
+    {
+        var renderer = wave.GetComponent<MeshRenderer>();
+        float elapsed = 0f;
+        const float duration = 0.32f;
+        while (elapsed < duration && wave)
+        {
+            float t = Mathf.Clamp01(elapsed / duration);
+            wave.transform.localScale = Vector3.one * (radius * Mathf.Lerp(0.18f, 1f, Mathf.Sin(t * Mathf.PI * 0.5f)));
+            Color color = magma ? new Color(1f, 0.34f, 0.03f, 0.4f) : new Color(0.12f, 0.84f, 1f, 0.72f);
+            color.a *= 1f - t * t;
+            impactColor.SetColor("_Color", color);
+            renderer.SetPropertyBlock(impactColor);
+            yield return null;
+            elapsed += Time.deltaTime;
+        }
+        activeWaves--;
+        if (!wave) yield break;
+        wave.SetActive(false);
+        impactPool.Enqueue(wave);
+    }
+
+    internal static void SpawnZeroGCBlueExplosionVFX(Vector3 pos, float radius, Color? tint = null)
     {
         if (sharedBlueAoEPS == null)
         {
@@ -606,6 +793,7 @@ public class Projectile : MonoBehaviour
             position = pos,
             applyShapeToPosition = true
         };
+        if (tint.HasValue) ep.startColor = tint.Value;
         sharedBlueAoEPS.Emit(ep, 16);
     }
 
@@ -632,7 +820,8 @@ public class Projectile : MonoBehaviour
         if (nextEnemy == null) return false;
 
         trackedTarget = nextEnemy;
-        Vector3 targetPos = nextEnemy.transform.position + Vector3.up * 1.0f;
+        trackedLife = nextEnemy.Flight ? nextEnemy.Flight.Life : 0;
+        Vector3 targetPos = nextEnemy.ProjectileAimPoint(1f);
         Vector3 newDir = (targetPos - transform.position).normalized;
         if (newDir.sqrMagnitude < 0.001f) return false;
 
@@ -648,6 +837,7 @@ public class Projectile : MonoBehaviour
 
     private void ReturnToPool()
     {
+        hasHit = true;
         trackedTarget = null;
         isVisualOnly = false;
         if (ObjectPoolManager.Instance != null)
@@ -675,8 +865,8 @@ public class Projectile : MonoBehaviour
 
         Shader sh = Shader.Find("Sprites/Default");
         if (sh == null) sh = Shader.Find("Universal Render Pipeline/Unlit");
-        Material trailMat = new Material(sh);
-        projectileTrail.material = trailMat;
+        if (!trailMaterial) trailMaterial = new Material(sh);
+        projectileTrail.sharedMaterial = trailMaterial;
 
         UpdateTrailColorAndWidth(1f);
     }
@@ -716,6 +906,30 @@ public class Projectile : MonoBehaviour
     {
         if (projectileTrail == null) return;
 
+        if (!isMagmaFireProjectile && (useBlueLaserTrail || hasAreaDamage))
+        {
+            projectileTrail.time = 0.16f;
+            projectileTrail.startWidth = 0.16f * Mathf.Clamp(safeSize * 1.8f, 0.55f, 1.35f);
+            projectileTrail.endWidth = 0f;
+            if (plasmaTrailColors == null)
+            {
+                plasmaTrailColors = new Gradient();
+                plasmaTrailColors.SetKeys(
+                    new GradientColorKey[] {
+                        new GradientColorKey(new Color(0.20f, 0.92f, 1.00f), 0f),
+                        new GradientColorKey(new Color(0.05f, 0.42f, 0.98f), 0.55f),
+                        new GradientColorKey(new Color(0.02f, 0.20f, 0.75f), 1f)
+                    },
+                    new GradientAlphaKey[] {
+                        new GradientAlphaKey(0.65f, 0f),
+                        new GradientAlphaKey(0.28f, 0.5f),
+                        new GradientAlphaKey(0f, 1f)
+                    });
+            }
+            projectileTrail.colorGradient = plasmaTrailColors;
+            return;
+        }
+
         Gradient grad = new Gradient();
         if (isMagmaFireProjectile)
         {
@@ -733,25 +947,6 @@ public class Projectile : MonoBehaviour
                 new GradientAlphaKey[] {
                     new GradientAlphaKey(0.94f, 0f),
                     new GradientAlphaKey(0.58f, 0.5f),
-                    new GradientAlphaKey(0.0f, 1f)
-                }
-            );
-        }
-        else if (useBlueLaserTrail || hasAreaDamage)
-        {
-            projectileTrail.time = 0.24f;
-            projectileTrail.startWidth = 0.26f * Mathf.Clamp(safeSize * 2.2f, 0.5f, 1.6f);
-            projectileTrail.endWidth = 0.0f;
-
-            grad.SetKeys(
-                new GradientColorKey[] {
-                    new GradientColorKey(new Color(0.20f, 0.92f, 1.00f), 0f),
-                    new GradientColorKey(new Color(0.05f, 0.42f, 0.98f), 0.55f),
-                    new GradientColorKey(new Color(0.02f, 0.20f, 0.75f), 1f)
-                },
-                new GradientAlphaKey[] {
-                    new GradientAlphaKey(0.92f, 0f),
-                    new GradientAlphaKey(0.55f, 0.5f),
                     new GradientAlphaKey(0.0f, 1f)
                 }
             );

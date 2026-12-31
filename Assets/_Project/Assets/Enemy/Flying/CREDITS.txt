@@ -1,0 +1,51 @@
+Chaos and Chance | Flying enemies
+Source and license records — downloaded files kept unchanged
+
+Gargoyle.glb
+"Gargoyle" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0
+https://vinish-models.pages.dev/monsters/gargoyle.glb
+SHA256 36013f7375cbae1fc77163e2e31bc768c22d0e48187d9d501f58c734d1c3e876
+License: https://creativecommons.org/licenses/by/4.0/
+Source: https://vinish.dev/free-3d-models/monsters
+
+AntlerWraith.glb
+"Antler Wraith" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0
+https://vinish-models.pages.dev/monsters/antler-wraith.glb
+SHA256 55c280fe1c9f6085ca64c1c0834bb464c87044ba4d9652bd5d3a7c2f77708ff8
+License: https://creativecommons.org/licenses/by/4.0/
+Source: https://vinish.dev/free-3d-models/monsters
+
+Wyvern.glb
+"Wyvern" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0
+https://vinish-models.pages.dev/dragons/wyvern.glb
+SHA256 dcacdbfb727c6cc6125014ac98dab1a2d2fce942485edbf753b772424981ad43
+License: https://creativecommons.org/licenses/by/4.0/
+Source: https://vinish.dev/free-3d-models/dragons
+
+Bat0.glb
+CC0 1.0, https://tevy.dev
+https://tevy.dev/models/bat/v1/lod0.glb
+SHA256 dc1c018a06650a50c112fbd431b91ff6693d2169c1f701e2bf45fbdedd15e6c4
+License: https://creativecommons.org/publicdomain/zero/1.0/
+Source: https://tevy.dev/models/bat
+
+Bat1.glb
+CC0 1.0, https://tevy.dev
+https://tevy.dev/models/bat/v1/lod1.glb
+SHA256 94df6ad63855cc769ab028ba1f400e74d64e51ad1c0104ee04fd05c2aeb891d8
+License: https://creativecommons.org/publicdomain/zero/1.0/
+Source: https://tevy.dev/models/bat
+
+Bat2.glb
+CC0 1.0, https://tevy.dev
+https://tevy.dev/models/bat/v1/lod2.glb
+SHA256 8688f98500b9f534d03da62fb77f3a7e19fb3f9eb325e12b64253c6bad74b401
+License: https://creativecommons.org/publicdomain/zero/1.0/
+Source: https://tevy.dev/models/bat
+
+CC BY 4.0: credit vinish.dev, link the license, retain notices, and indicate modifications if distributed.
+Bat by tevy.dev (CC0): original LOD0–2. Preview-only copies: KTX2 to PNG via Khronos libktx_read 4.4.2, meshopt decoded using Blender 5.2.3, normalized accessors expanded to floats. No authored rig or animation changes.
+Vinish.Dev models: original GLB, scene placement and scale only. In-memory Blender trials at 55% of original triangles; no reduced meshes distributed.
+Production adaptations: Bat by tevy.dev, CC0 1.0. Original rig and flight clips preserved. Converted KTX2 textures to PNG, decoded Meshopt, expanded quantized accessors, resized textures, adjusted albedo contrast, added an eye emission mask and removed the unsupported specular extension.
+Gargoyle, Wyvern and Antler Wraith by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+Modifications: 55% geometry LODs generated in Blender with normalized four-influence skin weights. Models rescaled and animated with additional procedural flight, combat, reactions and death poses.

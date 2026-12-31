@@ -59,7 +59,9 @@ public class Weapon : MonoBehaviour
 
     private PlayerStats ownerStats;
     private float nextFireTime;
-    private Transform currentTarget;
+    private Enemy currentTarget;
+    private int targetLife;
+    private bool waitForManualRelease;
 
     private void Awake()
     {
@@ -229,7 +231,7 @@ public class Weapon : MonoBehaviour
         switch (preset)
         {
             case WeaponCharacterPreset.Archaeologist:
-                baseDamage = 25f;
+                baseDamage = 30f;
                 baseFireCooldown = 1.8f;
                 fireRate = 2f;
                 projectileSpeed = 15f;
@@ -238,7 +240,7 @@ public class Weapon : MonoBehaviour
                 break;
 
             case WeaponCharacterPreset.Archer:
-                baseDamage = 28f;
+                baseDamage = 30f;
                 baseFireCooldown = 1.6f;
                 fireRate = 2.2f;
                 projectileSpeed = 30f;
@@ -247,7 +249,7 @@ public class Weapon : MonoBehaviour
                 break;
 
             case WeaponCharacterPreset.Chimpanzee:
-                baseDamage = 22f;
+                baseDamage = 24f;
                 baseFireCooldown = 1.35f;
                 fireRate = 2.5f;
                 projectileSpeed = 18f;
@@ -256,7 +258,7 @@ public class Weapon : MonoBehaviour
                 break;
 
             case WeaponCharacterPreset.Diver:
-                baseDamage = 32f;
+                baseDamage = 36f;
                 baseFireCooldown = 1.9f;
                 fireRate = 1.8f;
                 projectileSpeed = 16f;
@@ -266,7 +268,7 @@ public class Weapon : MonoBehaviour
                 break;
 
             case WeaponCharacterPreset.Knight:
-                baseDamage = 36f;
+                baseDamage = 34f;
                 baseFireCooldown = 1.4f;
                 fireRate = 1.5f;
                 projectileSpeed = 14f;
@@ -276,7 +278,7 @@ public class Weapon : MonoBehaviour
                 break;
 
             case WeaponCharacterPreset.Magician:
-                baseDamage = 22f;
+                baseDamage = 20f;
                 baseFireCooldown = 1.75f;
                 fireRate = 2f;
                 projectileSpeed = 15f;
@@ -286,8 +288,8 @@ public class Weapon : MonoBehaviour
                 break;
 
             case WeaponCharacterPreset.Soldier:
-                baseDamage = 55f;
-                baseFireCooldown = 3.0f;
+                baseDamage = 52f;
+                baseFireCooldown = 2.8f;
                 fireRate = 1.5f;
                 projectileSpeed = 45f;
                 attackRange = 35f;
@@ -305,7 +307,7 @@ public class Weapon : MonoBehaviour
                 break;
 
             case WeaponCharacterPreset.Magma:
-                baseDamage = 24f;
+                baseDamage = 27f;
                 baseFireCooldown = 1.75f;
                 fireRate = 1.9f;
                 projectileSpeed = 27f;
@@ -318,12 +320,12 @@ public class Weapon : MonoBehaviour
 
     public float GetCurrentFireCooldown()
     {
-        float atkSpeedMult = ownerStats != null ? Mathf.Max(0.1f, ownerStats.attackSpeedMultiplier) : 1f;
+        float atkSpeedMult = ownerStats != null ? Mathf.Max(0.1f, ownerStats.EffectiveAttackSpeed) : 1f;
         float cdReduction = ownerStats != null ? ownerStats.fireCooldownReduction : 0f;
 
         if (useCooldownInSeconds)
         {
-            float reducedBase = Mathf.Max(minFireCooldown, baseFireCooldown - cdReduction);
+            float reducedBase = Mathf.Max(baseFireCooldown * 0.55f, baseFireCooldown - cdReduction);
             return Mathf.Max(minFireCooldown, reducedBase / atkSpeedMult);
         }
         else
@@ -348,10 +350,11 @@ public class Weapon : MonoBehaviour
     private void Update()
     {
         if (ownerStats != null && !ownerStats.isLocalPlayer && NetworkManager.Instance != null && NetworkManager.Instance.isNetworkActive) return;
+        if (UIManager.IsOnlinePauseMenuOpen) waitForManualRelease = true;
         if (IsOwnerInSafeZone()) return;
 
         // ESC Duraklatma menüsü açýkken sol týkla butonlara basýldýðýnda silah ateþlemesin!
-        if (UIManager.IsGamePausedOrModalOpen || EmoteWheelManager.IsWheelOpen) return;
+        if (EmoteWheelManager.IsWheelOpen || (UIManager.IsGamePausedOrModalOpen && !UIManager.IsOnlinePauseMenuOpen)) return;
 
         // Ayarlardaki Niþan Modunu (Auto Aim / Manual Aim) canlý senkronize et
         autoAimAndFire = !GameSettingsManager.IsManualAim;
@@ -366,7 +369,9 @@ public class Weapon : MonoBehaviour
 
                 if (currentTarget != null)
                 {
-                    Vector3 aimPoint = currentTarget.position + Vector3.up * 1.2f;
+                    Vector3 aimPoint = isMeleeWeapon
+                        ? currentTarget.transform.position + Vector3.up * 1.2f
+                        : currentTarget.ProjectileAimPoint(1.2f);
                     StartAttackSequence(aimPoint);
                     nextFireTime = Time.time + fireCooldown;
                 }
@@ -386,6 +391,13 @@ public class Weapon : MonoBehaviour
         {
             // MANUEL NÝÞAN MODU: Otomatik düþman kilitlemeyi sýfýrla, sol týk basýldýðýnda tam ekran ortasýndaki Crosshair'a ateþ et!
             currentTarget = null;
+            if (UIManager.GameplayInputBlocked) return;
+            if (waitForManualRelease)
+            {
+                waitForManualRelease = Input.GetMouseButton(0);
+                return;
+            }
+
             if (Camera.main != null && Input.GetMouseButton(0) && Time.time >= nextFireTime)
             {
                 Vector3 aimPoint = GetComfortableTPPAimPoint();
@@ -415,12 +427,18 @@ public class Weapon : MonoBehaviour
     private IEnumerator BurstShootRoutine(int count)
     {
         float fireCooldown = GetCurrentFireCooldown();
+        bool automaticBurst = autoAimAndFire;
+        int pauseSequence = UIManager.OnlinePauseSequence;
         float maxAllowedInterval = fireCooldown / (count + 0.5f);
         float delay = Mathf.Min(burstInterval, maxAllowedInterval);
 
         for (int i = 0; i < count; i++)
         {
-            if (IsOwnerInSafeZone() || UIManager.IsGamePausedOrModalOpen) yield break;
+            if (IsOwnerInSafeZone()) yield break;
+            if (UIManager.IsGamePausedOrModalOpen && (!UIManager.IsOnlinePauseMenuOpen || !autoAimAndFire)) yield break;
+            if (!automaticBurst && pauseSequence != UIManager.OnlinePauseSequence) yield break;
+            if (currentTarget && currentTarget.Flight && (currentTarget.IsDead || currentTarget.Flight.Life != targetLife))
+                currentTarget = null;
 
             Vector3 aimPoint;
             if (!autoAimAndFire)
@@ -432,14 +450,14 @@ public class Weapon : MonoBehaviour
             else if (isMeleeWeapon)
             {
                 if (currentTarget != null)
-                    aimPoint = currentTarget.position + Vector3.up * 1.2f;
+                    aimPoint = currentTarget.transform.position + Vector3.up * 1.2f;
                 else
                     aimPoint = firePoint.position + transform.forward * 5f;
             }
             else
             {
                 if (currentTarget != null)
-                    aimPoint = currentTarget.position + Vector3.up * 1.2f;
+                    aimPoint = currentTarget.ProjectileAimPoint(1.2f);
                 else
                     aimPoint = firePoint.position + transform.forward * 20f;
             }
@@ -456,7 +474,7 @@ public class Weapon : MonoBehaviour
     private void FindNearestEnemyInCone()
     {
         float closestDistance = attackRange;
-        Transform closestEnemy = null;
+        Enemy closestEnemy = null;
         Vector3 forwardDirection = transform.forward;
         Vector3 flatForward = new Vector3(forwardDirection.x, 0f, forwardDirection.z).normalized;
 
@@ -476,12 +494,13 @@ public class Weapon : MonoBehaviour
                 if (angle <= maxTargetAngle && HasClearLineOfSightToEnemy(enemy))
                 {
                     closestDistance = distance;
-                    closestEnemy = enemy.transform;
+                    closestEnemy = enemy;
                 }
             }
         }
 
         currentTarget = closestEnemy;
+        targetLife = closestEnemy && closestEnemy.Flight ? closestEnemy.Flight.Life : 0;
     }
 
     private bool HasClearLineOfSightToEnemy(Enemy enemy)
@@ -492,7 +511,9 @@ public class Weapon : MonoBehaviour
         if (startPos.y < transform.position.y + 0.95f)
             startPos.y = transform.position.y + 0.95f;
 
-        Vector3 targetPos = enemy.transform.position + Vector3.up * 1.05f;
+        Vector3 targetPos = isMeleeWeapon
+            ? enemy.transform.position + Vector3.up * 1.05f
+            : enemy.ProjectileAimPoint(1.05f);
         Vector3 toTarget = targetPos - startPos;
         float dist = toTarget.magnitude;
         if (dist < 0.2f) return true;
@@ -542,7 +563,7 @@ public class Weapon : MonoBehaviour
             Enemy e = Enemy.ActiveEnemies[i];
             if (e == null) continue;
 
-            Vector3 enemyChest = e.transform.position + Vector3.up * 1.05f;
+            Vector3 enemyChest = e.ProjectileAimPoint(1.05f);
             Vector3 toEnemy = enemyChest - centerRay.origin;
             float proj = Vector3.Dot(toEnemy, centerRay.direction);
 
@@ -551,17 +572,18 @@ public class Weapon : MonoBehaviour
             Vector3 closestPointOnRay = centerRay.origin + centerRay.direction * proj;
             float perpDist = Vector3.Distance(enemyChest, closestPointOnRay);
 
-            if (perpDist <= bestPerpDist && proj < bestDistAlongRay)
-            {
-                bestPerpDist = perpDist;
-                bestDistAlongRay = proj;
-                bestEnemyOnCrosshair = e;
-            }
+            if (proj >= bestDistAlongRay) continue;
+            if (perpDist > bestPerpDist && !e.AimRayHitsBoss(centerRay, proj)) continue;
+            if ((e.isBoss || e.Flight) && !HasClearLineOfSightToEnemy(e)) continue;
+
+            bestPerpDist = Mathf.Min(bestPerpDist, perpDist);
+            bestDistAlongRay = proj;
+            bestEnemyOnCrosshair = e;
         }
 
         if (bestEnemyOnCrosshair != null)
         {
-            return bestEnemyOnCrosshair.transform.position + Vector3.up * 1.05f;
+            return bestEnemyOnCrosshair.ProjectileAimPoint(1.05f);
         }
 
         // 2. Crosshair boþluða veya zemine bakýyorsa tam o noktaya niþan al
@@ -659,12 +681,12 @@ public class Weapon : MonoBehaviour
             proj.burnDuration = 1.55f; // Çok uzun sürmez, kýsa sürede vurup biter
         }
 
-        float finalDamage = baseDamage * (ownerStats != null ? ownerStats.damageMultiplier : 1f);
+        float finalDamage = baseDamage * (ownerStats != null ? ownerStats.EffectiveDamage : 1f);
         float finalSize = baseProjectileSize * (ownerStats != null ? ownerStats.projectileSizeMultiplier : 1f);
         float speedMult = ownerStats != null ? ownerStats.projectileSpeedMultiplier : 1f;
         int bounces = ownerStats != null ? ownerStats.GetTotalRicochetBounces() : 0;
 
-        Enemy targetEnemy = (!isMeleeWeapon && currentTarget != null) ? currentTarget.GetComponentInParent<Enemy>() : null;
+        Enemy targetEnemy = isMeleeWeapon ? null : currentTarget;
 
         proj.SetOwner(ownerStats, bounces, targetEnemy);
         proj.Initialize(finalDamage, projectileSpeed, finalSize, speedMult);

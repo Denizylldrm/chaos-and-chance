@@ -46,12 +46,142 @@ public class PlayerMovement : MonoBehaviour
     public float knockdownHeightOffset = 0.22f;
     [Tooltip("Yere düþtüðünde havada kalan ayaklarý yere indiren eðim açýsý")]
     public float knockdownFootDownPitch = 12f;
-    private float currentKnockdownVerticalLift = 0f;
+    private struct ContactLimb
+    {
+        public Transform upper, joint, end, toes;
+    }
+
+    private ContactLimb leftLeg, rightLeg, leftArm, rightArm;
+    private readonly RaycastHit[] contactHits = new RaycastHit[12];
+    private bool downPoseActive;
+    private Coroutine standUp;
+    private float contactBlend;
+    private Vector3 contactHeights;
+    private AnimatorCullingMode previousDownCulling;
+    private static readonly int KnockdownState = Animator.StringToHash("Knockdown");
+    private static readonly int StandUpState = Animator.StringToHash("StandUp");
+
+    private ContactLimb GetLimb(HumanBodyBones upper, HumanBodyBones joint, HumanBodyBones end, HumanBodyBones toes = HumanBodyBones.LastBone)
+    {
+        return new ContactLimb
+        {
+            upper = animator.GetBoneTransform(upper),
+            joint = animator.GetBoneTransform(joint),
+            end = animator.GetBoneTransform(end),
+            toes = toes == HumanBodyBones.LastBone ? null : animator.GetBoneTransform(toes)
+        };
+    }
+
+    private float ContactHeight(Vector3 position, float ground, out Vector3 normal)
+    {
+        normal = Vector3.up;
+        Vector3 start = new Vector3(position.x, ground + 0.9f, position.z);
+        int count = Physics.RaycastNonAlloc(start, Vector3.down, contactHits, 1.9f, ~0, QueryTriggerInteraction.Ignore);
+        float best = float.PositiveInfinity;
+        for (int i = 0; i < count; i++)
+        {
+            var hit = contactHits[i];
+            if (hit.distance >= best || hit.normal.y < 0.55f) continue;
+            var col = hit.collider;
+            if (col.GetComponentInParent<PlayerStats>() || col.GetComponentInParent<Enemy>() ||
+                col.GetComponentInParent<Projectile>() || col.GetComponentInParent<GoldPickup>()) continue;
+            best = hit.distance;
+            normal = hit.normal;
+        }
+        return float.IsInfinity(best) ? ground : start.y - best;
+    }
+
+    // Pelvis, ankle and wrist heights above the support plane, measured on
+    // each retargeted mesh in the resting pose. Boots and gloves vary by rig.
+    private Vector3 GetContactHeights()
+    {
+        switch (stats && stats.assignedCharacterData ? stats.assignedCharacterData.name : "")
+        {
+            case "Char_Alien": return new Vector3(0.27f, 0.31f, 0.14f);
+            case "Char_Arcaeolog": return new Vector3(0.30f, 0.24f, 0.16f);
+            case "Char_Archer": return new Vector3(0.36f, 0.24f, 0.15f);
+            case "Char_Chimpanzee": return new Vector3(0.39f, 0.32f, 0.19f);
+            case "Char_Diver": return new Vector3(0.32f, 0.35f, 0.15f);
+            case "Char_Knight": return new Vector3(0.34f, 0.29f, 0.22f);
+            case "Char_Magician": return new Vector3(0.28f, 0.25f, 0.14f);
+            case "Char_MagmaMage": return new Vector3(0.29f, 0.27f, 0.17f);
+            case "Char_Soldier": return new Vector3(0.32f, 0.41f, 0.24f);
+            default: return new Vector3(0.3f, 0.25f, 0.15f);
+        }
+    }
+
+    private void SettlePose(bool down)
+    {
+        if (!danceHips || !danceHead || !leftLeg.upper || !rightLeg.upper) return;
+        var state = animator.GetCurrentAnimatorStateInfo(0);
+        if (animator.IsInTransition(0)) state = animator.GetNextAnimatorStateInfo(0);
+        float target = 0f;
+        if (down && state.shortNameHash == KnockdownState)
+            target = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.32f, 0.56f, state.normalizedTime));
+        else if (!down && state.shortNameHash == StandUpState)
+            target = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.1f, 0.4f, state.normalizedTime));
+
+        contactBlend = Mathf.MoveTowards(contactBlend, target, 8f * Time.deltaTime);
+        if (contactBlend <= 0f) return;
+
+        float baseY = controller && controller.enabled ? controller.bounds.min.y : transform.position.y;
+        float ground = ContactHeight(danceHips.position, baseY, out var normal);
+        float lift = ground + contactHeights.x - danceHips.position.y;
+        danceHips.position += Vector3.up * (lift * contactBlend);
+        Quaternion tilt = Quaternion.FromToRotation(Vector3.up, normal);
+        danceHips.rotation = Quaternion.Slerp(Quaternion.identity, tilt, contactBlend) * danceHips.rotation;
+        SettleLimb(leftLeg, ground, true);
+        SettleLimb(rightLeg, ground, true);
+        SettleLimb(leftArm, ground, false);
+        SettleLimb(rightArm, ground, false);
+    }
+
+    private void SettleLimb(ContactLimb limb, float ground, bool foot)
+    {
+        if (!limb.upper || !limb.joint || !limb.end) return;
+        Vector3 start = limb.upper.position;
+        Vector3 bend = limb.joint.position;
+        Vector3 end = limb.end.position;
+        float first = Vector3.Distance(start, bend);
+        float second = Vector3.Distance(bend, end);
+        if (first < 0.01f || second < 0.01f) return;
+
+        float floor = ContactHeight(end, ground, out var normal);
+        float clearance = foot ? contactHeights.y : contactHeights.z;
+        Vector3 target = end;
+        target.y = floor + clearance;
+        Vector3 direction = target - start;
+        float length = Mathf.Clamp(direction.magnitude, Mathf.Abs(first - second) + 0.001f, first + second - 0.001f);
+        direction.Normalize();
+        Vector3 pole = Vector3.ProjectOnPlane(bend - start, direction).normalized;
+        if (pole.sqrMagnitude < 0.01f) return;
+        float along = (first * first - second * second + length * length) / (2f * length);
+        Vector3 newJoint = start + direction * along + pole * Mathf.Sqrt(Mathf.Max(0f, first * first - along * along));
+        Quaternion upper = Quaternion.FromToRotation(bend - start, newJoint - start);
+        Quaternion lower = Quaternion.FromToRotation(end - bend, start + direction * length - newJoint);
+        Quaternion originalJoint = limb.joint.rotation;
+        Quaternion originalEnd = limb.end.rotation;
+        limb.upper.rotation = Quaternion.Slerp(Quaternion.identity, upper, contactBlend) * limb.upper.rotation;
+        limb.joint.rotation = Quaternion.Slerp(Quaternion.identity, lower, contactBlend) * originalJoint;
+        limb.end.rotation = originalEnd;
+
+        if (limb.toes)
+        {
+            Vector3 toe = limb.toes.position - limb.end.position;
+            Vector3 alongGround = Vector3.ProjectOnPlane(toe, normal);
+            if (alongGround.sqrMagnitude > 0.001f)
+                limb.end.rotation = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(toe, alongGround), contactBlend) * originalEnd;
+        }
+    }
+
+
 
     private CharacterController controller;
     private PlayerStats stats;
     private Vector3 velocity;
     private Vector3 jumpForwardMomentum;
+    private bool resyncHorizontal;
+    private bool resyncVertical;
     private int currentAirJumpsUsed = 0;
 
     private Animator animator;
@@ -123,6 +253,10 @@ public class PlayerMovement : MonoBehaviour
             {
                 danceHips = animator.GetBoneTransform(HumanBodyBones.Hips);
                 danceHead = animator.GetBoneTransform(HumanBodyBones.Head);
+                leftLeg = GetLimb(HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot, HumanBodyBones.LeftToes);
+                rightLeg = GetLimb(HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot, HumanBodyBones.RightToes);
+                leftArm = GetLimb(HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand);
+                rightArm = GetLimb(HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand);
                 leftFootBone = animator.GetBoneTransform(HumanBodyBones.LeftFoot);
                 rightFootBone = animator.GetBoneTransform(HumanBodyBones.RightFoot);
                 if (alignLeftFootWhenWalkingBackward && leftFootBone != null)
@@ -260,8 +394,19 @@ public class PlayerMovement : MonoBehaviour
 
     public void PlayKnockdownAnimation()
     {
-        if (animator == null) return;
+        if (animator == null || downPoseActive) return;
+        if (standUp != null)
+        {
+            StopCoroutine(standUp);
+            standUp = null;
+        }
+        if (stats != null) stats.isStandingUp = false;
         StopDanceEmote(returnToLocomotion: false);
+        downPoseActive = true;
+        contactHeights = GetContactHeights();
+        previousDownCulling = animator.cullingMode;
+        animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+        jumpForwardMomentum = Vector3.zero;
 
         animator.SetFloat("InputX", 0f);
         animator.SetFloat("InputY", 0f);
@@ -299,15 +444,16 @@ public class PlayerMovement : MonoBehaviour
 
     public void PlayStandUpAnimation()
     {
-        if (gameObject.activeInHierarchy)
-            StartCoroutine(StandUpRoutine());
+        if (gameObject.activeInHierarchy && standUp == null && downPoseActive)
+        {
+            downPoseActive = false;
+            standUp = StartCoroutine(StandUpRoutine());
+        }
     }
 
     private System.Collections.IEnumerator StandUpRoutine()
     {
         if (stats != null) stats.isStandingUp = true;
-        currentKnockdownVerticalLift = 0f;
-
         if (animator != null)
         {
             string[] standUpNames = { "StandUp", "Stand Up", "Standing Up", "Getting Up", "GettingUp" };
@@ -339,6 +485,9 @@ public class PlayerMovement : MonoBehaviour
         }
 
         if (stats != null) stats.isStandingUp = false;
+        if (animator) animator.cullingMode = previousDownCulling;
+        contactBlend = 0f;
+        standUp = null;
     }
 
     private void UpdateCharacterAnimatorGroundedState(bool isGroundedNow)
@@ -413,7 +562,15 @@ public class PlayerMovement : MonoBehaviour
 
     private void Update()
     {
+        if (UIManager.IsGamePausedOrModalOpen && Time.timeScale == 0f) return;
+
+        if (!controller || !controller.enabled || !controller.gameObject.activeInHierarchy)
+        {
+            velocity = jumpForwardMomentum = Vector3.zero;
+            return;
+        }
         bool isGrounded = controller.isGrounded;
+        if (stats && stats.isDead && isGrounded) return;
 
         if (isGrounded && velocity.y < 0f)
         {
@@ -431,13 +588,6 @@ public class PlayerMovement : MonoBehaviour
 
         if (stats != null && !stats.isLocalPlayer)
         {
-
-            if (stats != null && stats.IsIncapacitated)
-            {
-                velocity.y += gravity * Time.deltaTime;
-                controller.Move(new Vector3(0f, velocity.y, 0f) * Time.deltaTime);
-                return;
-            }
 
             if (NetworkManager.RemoteStates.TryGetValue(stats.playerSlotIndex, out var remoteState) && remoteState.hasReceivedData)
             {
@@ -481,11 +631,14 @@ public class PlayerMovement : MonoBehaviour
         bool jumpPressed = false;
 
         // SADECE ESC menüsü, Ayarlar veya Game Over paneli KAPALIYSA oyuncu girdilerini (WASD, Zýplama) oku!
+        if (UIManager.IsOnlinePauseMenuOpen || UIManager.IsOnlineResumeFrame)
+            resyncHorizontal = resyncVertical = true;
+
         if (!UIManager.IsGamePausedOrModalOpen)
         {
-            horizontal = Input.GetAxis("Horizontal");
-            vertical = Input.GetAxis("Vertical");
-            jumpPressed = Input.GetButtonDown("Jump");
+            horizontal = ReadMovementAxis("Horizontal", ref resyncHorizontal);
+            vertical = ReadMovementAxis("Vertical", ref resyncVertical);
+            jumpPressed = !UIManager.GameplayInputBlocked && Input.GetButtonDown("Jump");
 
             if (isDancing)
             {
@@ -523,7 +676,7 @@ public class PlayerMovement : MonoBehaviour
             }
         }
 
-        if (faceCameraDirection && cameraTransform != null)
+        if (faceCameraDirection && cameraTransform != null && !UIManager.GameplayInputBlocked)
         {
             float cameraYaw = cameraTransform.eulerAngles.y;
             Quaternion targetRotation = Quaternion.Euler(0f, cameraYaw, 0f);
@@ -556,7 +709,7 @@ public class PlayerMovement : MonoBehaviour
 
         velocity.y += gravity * Time.deltaTime;
 
-        Vector3 finalMovement = (moveDir.normalized * (inputDir.magnitude >= 0.1f ? stats.moveSpeed : 0f)) + jumpForwardMomentum + new Vector3(0f, velocity.y, 0f);
+        Vector3 finalMovement = (moveDir.normalized * (inputDir.magnitude >= 0.1f ? stats.EffectiveMoveSpeed : 0f)) + jumpForwardMomentum + new Vector3(0f, velocity.y, 0f);
         controller.Move(finalMovement * Time.deltaTime);
 
         HandleAnimationSyncedFootsteps(inputDir.magnitude, wasGroundedLastFrame, controller.isGrounded);
@@ -697,9 +850,20 @@ public class PlayerMovement : MonoBehaviour
         }
     }
 
+    private static float ReadMovementAxis(string axis, ref bool resync)
+    {
+        float value = Input.GetAxis(axis);
+        if (!resync) return value;
+
+        // Use live input until the smoothed axis catches up with changes made in the menu.
+        float raw = Input.GetAxisRaw(axis);
+        resync = !Mathf.Approximately(value, raw);
+        return raw;
+    }
+
     private void LateUpdate()
     {
-        if (faceCameraDirection && !UIManager.IsGamePausedOrModalOpen &&
+        if (faceCameraDirection && !UIManager.GameplayInputBlocked &&
             (stats == null || (stats.isLocalPlayer && !stats.IsIncapacitated)))
         {
             Transform camTr = cameraTransform != null ? cameraTransform : (Camera.main != null ? Camera.main.transform : null);
@@ -718,37 +882,14 @@ public class PlayerMovement : MonoBehaviour
         if (animator == null) return;
 
         bool isDown = stats != null && (stats.isKnockedDown || stats.isDead);
+        if (!isDown && downPoseActive && stats && !stats.isStandingUp) PlayStandUpAnimation();
 
-        if (isDown)
+        if (isDown && !downPoseActive) PlayKnockdownAnimation();
+        if (isDown || (stats && stats.isStandingUp))
         {
-            Transform hips = animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.Hips) : null;
-            if (hips != null)
-            {
-                Transform leftHand = animator.GetBoneTransform(HumanBodyBones.LeftHand);
-                Transform rightHand = animator.GetBoneTransform(HumanBodyBones.RightHand);
-
-                float groundY = transform.position.y;
-                float lowestBoneY = hips.position.y;
-                if (leftHand != null) lowestBoneY = Mathf.Min(lowestBoneY, leftHand.position.y);
-                if (rightHand != null) lowestBoneY = Mathf.Min(lowestBoneY, rightHand.position.y);
-
-                float neededLift = (groundY + 0.08f) - lowestBoneY;
-                float targetLift = Mathf.Max(knockdownHeightOffset, neededLift);
-                currentKnockdownVerticalLift = Mathf.Lerp(currentKnockdownVerticalLift, Mathf.Clamp(targetLift, 0.05f, 0.65f), 12f * Time.deltaTime);
-
-                hips.position += Vector3.up * currentKnockdownVerticalLift;
-
-                Transform leftUpperLeg = animator.GetBoneTransform(HumanBodyBones.LeftUpperLeg);
-                Transform rightUpperLeg = animator.GetBoneTransform(HumanBodyBones.RightUpperLeg);
-                if (leftUpperLeg != null)
-                    leftUpperLeg.localRotation *= Quaternion.Euler(knockdownFootDownPitch, 0f, 0f);
-                if (rightUpperLeg != null)
-                    rightUpperLeg.localRotation *= Quaternion.Euler(knockdownFootDownPitch, 0f, 0f);
-            }
+            SettlePose(isDown);
             return;
         }
-
-        currentKnockdownVerticalLift = 0f;
 
         if (animator.transform != transform)
         {
@@ -951,6 +1092,16 @@ public class PlayerMovement : MonoBehaviour
 
     private void OnDisable()
     {
+        if (standUp != null)
+        {
+            StopCoroutine(standUp);
+            standUp = null;
+            if (stats) stats.isStandingUp = false;
+        }
+        if (downPoseActive && animator)
+            animator.cullingMode = previousDownCulling;
+        downPoseActive = false;
+        contactBlend = 0f;
         StopDanceEmote(returnToLocomotion: false);
     }
 

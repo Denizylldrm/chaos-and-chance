@@ -48,14 +48,11 @@ public class EnemySpawner : MonoBehaviour
     // Kaçýncý 10 dakikalýk Boss dalgasýnda olduðumuzu takip eder (1 = 10.dk, 2 = 20.dk, 3 = 30.dk, 4 = 40.dk...)
     private int nextBossWaveToSpawn = 1;
 
-    private float cachedActualPowerFactor = 1f;
-    private float nextPowerCalcTime = 0f;
-
     [Header("Hazine Goblini (Altýn Hýrsýzý) & Kalkanlý Tank Ayarlarý")]
     [Tooltip("Kaç saniyede bir haritada kaçan Altýn Hazine Goblini doðsun? (240sn = 4 Dakika)")]
     public float treasureGoblinSpawnInterval = 240f;
     private float nextGoblinSpawnTime = 160f; // Ýlk altýn iskelet en erken 2 dk 40 sn sonra çýkar
-    [Range(0f, 1f)] public float eliteShieldedTankChance = 0.35f;
+    [Range(0f, 1f)] public float eliteShieldedTankChance = 0.25f;
 
     private void Awake()
     {
@@ -68,6 +65,21 @@ public class EnemySpawner : MonoBehaviour
         }
 
         EnsureProportionalEnemyProgressionSetup();
+        if (enemyTypes == null || enemyTypes.Length == 0) return;
+        var list = new List<SpawnableEnemy>(enemyTypes);
+        foreach (var kind in System.Enum.GetValues(typeof(FlyingEnemy.Species)))
+        {
+            var prefab = Resources.Load<GameObject>("Flying/" + kind);
+            if (!prefab) continue;
+            int tier = (int)kind + 1;
+            list.Add(new SpawnableEnemy
+            {
+                enemyPrefab = prefab,
+                spawnWeight = tier == 1 ? 22f : tier == 2 ? 12f : 9f,
+                unlockTime = tier * timePerDifficultyLevel + (tier >= 3 ? 15f : 0f)
+            });
+        }
+        enemyTypes = list.ToArray();
     }
 
     private float nextFarEnemyCheckTime = 0f;
@@ -80,12 +92,6 @@ public class EnemySpawner : MonoBehaviour
         currentDifficultyLevel = Mathf.FloorToInt(timer / timePerDifficultyLevel);
 
         if (scaleWithPlayerCount) CountAlivePlayers();
-
-        if (Time.time >= nextPowerCalcTime)
-        {
-            cachedActualPowerFactor = CalculatePlayersActualPowerFactor();
-            nextPowerCalcTime = Time.time + 0.5f;
-        }
 
         // YENÝ: Saniyede 1 kez tüm oyunculardan çok uzakta (82m+) kalmýþ düþmanlarý kontrol et ve pürüzsüzce yakýna taþý!
         if (Time.time >= nextFarEnemyCheckTime)
@@ -108,22 +114,22 @@ public class EnemySpawner : MonoBehaviour
             SpawnTreasureGoblin();
         }
 
-        int maxAllowedEnemies = (baseMaxActiveEnemies + (currentDifficultyLevel * extraMaxEnemiesPerLevel)) * alivePlayerCount;
+        int soloLimit = Mathf.Min(64, baseMaxActiveEnemies + currentDifficultyLevel * extraMaxEnemiesPerLevel);
+        int maxAllowedEnemies = Mathf.Min(120, Mathf.RoundToInt(soloLimit * (1f + (alivePlayerCount - 1) * 0.55f)));
         if (Enemy.ActiveEnemies.Count >= maxAllowedEnemies)
         {
             return;
         }
 
         float timeProgressionPace = 1f + (currentDifficultyLevel * 0.16f) + (Mathf.Pow(currentDifficultyLevel, 1.35f) * 0.04f);
-        float effectivePace = Mathf.Max(timeProgressionPace, cachedActualPowerFactor * 0.85f);
-
-        float currentSpawnInterval = baseSpawnInterval / effectivePace;
+        float currentSpawnInterval = baseSpawnInterval / timeProgressionPace;
+        if (JackpotEffects.Active(JackpotRewardType.Invasion)) currentSpawnInterval /= 1.4f;
         if (scaleWithPlayerCount && alivePlayerCount > 1)
         {
             currentSpawnInterval /= (1f + ((alivePlayerCount - 1) * 0.65f));
         }
 
-        float minIntervalLimit = timer < 45f ? 2.1f : (timer < 120f ? 1.25f : 0.45f);
+        float minIntervalLimit = timer < 45f ? 2.8f : (timer < 120f ? 1.6f : 0.6f);
         currentSpawnInterval = Mathf.Max(minIntervalLimit, currentSpawnInterval);
 
         spawnTimer += Time.deltaTime;
@@ -144,7 +150,7 @@ public class EnemySpawner : MonoBehaviour
         for (int i = 0; i < Enemy.ActiveEnemies.Count; i++)
         {
             Enemy e = Enemy.ActiveEnemies[i];
-            if (e == null || e.isBoss || e.isTreasureGoblin) continue;
+            if (e == null || e.isTreasureGoblin) continue;
 
             // Yaþayan herhangi bir oyuncuya 82 metreden yakýn mý kontrol et
             float closestPlayerSqr = float.MaxValue;
@@ -161,6 +167,12 @@ public class EnemySpawner : MonoBehaviour
                     closestPlayerSqr = dSqr;
                     anchorPlayer = pl;
                 }
+            }
+
+            if (e.isBoss)
+            {
+                if (anchorPlayer) RecoverBuriedBoss(e, anchorPlayer);
+                continue;
             }
 
             if (anchorPlayer != null && closestPlayerSqr > MAX_ALLOWED_DISTANCE_SQR)
@@ -180,7 +192,6 @@ public class EnemySpawner : MonoBehaviour
     {
         if (!Application.isPlaying) return;
         CountAlivePlayers();
-        cachedActualPowerFactor = CalculatePlayersActualPowerFactor();
         int wave = nextBossWaveToSpawn;
         nextBossWaveToSpawn++;
         TrySpawnCycleBoss(wave);
@@ -215,7 +226,8 @@ public class EnemySpawner : MonoBehaviour
         if (selectedBossPrefab == null) return;
 
         Vector3 centerPos = GetSpawnCenterPosition();
-        Vector3 spawnPos = FindSafeSpawnPosition(centerPos);
+        Vector3 spawnPos = FindSafeSpawnPosition(centerPos, true, true);
+        if (!float.IsFinite(spawnPos.y)) spawnPos = FindSafeSpawnPosition(centerPos, false, true);
 
         Enemy prefabEnemyComp = selectedBossPrefab.GetComponentInChildren<Enemy>();
         ComputeBossStatsForWave(
@@ -272,60 +284,22 @@ public class EnemySpawner : MonoBehaviour
         NetworkManager.RegisterSpawnedEnemy(bossScript, netEnemyId);
     }
 
-    // Boss'un Can, Hasar, Zýrh ve Hýzýný hem kaçýncý 10 dakika olduðuna hem de oyuncularýn gerçek gücüne göre hesaplar
+    // Boss stats depend on the selected prefab, wave, elapsed difficulty and party size.
     private void ComputeBossStatsForWave(Enemy bossPrefabScript, int bossWaveNumber, int diffLevel, out float finalHp, out float finalDmg, out float finalArmor, out float finalSpd)
     {
         float rawBaseHp = (bossPrefabScript != null && bossPrefabScript.maxHealth > 200f) ? bossPrefabScript.maxHealth : baseBossHealth;
         float rawBaseDmg = (bossPrefabScript != null && bossPrefabScript.attackDamage > 20f) ? bossPrefabScript.attackDamage : baseBossDamage;
         float rawBaseArmor = (bossPrefabScript != null && bossPrefabScript.armor > 5f) ? bossPrefabScript.armor : baseBossArmor;
 
-        // 1. Dalga (10.dk) = x1.0, 2. Dalga (20.dk) = x2.65, 3. Dalga (30.dk) = x5.2, 4. Dalga (40.dk - 1.Boss tekrar geldiðinde!) = x8.9
-        float waveCompoundMultiplier = Mathf.Pow(bossWaveNumber, 1.85f);
+        int effectiveDiff = Mathf.Max(0, diffLevel);
+        float waveMultiplier = 1f + (bossWaveNumber - 1) * 1.15f;
+        float timeMultiplier = 1f + effectiveDiff * 0.035f;
+        float partyMultiplier = scaleWithPlayerCount ? 1f + (alivePlayerCount - 1) * 0.80f : 1f;
+        finalHp = Mathf.Round(rawBaseHp * 1.3f * waveMultiplier * timeMultiplier * partyMultiplier);
 
-        // O dakikadaki beklenen oyuncu gücü ile oyuncularýn gerçek kasýlma gücünü harmanla (Boss asla kolay erimesin)
-        int effectiveDiff = Mathf.Max(diffLevel, bossWaveNumber * 16);
-        float expectedPowerAtWave = 1f + (effectiveDiff * 0.25f) + (Mathf.Pow(effectiveDiff, 1.55f) * 0.10f);
-        float playerPowerScale = Mathf.Max(expectedPowerAtWave * 0.75f, cachedActualPowerFactor * 1.15f);
-
-        // Çok oyunculuda kiþi sayýsýna göre Boss dayanýklýlýðý ölçeklenir
-        float partyMultiplier = 1f + ((Mathf.Max(1, alivePlayerCount) - 1) * 0.75f);
-
-        finalHp = Mathf.Round((rawBaseHp * 0.45f) * waveCompoundMultiplier * playerPowerScale * partyMultiplier);
-        finalHp = Mathf.Max(1800f * bossWaveNumber, finalHp);
-
-        finalDmg = Mathf.Round(rawBaseDmg * (1f + (bossWaveNumber - 1) * 0.55f + (effectiveDiff * 0.04f)));
-        finalArmor = Mathf.Round(rawBaseArmor + ((bossWaveNumber - 1) * 18f) + (effectiveDiff * 1.2f));
+        finalDmg = Mathf.Round(rawBaseDmg * (1f + (bossWaveNumber - 1) * 0.22f + effectiveDiff * 0.012f));
+        finalArmor = Mathf.Round(rawBaseArmor + (bossWaveNumber - 1) * 6f + effectiveDiff * 0.45f);
         finalSpd = Mathf.Clamp(baseBossSpeed + ((bossWaveNumber - 1) * 0.35f), 4.0f, 7.8f);
-    }
-
-    private float CalculatePlayersActualPowerFactor()
-    {
-        if (PlayerStats.ActivePlayers.Count == 0) return 1f;
-
-        float totalPower = 0f;
-        int count = 0;
-
-        for (int i = 0; i < PlayerStats.ActivePlayers.Count; i++)
-        {
-            PlayerStats p = PlayerStats.ActivePlayers[i];
-            if (p == null || p.isDead) continue;
-
-            Weapon w = p.GetComponentInChildren<Weapon>();
-            float baseCd = w != null ? w.baseFireCooldown : 2f;
-            float startPace = baseCd >= 3.5f ? 0.82f : 1.0f;
-
-            float critFactor = 1f + ((p.critChance * 0.01f) * Mathf.Max(0.5f, p.critDamageMultiplier - 1f));
-            float projFactor = 1f + (p.bonusProjectileCount * 0.42f);
-            float dmgFactor = Mathf.Max(1f, p.damageMultiplier) * critFactor;
-            float spdFactor = Mathf.Max(1f, p.attackSpeedMultiplier) + (Mathf.Max(0f, p.fireCooldownReduction) * 0.22f);
-            float bounceFactor = 1f + (p.GetTotalRicochetBounces() * 0.18f);
-
-            float combinedCombatPower = startPace * projFactor * dmgFactor * spdFactor * bounceFactor;
-            totalPower += Mathf.Clamp(combinedCombatPower, 0.8f, 15.0f);
-            count++;
-        }
-
-        return count > 0 ? (totalPower / count) : 1f;
     }
 
     private void ComputeScaledEnemyBonuses(Enemy enemyPrefabScript, int diffLevel, out float extraHp, out float extraDmg, out float extraArmor, out float extraSpd)
@@ -334,40 +308,34 @@ public class EnemySpawner : MonoBehaviour
         float baseDmg = enemyPrefabScript != null ? enemyPrefabScript.attackDamage : 15f;
 
         // Düþmanýn listedeki sýrasýna (Tier) göre ekstra kademe gücü (Sonradan açýlan düþmanlar orantýlý daha güçlü doðar)
-        int tierIndex = GetEnemyTierIndex(enemyPrefabScript);
-        float tierHpMultiplier = 1f + (tierIndex * 0.18f);
-        float tierDmgMultiplier = 1f + (tierIndex * 0.12f);
-        float tierArmorBonus = tierIndex * 2.5f;
+        int tierIndex = enemyPrefabScript && enemyPrefabScript.Flight
+            ? (int)enemyPrefabScript.Flight.Type + 1 : GetEnemyTierIndex(enemyPrefabScript);
+        float tierHpMultiplier = 1f + (tierIndex * 0.07f);
+        float tierDmgMultiplier = 1f + (tierIndex * 0.045f);
+        float tierArmorBonus = tierIndex * 1.5f;
 
         float earlyOnboardingT = Mathf.Clamp01(timer / 90f);
         float earlyHpRatio = Mathf.Lerp(0.70f, 1.0f, earlyOnboardingT);
-        float earlyDmgRatio = Mathf.Lerp(0.65f, 1.0f, earlyOnboardingT);
+        float earlyDmgRatio = Mathf.Lerp(0.55f, 1.0f, earlyOnboardingT);
         float earlySpeedOffset = Mathf.Lerp(-0.55f, 0f, earlyOnboardingT);
 
-        float expectedPowerByTime = 1f + (diffLevel * 0.30f) + (Mathf.Pow(diffLevel, 1.68f) * 0.14f);
-
-        float adaptiveMultiplier = 1f;
-        if (cachedActualPowerFactor > expectedPowerByTime)
-        {
-            adaptiveMultiplier = 1f + ((cachedActualPowerFactor - expectedPowerByTime) * 0.28f);
-        }
-
-        float targetHpMultiplier = earlyHpRatio * expectedPowerByTime * adaptiveMultiplier * tierHpMultiplier;
+        float targetHpMultiplier = earlyHpRatio * (1f + diffLevel * 0.16f) * tierHpMultiplier;
         float targetTotalHp = baseHp * targetHpMultiplier;
         extraHp = targetTotalHp - baseHp;
 
-        float targetDmgMultiplier = earlyDmgRatio * (1f + (diffLevel * 0.18f) + (Mathf.Pow(diffLevel, 1.35f) * 0.06f)) * tierDmgMultiplier;
+        float targetDmgMultiplier = earlyDmgRatio * (1f + diffLevel * 0.055f) * tierDmgMultiplier;
         float targetTotalDmg = baseDmg * targetDmgMultiplier;
         extraDmg = targetTotalDmg - baseDmg;
 
-        extraArmor = (diffLevel >= 2 ? ((diffLevel - 1) * bonusArmorPerLevel * 1.25f) : 0f) + tierArmorBonus;
-        extraSpd = earlySpeedOffset + (diffLevel * bonusSpeedPerLevel) + Mathf.Min(0.6f, tierIndex * 0.08f);
+        extraArmor = Mathf.Max(0, diffLevel - 1) * bonusArmorPerLevel * 0.55f + tierArmorBonus;
+        extraSpd = earlySpeedOffset + Mathf.Min(2.2f, diffLevel * bonusSpeedPerLevel * 0.45f) + Mathf.Min(0.6f, tierIndex * 0.08f);
     }
 
     private bool IsSpawnableElite(SpawnableEnemy et)
     {
+        if (et.enemyPrefab && et.enemyPrefab.TryGetComponent<FlyingEnemy>(out _)) return false;
         if (et.isEliteEnemy) return true;
-        if (et.unlockTime > 0f || et.spawnWeight < 50f) return true;
+        if (et.spawnWeight < 50f) return true;
         if (et.enemyPrefab != null)
         {
             Enemy e = et.enemyPrefab.GetComponentInChildren<Enemy>();
@@ -388,6 +356,18 @@ public class EnemySpawner : MonoBehaviour
         if (currentDifficultyLevel < requiredLevel) return 0f;
 
         float weight = et.spawnWeight;
+        if (et.enemyPrefab.TryGetComponent<FlyingEnemy>(out var candidate))
+        {
+            int flying = 0, same = 0;
+            foreach (var e in Enemy.ActiveEnemies)
+            {
+                if (!e || !e.Flight) continue;
+                flying++;
+                if (e.Flight.Type == candidate.Type) same++;
+            }
+            if (flying >= Mathf.Clamp(Enemy.ActiveEnemies.Count / 6, 2, 6) ||
+                same >= (candidate.Type == FlyingEnemy.Species.Bat ? 3 : 1)) return 0f;
+        }
 
         // 2. Yumuþak Giriþ (Smooth Ramp-In): Yeni açýlan düþman bir anda %100 aðýrlýkla haritayý basmasýn,
         // açýldýktan sonraki 45 saniye içinde %20'den %100 aðýrlýða pürüzsüzce yükselsin!
@@ -420,7 +400,7 @@ public class EnemySpawner : MonoBehaviour
                 return 0f;
             }
 
-            float timeEliteBoost = 1f + (currentDifficultyLevel * 0.08f);
+            float timeEliteBoost = 1f + Mathf.Min(0.8f, currentDifficultyLevel * 0.035f);
             weight *= PlayerStats.GetGlobalEliteSpawnMultiplier() * timeEliteBoost;
         }
 
@@ -472,7 +452,7 @@ public class EnemySpawner : MonoBehaviour
         Vector3 centerPos = GetSpawnCenterPosition();
         Vector3 spawnPosition = FindSafeSpawnPosition(centerPos);
 
-        GameObject spawnedEnemy = Instantiate(selectedPrefab, spawnPosition, Quaternion.identity);
+        GameObject spawnedEnemy = SpawnInstance(selectedPrefab, spawnPosition);
         Enemy enemyScript = spawnedEnemy.GetComponentInChildren<Enemy>();
 
         if (enemyScript != null)
@@ -485,7 +465,7 @@ public class EnemySpawner : MonoBehaviour
 
             bool makeShieldTank = (enemyScript.isElite && Random.value <= eliteShieldedTankChance) ||
                                   (!enemyScript.isElite && timer > 45f && Random.value <= 0.08f);
-            if (makeShieldTank)
+            if (makeShieldTank && !enemyScript.Flight)
             {
                 enemyScript.SetupAsShieldedTank();
             }
@@ -495,18 +475,28 @@ public class EnemySpawner : MonoBehaviour
         if (NetworkManager.Instance != null && NetworkManager.Instance.isNetworkActive && NetworkManager.Instance.isRoomHost)
         {
             int prefabIdx = System.Array.FindIndex(enemyTypes, x => x.enemyPrefab == selectedPrefab);
-            NetworkManager.Instance.BroadcastEnemySpawn(netId, Mathf.Max(0, prefabIdx), spawnPosition, selectedIsElite, currentDifficultyLevel);
+            NetworkManager.Instance.BroadcastEnemySpawn(netId, Mathf.Max(0, prefabIdx),
+                enemyScript.Flight ? enemyScript.transform.position : spawnPosition, selectedIsElite, currentDifficultyLevel);
         }
+    }
+
+    private static GameObject SpawnInstance(GameObject prefab, Vector3 position)
+    {
+        if (!prefab.TryGetComponent<FlyingEnemy>(out _))
+            return Instantiate(prefab, position, Quaternion.identity);
+        if (!ObjectPoolManager.Instance) new GameObject("Enemy Pool").AddComponent<ObjectPoolManager>();
+        return ObjectPoolManager.Instance.Spawn(prefab, position, Quaternion.identity);
     }
 
     public void SpawnNetworkEnemyFromHost(int netEnemyId, int prefabIndex, Vector3 spawnPos, bool isElite, int diffLevel)
     {
         if (enemyTypes == null || enemyTypes.Length == 0) return;
-        int safeIdx = Mathf.Clamp(prefabIndex, 0, enemyTypes.Length - 1);
+        if (prefabIndex < 0 || prefabIndex >= enemyTypes.Length || NetworkManager.NetworkedEnemies.ContainsKey(netEnemyId)) return;
+        int safeIdx = prefabIndex;
         GameObject prefab = enemyTypes[safeIdx].enemyPrefab;
         if (prefab == null) return;
 
-        GameObject spawnedEnemy = Instantiate(prefab, spawnPos, Quaternion.identity);
+        GameObject spawnedEnemy = SpawnInstance(prefab, spawnPos);
         Enemy enemyScript = spawnedEnemy.GetComponentInChildren<Enemy>();
         if (enemyScript != null)
         {
@@ -531,7 +521,37 @@ public class EnemySpawner : MonoBehaviour
         return new Vector3(0f, 1f, 0f);
     }
 
-    private Vector3 FindSafeSpawnPosition(Vector3 center)
+    private readonly RaycastHit[] bossFloorHits = new RaycastHit[16];
+
+    private void RecoverBuriedBoss(Enemy boss, PlayerStats player)
+    {
+        if (boss.SpecialAttack != null && boss.SpecialAttack.IsActive) return;
+        Vector3 pos = boss.transform.position;
+        if (boss.BossCannotReach(player))
+        {
+            Vector3 clear = FindSafeSpawnPosition(player.transform.position, true, true);
+            if (float.IsFinite(clear.y)) boss.RecoverFromBelowTerrain(clear);
+            return;
+        }
+        if (player.transform.position.y - pos.y <= 3f) return;
+        Vector3 rayStart = new Vector3(pos.x, 30f, pos.z);
+        int count = Physics.RaycastNonAlloc(rayStart, Vector3.down, bossFloorHits, 45f, ~0, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < count; i++)
+        {
+            var hit = bossFloorHits[i];
+            if (hit.point.y - pos.y < 3f || hit.normal.y < 0.78f) continue;
+            if (hit.collider.name != "Floor" && hit.collider.name != "SmoothSlope") continue;
+
+            // A boss stuck beneath a tile cannot climb through its underside.
+            // Use the normal spawn checks, keeping the same enemy, cooldown and network ID.
+            Vector3 safe = FindSafeSpawnPosition(player.transform.position, true, true);
+            if (Mathf.Abs(safe.y - player.transform.position.y) <= 2f)
+                boss.RecoverFromBelowTerrain(safe);
+            return;
+        }
+    }
+
+    private Vector3 FindSafeSpawnPosition(Vector3 center, bool sameElevation = false, bool boss = false)
     {
         // ArenaGenerator 10x10 (40m karo) haritasýnda dýþ daðlar +-140m'de baþlar!
         // Dað eteklerine (frontSlopeLength = 3.5m) asla deðmemesi için sýnýrý +-132m olarak kilitliyoruz.
@@ -583,6 +603,7 @@ public class EnemySpawner : MonoBehaviour
             }
 
             if (hitMountain || floorCol == null) continue;
+            if (sameElevation && Mathf.Abs(bestFloorY - center.y) > 1.8f) continue;
 
             Vector3 candidate = new Vector3(tx, bestFloorY + 0.15f, tz);
 
@@ -600,12 +621,15 @@ public class EnemySpawner : MonoBehaviour
             if (insideSafeZone) continue;
 
             // 3. Doðacaðý noktada dað yamacý, duvar, kaya veya aðaç var mý kontrol et (Yarýçap 1.25m olarak geniþletildi)
-            Collider[] overlaps = Physics.OverlapSphere(candidate + Vector3.up * 1.0f, 1.25f, ~0, QueryTriggerInteraction.Ignore);
+            Collider[] overlaps = boss
+                ? Physics.OverlapCapsule(candidate + Vector3.up * 3f, candidate + Vector3.up * 4f, 3.2f, ~0, QueryTriggerInteraction.Ignore)
+                : Physics.OverlapSphere(candidate + Vector3.up, 1.25f, ~0, QueryTriggerInteraction.Ignore);
             bool blockedByWallOrProp = false;
             for (int k = 0; k < overlaps.Length; k++)
             {
                 Collider c = overlaps[k];
                 if (c == null || c == floorCol || c.isTrigger) continue;
+                if (boss && c.GetComponentInParent<RockCliffSupportGenerator>()) continue;
                 if (c.GetComponentInParent<PlayerStats>() != null) continue;
                 if (c.GetComponentInParent<Enemy>() != null) continue;
                 if (c.GetComponentInParent<GoldPickup>() != null) continue;
@@ -622,6 +646,7 @@ public class EnemySpawner : MonoBehaviour
         }
 
         // YEDEK (FALLBACK) NOKTA: Asla harita dýþýna (+spawnRadius) taþmaz, her zaman harita merkezine (0,0) doðru güvenli alanda doðurur!
+        if (sameElevation) return Vector3.negativeInfinity;
         Vector3 dirToArenaCenter = (Vector3.zero - new Vector3(center.x, 0f, center.z)).normalized;
         if (dirToArenaCenter.sqrMagnitude < 0.01f) dirToArenaCenter = Vector3.forward;
 

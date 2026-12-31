@@ -101,11 +101,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 177de4c9b06c0c4498447e5c28020d7f, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BossAltar
-  bossPrefab: {fileID: 193309279781306584, guid: 2840e81e8df53f040a10741bcd28f313, type: 3}
+  bossPrefab: {fileID: 5647353250909200615, guid: 33884b5f1068cfe46803bdc800735680, type: 3}
   bossSpawnDistance: 6
   initialLockDuration: 300
   sharedCooldownDuration: 300
   groundHeightOffset: 0.12
+  interactionRadius: 7.5
   textForwardOffset: 2.5
   textHeightOffset: 3.5
   ringCount: 6

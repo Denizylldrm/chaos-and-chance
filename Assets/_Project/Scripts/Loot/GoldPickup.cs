@@ -238,7 +238,7 @@ public class GoldPickup : MonoBehaviour
 
             Vector3 targetPos = targetPlayerStats.transform.position + Vector3.up * 1f;
             float speedBonus = forceFlyToOwner ? 14f : 0f;
-            float pullSpeed = moveSpeed + speedBonus + (targetPlayerStats.bonusGoldMagnetRange * 0.65f);
+            float pullSpeed = moveSpeed + speedBonus + (targetPlayerStats.EffectiveMagnetBonus * 0.65f);
             transform.position = Vector3.MoveTowards(transform.position, targetPos, pullSpeed * Time.deltaTime);
 
             if (Vector3.Distance(transform.position, targetPos) <= collectDistance)
@@ -259,7 +259,7 @@ public class GoldPickup : MonoBehaviour
                 return;
             }
 
-            float effectiveRange = magnetRange + ownerPlayer.bonusGoldMagnetRange;
+            float effectiveRange = magnetRange + ownerPlayer.EffectiveMagnetBonus;
             float dist = Vector3.Distance(transform.position, ownerPlayer.transform.position);
             if (ignoreRangeLimit || dist <= effectiveRange)
             {
@@ -277,7 +277,7 @@ public class GoldPickup : MonoBehaviour
             PlayerStats player = PlayerStats.ActivePlayers[i];
             if (player == null || player.isDead) continue;
 
-            float effectiveRange = magnetRange + player.bonusGoldMagnetRange;
+            float effectiveRange = magnetRange + player.EffectiveMagnetBonus;
             float dist = Vector3.Distance(transform.position, player.transform.position);
 
             if ((ignoreRangeLimit || dist <= effectiveRange) && dist < closestDist)

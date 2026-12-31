@@ -19,7 +19,111 @@ public enum JackpotRewardType
     TeamProjectileBarrage,     // Nadir (Mor): +2 Mermi Sayısı, +%30 Boyut & -0.25s Atış Süresi
     TeamPersonalGoldJackpot,   // Nadir (Mor): +200 Kişisel Altın & +%35 Altın Kazancı Çarpanı
     ApocalypseScreenWipe,      // Efsanevi (Sarı): Haritadaki Tüm Düşmanları Yok Eder (Boss'a %40 Hasar) + %40 Elit Hasarı
-    GodModeAscensionAndRevive  // Efsanevi (Sarı): Düşenleri Diriltir + Tüm Takıma +%65 Hasar, +%40 Hız, +1 Mermi, +100 Can
+    GodModeAscensionAndRevive,
+    BattleFury, GoldRain, Adrenaline, IronSkin, LifeForce, Precision, Magnetic, Freeze, Frenzy, Giant, Weakness, Fragility, HeavySteps, Poverty, Invasion, Drought, Sluggish, Empowered
+}
+
+internal static class JackpotEffects
+{
+    internal const int Duration = 60;
+    internal const int First = (int)JackpotRewardType.BattleFury;
+    internal const int Count = (int)JackpotRewardType.Empowered - First + 1;
+    private static readonly float[] expires = new float[Count];
+    private static int activeCount;
+
+    internal sealed class Effect
+    {
+        internal readonly JackpotRewardType Type;
+        internal readonly JackpotRarity Rarity;
+        internal readonly string Modifier;
+        private readonly System.Func<Sprite> resolveIcon;
+        internal Sprite Icon => resolveIcon();
+        internal readonly string Key;
+
+        internal Effect(JackpotRewardType type, JackpotRarity rarity, string modifier, System.Func<Sprite> icon)
+        {
+            Type = type;
+            Rarity = rarity;
+            Modifier = modifier;
+            resolveIcon = icon;
+            Key = "SLOT_" + type;
+        }
+    }
+
+    internal static readonly Effect[] All =
+    {
+        new Effect(JackpotRewardType.BattleFury, JackpotRarity.Rare, "+50%", () => UIManager.GetOrCreateProceduralBuffSprite(StoreUpgradeType.DamageMultiplier)),
+        new Effect(JackpotRewardType.GoldRain, JackpotRarity.Epic, "×2", () => ChaosChanceUIThemeInstaller.Instance?.personalGoldIcon ?? UIManager.GetOrCreateProceduralBuffSprite(StoreUpgradeType.Luck)),
+        new Effect(JackpotRewardType.Adrenaline, JackpotRarity.Common, "+25%", () => UIManager.GetOrCreateProceduralBuffSprite(StoreUpgradeType.MoveSpeed)),
+        new Effect(JackpotRewardType.IronSkin, JackpotRarity.Rare, "−25%", () => UIManager.GetOrCreateProceduralBuffSprite(StoreUpgradeType.Armor)),
+        new Effect(JackpotRewardType.LifeForce, JackpotRarity.Common, "+1%/s", () => UIManager.GetOrCreateProceduralBuffSprite(StoreUpgradeType.MaxHealthAndHeal)),
+        new Effect(JackpotRewardType.Precision, JackpotRarity.Epic, "+20% / +50%", () => UIManager.GetOrCreateProceduralBuffSprite(StoreUpgradeType.CriticalDamage)),
+        new Effect(JackpotRewardType.Magnetic, JackpotRarity.Common, "+6 m", () => UIManager.GetOrCreateProceduralBuffSprite(StoreUpgradeType.GoldMagnetRange)),
+        new Effect(JackpotRewardType.Freeze, JackpotRarity.Rare, "−35%", () => UIManager.GetOrCreateProceduralBuffSprite(StoreUpgradeType.JumpForce)),
+        new Effect(JackpotRewardType.Frenzy, JackpotRarity.Common, "×2", () => UIManager.GetOrCreateProceduralBuffSprite(StoreUpgradeType.AttackSpeedMultiplier)),
+        new Effect(JackpotRewardType.Giant, JackpotRarity.Common, "+50%", () => UIManager.GetOrCreateProceduralBuffSprite(StoreUpgradeType.ProjectileSize)),
+        new Effect(JackpotRewardType.Weakness, JackpotRarity.Common, "−50%", () => JackpotMachine.GetOrCreateProceduralIconForType(JackpotRewardType.TeamDamageBoost)),
+        new Effect(JackpotRewardType.Fragility, JackpotRarity.Common, "+35%", () => ChaosChanceUIThemeInstaller.GetOrCreateKillSkullIconSprite()),
+        new Effect(JackpotRewardType.HeavySteps, JackpotRarity.Common, "−25%", () => JackpotMachine.GetOrCreateProceduralIconForType(JackpotRewardType.TeamMoveAndAirJump)),
+        new Effect(JackpotRewardType.Poverty, JackpotRarity.Common, "−50%", () => JackpotMachine.GetOrCreateProceduralIconForType(JackpotRewardType.TeamPersonalGoldJackpot)),
+        new Effect(JackpotRewardType.Invasion, JackpotRarity.Common, "+40%", () => UIManager.GetOrCreateProceduralBuffSprite(StoreUpgradeType.BonusProjectileCount)),
+        new Effect(JackpotRewardType.Drought, JackpotRarity.Common, "−50%", () => UIManager.GetOrCreateProceduralBuffSprite(StoreUpgradeType.LifeSteal)),
+        new Effect(JackpotRewardType.Sluggish, JackpotRarity.Common, "−30%", () => JackpotMachine.GetOrCreateProceduralIconForType(JackpotRewardType.TeamAttackSpeedBoost)),
+        new Effect(JackpotRewardType.Empowered, JackpotRarity.Common, "+50%", () => JackpotMachine.GetOrCreateProceduralIconForType(JackpotRewardType.TeamArmorAndLifeSteal)),
+    };
+
+    internal static bool IsCurse(JackpotRewardType type) => type >= JackpotRewardType.Frenzy;
+    internal static bool Active(JackpotRewardType type) => expires[(int)type - First] > 0f;
+    internal static float Factor(JackpotRewardType type, float factor) => Active(type) ? factor : 1f;
+    internal static float Clock => NetworkManager.Instance && NetworkManager.Instance.isNetworkActive
+        ? NetworkManager.Instance.BossClock : Time.time;
+    internal static int SecondsLeft(int index) => expires[index] == 0f ? 0 : Mathf.CeilToInt(expires[index] - Clock);
+
+    internal static void Activate(JackpotRewardType type, float start)
+    {
+        int index = (int)type - First;
+        float until = start + Duration;
+        if (until <= Clock || until <= expires[index]) return;
+        if (expires[index] == 0f)
+        {
+            activeCount++;
+            expires[index] = until;
+            if (type == JackpotRewardType.Giant || type == JackpotRewardType.Empowered)
+                UpdateEnemies();
+        }
+        else expires[index] = until;
+    }
+
+    internal static void Tick()
+    {
+        if (activeCount == 0) return;
+        float now = Clock;
+        bool updateEnemies = false;
+        for (int i = 0; i < expires.Length; i++)
+        {
+            if (expires[i] == 0f || expires[i] > now) continue;
+            expires[i] = 0f;
+            activeCount--;
+            var type = (JackpotRewardType)(First + i);
+            if (type == JackpotRewardType.Giant || type == JackpotRewardType.Empowered)
+                updateEnemies = true;
+        }
+        if (updateEnemies) UpdateEnemies();
+    }
+
+    internal static void Reset()
+    {
+        if (activeCount == 0) return;
+        System.Array.Clear(expires, 0, expires.Length);
+        activeCount = 0;
+        UpdateEnemies();
+    }
+
+    private static void UpdateEnemies()
+    {
+        foreach (Enemy enemy in Enemy.ActiveEnemies)
+            if (enemy && !enemy.IsDead) enemy.ApplyJackpotModifiers();
+    }
 }
 
 [System.Serializable]
@@ -97,7 +201,8 @@ public class JackpotMachine : MonoBehaviour
 
     private Vector3 leverInitialLocalPos;
     private Quaternion leverInitialLocalRot;
-    private Quaternion leverCalculatedDownLocalRot;
+    // Circular hub center in the Plane010.001 mesh before its import rotation and scale.
+    private static readonly Vector3 LeverHubLocal = new Vector3(-0.01407324f, 0.00431276f, 0.02494146f);
     private Vector3 leverHingeInParentSpace;
     private Vector3 leverPullAxisInParentSpace = Vector3.right;
     private float leverSignedPullAngle = 58f;
@@ -128,6 +233,7 @@ public class JackpotMachine : MonoBehaviour
     private Transform hologramRoot;
     private TextMeshPro hologramText;
     private string currentResultBanner = "";
+    private bool rewardShown;
     private float resultBannerTimer = 0f;
 
     private static readonly Dictionary<JackpotRewardType, Sprite> proceduralSymbolSprites = new Dictionary<JackpotRewardType, Sprite>();
@@ -188,6 +294,20 @@ public class JackpotMachine : MonoBehaviour
             EnsureDefaultSymbolPoolIfEmpty();
         }
 
+        if (symbolPool.Count == JackpotEffects.First)
+        {
+            foreach (var effect in JackpotEffects.All)
+            {
+                symbolPool.Add(new JackpotSymbolDefinition
+                {
+                    rewardType = effect.Type,
+                    rarity = effect.Rarity,
+                    iconSprite = effect.Icon,
+                    isTeamReward = true
+                });
+            }
+        }
+
         FindAndSetupBodyAndLever(out cachedBodyRenderer);
 
         Transform existingCanvas = transform.Find("JackpotReels_WorldCanvas");
@@ -214,7 +334,6 @@ public class JackpotMachine : MonoBehaviour
     private void FindAndSetupBodyAndLever(out MeshRenderer bodyRenderer)
     {
         bodyRenderer = null;
-        MeshRenderer leverRenderer = null;
         MeshRenderer[] renderers = GetComponentsInChildren<MeshRenderer>(true);
 
         foreach (MeshRenderer mr in renderers)
@@ -228,7 +347,6 @@ public class JackpotMachine : MonoBehaviour
             if (trName.Contains(".001") || trName.Contains("lever") || trName.Contains("handle") || trName.Contains("kol"))
             {
                 leverTransform = mr.transform;
-                leverRenderer = mr;
             }
             else if (trName.Contains("plane010") || trName.Contains("slot") || bodyRenderer == null)
             {
@@ -240,7 +358,10 @@ public class JackpotMachine : MonoBehaviour
         {
             leverInitialLocalPos = leverTransform.localPosition;
             leverInitialLocalRot = leverTransform.localRotation;
-            CalculateAutomaticDownwardLeverRotation(leverRenderer);
+            leverHingeInParentSpace = leverInitialLocalPos +
+                leverInitialLocalRot * Vector3.Scale(leverTransform.localScale, LeverHubLocal);
+            leverPullAxisInParentSpace = leverInitialLocalRot * Vector3.right;
+            leverSignedPullAngle = Mathf.Abs(leverPullAngle) * (invertLeverPullDirection ? -1f : 1f);
         }
 
         if (bodyRenderer != null)
@@ -870,7 +991,12 @@ public class JackpotMachine : MonoBehaviour
                 badgeTmp.fontStyle = FontStyles.Bold;
                 badgeTmp.alignment = TextAlignmentOptions.Center;
                 badgeTmp.color = new Color(0.12f, 0.10f, 0.08f, 1f);
-                badgeTmp.textWrappingMode = TextWrappingModes.NoWrap;
+                badgeTmp.enableAutoSizing = true;
+                badgeTmp.fontSizeMin = 7f;
+                badgeTmp.fontSizeMax = 13.5f;
+                badgeTmp.overflowMode = TextOverflowModes.Truncate;
+                LocalizationManager.EnsureFontSupportForText(badgeTmp);
+                badgeTmp.textWrappingMode = TextWrappingModes.Normal;
 
                 reelCol.slotFrames[i] = frameImg;
                 reelCol.slotImages[i] = iconImg;
@@ -913,45 +1039,6 @@ public class JackpotMachine : MonoBehaviour
         }
     }
 
-    private void CalculateAutomaticDownwardLeverRotation(MeshRenderer leverRend)
-    {
-        if (leverTransform == null) return;
-
-        Transform parentTr = leverTransform.parent != null ? leverTransform.parent : transform;
-        leverPullAxisInParentSpace = parentTr.InverseTransformDirection(transform.right).normalized;
-
-        if (leverRend != null)
-        {
-            Bounds lb = leverRend.bounds;
-            Vector3 worldHinge = new Vector3(lb.center.x, lb.min.y + (lb.size.y * 0.15f), lb.center.z);
-            leverHingeInParentSpace = parentTr.InverseTransformPoint(worldHinge);
-
-            float absAngle = Mathf.Abs(leverPullAngle);
-            Vector3 topTipWorld = new Vector3(lb.center.x, lb.max.y, lb.center.z);
-            Vector3 topTipParent = parentTr.InverseTransformPoint(topTipWorld);
-
-            Quaternion qPos = Quaternion.AngleAxis(absAngle, leverPullAxisInParentSpace);
-            Quaternion qNeg = Quaternion.AngleAxis(-absAngle, leverPullAxisInParentSpace);
-
-            Vector3 posTipWorld = parentTr.TransformPoint(leverHingeInParentSpace + qPos * (topTipParent - leverHingeInParentSpace));
-            Vector3 negTipWorld = parentTr.TransformPoint(leverHingeInParentSpace + qNeg * (topTipParent - leverHingeInParentSpace));
-
-            float scorePos = -posTipWorld.y - (posTipWorld.z * 0.5f);
-            float scoreNeg = -negTipWorld.y - (negTipWorld.z * 0.5f);
-
-            float autoSign = (scorePos >= scoreNeg) ? -absAngle : absAngle;
-            leverSignedPullAngle = invertLeverPullDirection ? -autoSign : autoSign;
-        }
-        else
-        {
-            leverHingeInParentSpace = leverInitialLocalPos;
-            float baseAngle = Mathf.Abs(leverPullAngle);
-            leverSignedPullAngle = invertLeverPullDirection ? -baseAngle : baseAngle;
-        }
-
-        leverCalculatedDownLocalRot = Quaternion.AngleAxis(leverSignedPullAngle, leverPullAxisInParentSpace) * leverInitialLocalRot;
-    }
-
     private void ApplyLeverPoseAtAngle(float pullRatio01)
     {
         if (leverTransform == null) return;
@@ -969,7 +1056,7 @@ public class JackpotMachine : MonoBehaviour
     [ContextMenu("10 Varsayılan Jackpot Ödülünü Otomatik Doldur")]
     public void EnsureDefaultSymbolPoolIfEmpty()
     {
-        if (symbolPool != null && symbolPool.Count == 10 && symbolPool[8].rewardType == JackpotRewardType.ApocalypseScreenWipe)
+        if (symbolPool != null && symbolPool.Count >= 10 && symbolPool[8].rewardType == JackpotRewardType.ApocalypseScreenWipe)
             return;
 
         symbolPool = new List<JackpotSymbolDefinition>
@@ -1061,7 +1148,7 @@ public class JackpotMachine : MonoBehaviour
     public int GetCurrentSpinCost()
     {
         if (totalSpinsUsed <= 0) return baseSpinCost;
-        float mult = Mathf.Max(1.10f, costMultiplierPerSpin);
+        float mult = Mathf.Max(1.34f, costMultiplierPerSpin);
         float raw = (baseSpinCost * Mathf.Pow(mult, totalSpinsUsed)) + (totalSpinsUsed * costIncreasePerSpin * 0.6f);
         return Mathf.RoundToInt(raw);
     }
@@ -1111,11 +1198,11 @@ public class JackpotMachine : MonoBehaviour
             wasShowingLocalPrompt = true;
             if (isSpinning)
             {
-                UIManager.SetJackpotInteractPrompt(true, 0, 0, 0, 0, 0, 0, 0, "<color=#FFE047><b>SLOTLAR DÖNÜYOR...</b></color>");
+                UIManager.SetJackpotInteractPrompt(!rewardShown, customStatus: "<color=#FFE047>" + LocalizationManager.Get("SLOT_SPIN") + "</color>");
             }
             else if (!string.IsNullOrEmpty(currentResultBanner) && resultBannerTimer > 0f)
             {
-                UIManager.SetJackpotInteractPrompt(true, 0, 0, 0, 0, 0, 0, 0, currentResultBanner);
+                UIManager.SetJackpotInteractPrompt(!rewardShown, customStatus: currentResultBanner);
             }
             else
             {
@@ -1123,8 +1210,8 @@ public class JackpotMachine : MonoBehaviour
                 int cost = GetCurrentSpinCost();
                 // Hem Singleplayer hem Multiplayer'da Ortak Kasa (sharedGold) miktarını baz al:
                 int availableGold = GameManager.Instance != null ? GameManager.Instance.sharedGold : 0;
-                float myLuck = localPlayer != null ? localPlayer.luck : 0f;
-                UIManager.SetJackpotInteractPrompt(true, cost, availableGold, cPct, rPct, ePct, lPct, myLuck);
+                float myLuck = TeamLuck(localPlayer);
+                UIManager.SetJackpotInteractPrompt(true, cost, availableGold, cPct, rPct, ePct, lPct, myLuck, cursePct: CurseChance(myLuck));
             }
         }
         else if (wasShowingLocalPrompt)
@@ -1134,9 +1221,20 @@ public class JackpotMachine : MonoBehaviour
         }
     }
 
-    private void TryStartJackpotSpin(PlayerStats spinner)
+    internal void TryStartJackpotSpin(PlayerStats spinner)
     {
         if (isSpinning || isParachuteDescending || isWaitingForSkyDrop || GameManager.Instance == null) return;
+
+        if (!spinner || spinner.IsIncapacitated) return;
+        Vector3 offset = spinner.transform.position - transform.position;
+        offset.y = 0f;
+        if (offset.sqrMagnitude > interactRange * interactRange) return;
+        var network = NetworkManager.Instance;
+        if (network && network.isNetworkActive && !network.isRoomHost)
+        {
+            network.RequestJackpot(transform.position);
+            return;
+        }
 
         int cost = GetCurrentSpinCost();
 
@@ -1144,7 +1242,8 @@ public class JackpotMachine : MonoBehaviour
         if (!GameManager.Instance.TrySpendSharedGold(cost, $"Jackpot Spin #{totalSpinsUsed + 1}"))
         {
             AudioManager.PlayUIHover();
-            currentResultBanner = $"<b><color=#FF5555>YETERSİZ ORTAK KASA ALTINI! ({GameManager.Instance.sharedGold} / {cost})</color></b>";
+            rewardShown = false;
+            currentResultBanner = $"<color=#FF8B79>{LocalizationManager.Get("SLOT_FUNDS")}  {GameManager.Instance.sharedGold} / {cost}</color>";
             resultBannerTimer = 2.0f;
             return;
         }
@@ -1155,10 +1254,12 @@ public class JackpotMachine : MonoBehaviour
         AudioManager.PlayStorePurchase();
 
         int winningSymbolIndex = PickWeightedSymbolIndex(spinner);
-        StartCoroutine(SpinJackpotRoutine(winningSymbolIndex, spinner));
+        if (network && network.isNetworkActive)
+            network.BroadcastJackpot("JPOTSTART", winningSymbolIndex, spinner.playerSlotIndex, totalSpinsUsed, transform.position);
+        StartCoroutine(SpinJackpotRoutine(winningSymbolIndex, spinner, false));
     }
 
-    public void GetLuckModifiedRarityChances(PlayerStats spinner, out float commonPct, out float rarePct, out float epicPct, out float legendaryPct)
+    private static float TeamLuck(PlayerStats spinner)
     {
         float effectiveLuck = spinner != null ? Mathf.Max(0f, spinner.luck) : 0f;
         for (int i = 0; i < PlayerStats.ActivePlayers.Count; i++)
@@ -1168,16 +1269,25 @@ public class JackpotMachine : MonoBehaviour
                 effectiveLuck = Mathf.Max(effectiveLuck, p.luck);
         }
 
+        return Mathf.Min(60f, effectiveLuck);
+    }
+
+    private static float CurseChance(float luck) => 25f - luck * 0.25f;
+
+    public void GetLuckModifiedRarityChances(PlayerStats spinner, out float commonPct, out float rarePct, out float epicPct, out float legendaryPct)
+    {
+        float effectiveLuck = TeamLuck(spinner);
         float wCommon = Mathf.Max(12f, baseRarityWeights.x - (effectiveLuck * 0.85f));
         float wRare = baseRarityWeights.y + (effectiveLuck * 0.90f);
         float wEpic = baseRarityWeights.z + (effectiveLuck * 0.75f);
-        float wLeg = baseRarityWeights.w + (effectiveLuck * 0.45f);
+        float wLeg = baseRarityWeights.w + (effectiveLuck * 0.25f);
 
         float total = wCommon + wRare + wEpic + wLeg;
-        commonPct = (wCommon / total) * 100f;
-        rarePct = (wRare / total) * 100f;
-        epicPct = (wEpic / total) * 100f;
-        legendaryPct = (wLeg / total) * 100f;
+        float beneficial = 100f - CurseChance(effectiveLuck);
+        commonPct = wCommon / total * beneficial;
+        rarePct = wRare / total * beneficial;
+        epicPct = wEpic / total * beneficial;
+        legendaryPct = wLeg / total * beneficial;
     }
 
     private int PickWeightedSymbolIndex(PlayerStats spinner)
@@ -1188,6 +1298,8 @@ public class JackpotMachine : MonoBehaviour
         GetLuckModifiedRarityChances(spinner, out float cPct, out float rPct, out float ePct, out float lPct);
 
         float roll = Random.Range(0f, 100f);
+        if (roll >= cPct + rPct + ePct + lPct)
+            return Random.Range((int)JackpotRewardType.Frenzy, symbolPool.Count);
         JackpotRarity rolledRarity;
         if (roll < lPct)
             rolledRarity = JackpotRarity.Legendary;
@@ -1201,19 +1313,23 @@ public class JackpotMachine : MonoBehaviour
         List<int> candidates = new List<int>();
         for (int i = 0; i < symbolPool.Count; i++)
         {
-            if (symbolPool[i].rarity == rolledRarity)
+            if (symbolPool[i].rarity == rolledRarity && !JackpotEffects.IsCurse(symbolPool[i].rewardType))
                 candidates.Add(i);
         }
 
         if (candidates.Count == 0)
-            return Random.Range(0, symbolPool.Count);
+            return Random.Range(0, (int)JackpotRewardType.Frenzy);
 
         return candidates[Random.Range(0, candidates.Count)];
     }
 
-    private IEnumerator SpinJackpotRoutine(int winningSymbolIdx, PlayerStats spinner)
+    private Coroutine remoteSpin;
+    private int resolvedSpin;
+
+    private IEnumerator SpinJackpotRoutine(int winningSymbolIdx, PlayerStats spinner, bool visualOnly)
     {
         isSpinning = true;
+        rewardShown = false;
          resultBannerTimer = thirdStopDuration + leverPullDownTime + 1.5f;
 
         if (leverTransform != null)
@@ -1303,6 +1419,7 @@ public class JackpotMachine : MonoBehaviour
             yield return null;
         }
 
+        if (visualOnly) yield break;
         currentResultBanner = "";
         resultBannerTimer = 0f;
         ApplyJackpotReward(wonSymbol, spinner, wonSymbol.isTeamReward);
@@ -1313,27 +1430,24 @@ public class JackpotMachine : MonoBehaviour
             else if (wonSymbol.rarity == JackpotRarity.Epic)
                 AchievementService.RecordLuckyResult();
         }
-        SpawnJackpotRaritySparks(wonSymbol.rarity);
+        if (!JackpotEffects.IsCurse(wonSymbol.rewardType)) SpawnJackpotRaritySparks(wonSymbol.rarity);
         AudioManager.PlayStorePurchase();
-        string rarityHex = GetRarityColorHex(wonSymbol.rarity);
+        string rarityHex = JackpotEffects.IsCurse(wonSymbol.rewardType) ? "#FF737D" : GetRarityColorHex(wonSymbol.rarity);
 
-        bool isGlobalReward = true;
 
         // 3. Kişisel ödülse veya yerel oyuncu çektiyse (veya takım ödülüyse) ekranda göster
         if (wonSymbol.isTeamReward || (spinner != null && spinner.isLocalPlayer))
         {
             string pName = spinner != null ? spinner.playerDisplayName : "";
-            UIManager.ShowJackpotRewardScreenBanner(wonSymbol.symbolName, wonSymbol.rarity, wonSymbol.isTeamReward, pName);
+            rewardShown = true;
+            ShowResult(wonSymbol, pName);
         }
 
         // 4. Multiplayer'da diğer oyunculara bildir (Takım ödülüyse onların ekranında da çıkar, kişisel ise sadece kıvılcım görürler)
-        if (NetworkManager.Instance != null && GameSessionManager.Instance != null && GameSessionManager.Instance.isMultiplayer)
-        {
-            int spSlot = spinner != null ? spinner.playerSlotIndex : 0;
-            NetworkManager.Instance.BroadcastJackpotResult(lockedWinningSymbolIdx, spSlot, wonSymbol.isTeamReward, transform.position);
-        }
+        if (NetworkManager.Instance && NetworkManager.Instance.isNetworkActive)
+            NetworkManager.Instance.BroadcastJackpot("JPOT", lockedWinningSymbolIdx, spinner ? spinner.playerSlotIndex : 0, totalSpinsUsed, transform.position);
 
-        currentResultBanner = $"<size=115%><b><color={rarityHex}>★ JACKPOT: {wonSymbol.symbolName} ★</color></b></size>";
+        currentResultBanner = $"<size=115%><b><color={rarityHex}>JACKPOT  {RewardText(wonSymbol)}</color></b></size>";
         resultBannerTimer = 4.5f;
 
         yield return new WaitForSeconds(0.35f);
@@ -1467,31 +1581,110 @@ public class JackpotMachine : MonoBehaviour
         }
     }
 
-    public void ApplyNetworkJackpotResultFromRemote(int winningSymbolIdx, PlayerStats spinner, bool isTeamReward)
+    internal void ReceiveJackpot(bool start, int index, PlayerStats spinner, int sequence, float time)
     {
-        EnsureDefaultSymbolPoolIfEmpty();
-        if (symbolPool == null || symbolPool.Count == 0) return;
-
-        int safeIdx = Mathf.Clamp(winningSymbolIdx, 0, symbolPool.Count - 1);
-        JackpotSymbolDefinition wonSymbol = symbolPool[safeIdx];
-
-        // Makinenin arkasındaki kıvılcım efektini tüm oyuncular görür
-        SpawnJackpotRaritySparks(wonSymbol.rarity);
-        AudioManager.PlayStorePurchase();
-
-        // Eğer takım/genel ödülse diğer oyunculara da uygula ve ekranlarında göster!
-        // Eğer sadece çeken kişiye özelse (isTeamReward == false), diğer oyuncuların ekranında yazı çıkmaz.
-        if (isTeamReward)
+        if (index < 0 || index >= symbolPool.Count || sequence <= resolvedSpin || sequence < totalSpinsUsed) return;
+        if (start)
         {
-            ApplyJackpotReward(wonSymbol, spinner, true);
-            string pName = spinner != null ? spinner.playerDisplayName : "";
-            UIManager.ShowJackpotRewardScreenBanner(wonSymbol.symbolName, wonSymbol.rarity, true, pName);
+            if (sequence == totalSpinsUsed) return;
+            totalSpinsUsed = sequence;
+            if (remoteSpin != null) StopCoroutine(remoteSpin);
+            remoteSpin = StartCoroutine(SpinJackpotRoutine(index, spinner, true));
+            return;
+        }
+
+        totalSpinsUsed = resolvedSpin = sequence;
+        if (remoteSpin != null) StopCoroutine(remoteSpin);
+        remoteSpin = null;
+        if (leverTransform) ApplyLeverPoseAtAngle(0f);
+        isSpinning = false;
+        foreach (var column in reelColumns)
+        {
+            if (column == null) continue;
+            SetCenterSlotToWinningSymbol(column, index);
+            column.currentScrollOffset = 0f;
+            UpdateReelSlotPositions(column, 0f);
+        }
+
+        var symbol = symbolPool[index];
+        if (!JackpotEffects.IsCurse(symbol.rewardType)) SpawnJackpotRaritySparks(symbol.rarity);
+        AudioManager.PlayStorePurchase();
+        if (spinner && spinner.isLocalPlayer)
+        {
+            AchievementService.RecordSlotSpin();
+            if (symbol.rarity == JackpotRarity.Legendary) AchievementService.RecordLegendarySlotHit();
+            else if (symbol.rarity == JackpotRarity.Epic) AchievementService.RecordLuckyResult();
+        }
+        if (!symbol.isTeamReward && (!spinner || !spinner.isLocalPlayer)) return;
+        if ((int)symbol.rewardType >= JackpotEffects.First) JackpotEffects.Activate(symbol.rewardType, time);
+        else ApplyJackpotReward(symbol, spinner, symbol.isTeamReward);
+        rewardShown = true;
+        ShowResult(symbol, spinner ? spinner.playerDisplayName : "");
+    }
+
+    private static void ShowResult(JackpotSymbolDefinition symbol, string player)
+    {
+        Sprite icon = symbol.iconSprite ? symbol.iconSprite : GetOrCreateProceduralIconForType(symbol.rewardType);
+        UIManager.ShowJackpotRewardScreenBanner(RewardText(symbol), symbol.rarity, symbol.isTeamReward, player, icon, JackpotEffects.IsCurse(symbol.rewardType));
+    }
+
+    private static string RewardText(JackpotSymbolDefinition symbol)
+    {
+        if ((int)symbol.rewardType >= JackpotEffects.First)
+        {
+            var effect = JackpotEffects.All[(int)symbol.rewardType - JackpotEffects.First];
+            string modifier = effect.Modifier;
+            switch (effect.Type)
+            {
+                case JackpotRewardType.Adrenaline:
+                    modifier += $" {Label("TAB_STAT_MOVE_SPEED")} / {Label("TAB_STAT_ATK_SPEED")}";
+                    break;
+                case JackpotRewardType.Precision:
+                    modifier = $"+20% {Label("TAB_STAT_CRIT_CHANCE")} / +50% {Label("SLOT_CRIT")}";
+                    break;
+                case JackpotRewardType.Drought:
+                    modifier += $" {Label("SLOT_HEAL")} / {Label("TAB_STAT_LIFESTEAL")}";
+                    break;
+            }
+            return $"{LocalizationManager.Get(effect.Key)}  {modifier}  ·  {JackpotEffects.Duration}s";
+        }
+        if (LocalizationManager.CurrentLanguage == "TR") return symbol.symbolName;
+        string Label(string key) => LocalizationManager.Get(key);
+        switch (symbol.rewardType)
+        {
+            case JackpotRewardType.TeamDamageBoost:
+                return $"+30% {Label("TAB_STAT_DMG_MULT")}  ·  {Label("SLOT_KNOCK")}";
+            case JackpotRewardType.TeamAttackSpeedBoost:
+                return $"+30% {Label("TAB_STAT_ATK_SPEED")}  ·  +1.5 {Label("TAB_STAT_MOVE_SPEED")}";
+            case JackpotRewardType.TeamMaxHealthAndHeal:
+                return $"{Label("SLOT_HEAL")}  ·  +75 {Label("TAB_STAT_MAXHP")}";
+            case JackpotRewardType.TeamArmorAndLifeSteal:
+                return $"+35 {Label("TAB_STAT_ARMOR_UNIT")}  ·  +8% {Label("TAB_STAT_LIFESTEAL")}";
+            case JackpotRewardType.TeamCritBoost:
+                return $"+20% {Label("TAB_STAT_CRIT_CHANCE")}  ·  +50% {Label("SLOT_CRIT")}";
+            case JackpotRewardType.TeamMoveAndAirJump:
+                return $"+2.2 {Label("TAB_STAT_MOVE_SPEED")}  ·  +1 {Label("SLOT_JUMP")}  ·  +2 {Label("TAB_STAT_BOUNCE_UNIT")}";
+            case JackpotRewardType.TeamProjectileBarrage:
+                return $"+2 {Label("TAB_STAT_PROJ_COUNT")}  ·  +30% {Label("SLOT_SIZE")}  ·  -0.25s {Label("SLOT_COOLDOWN")}";
+            case JackpotRewardType.TeamPersonalGoldJackpot:
+                return $"+200  ·  +35% {Label("SLOT_GOLD_GAIN")}";
+            case JackpotRewardType.ApocalypseScreenWipe:
+                return $"{Label("SLOT_WIPE")}  ·  +40% {Label("SLOT_ELITE")}";
+            case JackpotRewardType.GodModeAscensionAndRevive:
+                return $"{Label("SLOT_REVIVE")}  ·  +65% {Label("TAB_STAT_DMG_MULT")}  ·  +40% {Label("TAB_STAT_MOVE_SPEED")}\n+1 {Label("TAB_STAT_PROJ_COUNT")}  ·  +100 {Label("TAB_STAT_MAXHP")}";
+            default:
+                return symbol.symbolName;
         }
     }
 
     private void ApplyJackpotReward(JackpotSymbolDefinition symbol, PlayerStats spinner, bool isTeamReward)
     {
         if (symbol == null) return;
+        if ((int)symbol.rewardType >= JackpotEffects.First)
+        {
+            JackpotEffects.Activate(symbol.rewardType, JackpotEffects.Clock);
+            return;
+        }
 
         if (symbol.rewardType == JackpotRewardType.ApocalypseScreenWipe)
         {
@@ -1778,16 +1971,20 @@ public class JackpotMachine : MonoBehaviour
         if (symbolPool == null || symbolPool.Count == 0) return;
         JackpotSymbolDefinition sym = symbolPool[Mathf.Clamp(symbolIdx, 0, symbolPool.Count - 1)];
 
-        col.slotFrames[slotIdx].color = GetRarityFrameColor(sym.rarity);
-        col.slotBadges[slotIdx].text = !string.IsNullOrEmpty(sym.shortBadgeText) ? sym.shortBadgeText : "JACKPOT";
-
-        bool darkBg = (sym.rarity == JackpotRarity.Rare || sym.rarity == JackpotRarity.Epic);
+        bool curse = JackpotEffects.IsCurse(sym.rewardType);
+        col.slotFrames[slotIdx].color = curse ? new Color(0.54f, 0.06f, 0.14f) : GetRarityFrameColor(sym.rarity);
+        var badge = col.slotBadges[slotIdx];
+        badge.text = (int)sym.rewardType >= JackpotEffects.First
+            ? LocalizationManager.Get(JackpotEffects.All[(int)sym.rewardType - JackpotEffects.First].Key)
+            : sym.shortBadgeText;
+        bool darkBg = curse || sym.rarity == JackpotRarity.Rare || sym.rarity == JackpotRarity.Epic;
         col.slotBadges[slotIdx].color = darkBg ? Color.white : new Color(0.12f, 0.10f, 0.08f, 1f);
 
         if (sym.iconSprite != null)
         {
             col.slotImages[slotIdx].sprite = sym.iconSprite;
-            col.slotImages[slotIdx].color = Color.white;
+            col.slotImages[slotIdx].color = curse ? new Color(1f, 0.78f, 0.72f)
+                : darkBg || sym.rewardType == JackpotRewardType.GoldRain ? Color.white : new Color(0.13f, 0.12f, 0.16f);
         }
         else
         {
@@ -1867,10 +2064,10 @@ public class JackpotMachine : MonoBehaviour
             int cost = GetCurrentSpinCost();
             int shared = GameManager.Instance != null ? GameManager.Instance.sharedGold : 0;
             string col = shared >= cost ? "#FFE047" : "#FF6B6B";
-            float myLuck = lp != null ? lp.luck : 0f;
-
-            string luckLine = $"<size=56%><color=#F2E8D1>Sıradan %{cPct:0}</color> | <color=#55B8FF>Ender %{rPct:0}</color> | <color=#D46BFF>Nadir %{ePct:0}</color> | <color=#FFD700>Efsanevi %{lPct:0}</color> <color=#6BFF8E>(Şans: +{myLuck:0})</color></size>";
-            hologramText.text = $"<size=72%><color=#7CE8FF>JACKPOT SLOT MAKİNESİ</color></size>\n{luckLine}\n<b><color={col}>[E] KOLU ÇEK — {cost} Ortak Altın</color></b>";
+            float myLuck = TeamLuck(lp);
+            float curse = CurseChance(myLuck);
+            string luckLine = $"<size=56%><color=#F2E8D1>{cPct:0.##}%</color> | <color=#55B8FF>{rPct:0.##}%</color> | <color=#D46BFF>{ePct:0.##}%</color> | <color=#FFD700>{lPct:0.##}%</color> | <color=#FF737D>{LocalizationManager.Get("SLOT_CURSE")} {curse:0.##}%</color></size>";
+            hologramText.text = $"<size=72%><color=#7CE8FF>JACKPOT</color></size>  <color=#6BFF8E>{LocalizationManager.Get("SLOT_LUCK")} +{myLuck:0.#}</color>\n{luckLine}\n<b><color={col}>[E] {LocalizationManager.Get("SLOT_PULL")} — {cost} {LocalizationManager.Get("SLOT_GOLD")}</color></b>";
         }
     }
 
@@ -1906,7 +2103,7 @@ public class JackpotMachine : MonoBehaviour
         };
     }
 
-    private static Sprite GetOrCreateProceduralIconForType(JackpotRewardType type)
+    internal static Sprite GetOrCreateProceduralIconForType(JackpotRewardType type)
     {
         if (proceduralSymbolSprites.TryGetValue(type, out Sprite cached) && cached != null)
             return cached;

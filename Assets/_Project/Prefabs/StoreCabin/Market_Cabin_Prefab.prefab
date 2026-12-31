@@ -130,11 +130,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::InGameStore
   upgradeType: 13
   upgradeAmount: 0.35
-  secondaryUpgradeAmount: 0.15
+  secondaryUpgradeAmount: 0.08
   secondaryIncreasePerPurchase: 0
   projectileFlightSpeedBonus: 0.35
   critCooldownIsPenalty: 1
-  itemName: "+%35 Kritik Hasar & +0.15sn At\u0131\u015F S\xFCresi"
+  itemName: "+%35 Kritik Hasar & +0.08sn At\u0131\u015F S\xFCresi"
   itemNameKey: 
   cost: 35
   costIncreasePerPurchase: 20
@@ -3954,7 +3954,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::InGameStore
   upgradeType: 10
   upgradeAmount: 0.25
-  secondaryUpgradeAmount: 0.75
+  secondaryUpgradeAmount: 0.4
   secondaryIncreasePerPurchase: 0
   projectileFlightSpeedBonus: 0.35
   critCooldownIsPenalty: 1

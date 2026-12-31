@@ -34,12 +34,12 @@ public class ObjectPoolManager : MonoBehaviour
 
         GameObject obj = null;
 
-        while (poolDictionary[key].Count > 0 && obj == null)
+        while (poolDictionary[key].Count > 0 && (!obj || obj.activeSelf))
         {
             obj = poolDictionary[key].Dequeue();
         }
 
-        if (obj == null)
+        if (!obj || obj.activeSelf)
         {
             obj = Instantiate(prefab, position, rotation);
             PooledObject pooledTag = obj.GetComponent<PooledObject>();
@@ -62,6 +62,7 @@ public class ObjectPoolManager : MonoBehaviour
         PooledObject pooledTag = obj.GetComponent<PooledObject>();
         if (pooledTag != null && poolDictionary.ContainsKey(pooledTag.prefabKey))
         {
+            if (!obj.activeSelf) return;
             obj.SetActive(false);
             poolDictionary[pooledTag.prefabKey].Enqueue(obj);
         }

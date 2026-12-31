@@ -172,10 +172,10 @@ public class MapManager : MonoBehaviour
         bool isHoldingM = false;
 
 #if ENABLE_INPUT_SYSTEM
-        if (Keyboard.current != null && Keyboard.current.mKey.isPressed)
+        if (!UIManager.IsGamePausedOrModalOpen && Keyboard.current != null && Keyboard.current.mKey.isPressed)
             isHoldingM = true;
 #else
-        if (Input.GetKey(KeyCode.M))
+        if (!UIManager.IsGamePausedOrModalOpen && Input.GetKey(KeyCode.M))
             isHoldingM = true;
 #endif
 

@@ -104,7 +104,7 @@ public static class MetaProgressionManager
 
     public static int AwardBossKillSouls(int bossWaveNumber)
     {
-        int souls = 15 + Mathf.Max(0, bossWaveNumber - 1) * 10;
+        int souls = 15 + Mathf.Min(5, Mathf.Max(0, bossWaveNumber - 1)) * 8;
         MatchBossSoulsEarned += souls;
         AddPermanentSouls(souls);
         return souls;
@@ -116,7 +116,7 @@ public static class MetaProgressionManager
         matchEndConversionDone = true;
 
         int effectiveGoldPool = Mathf.Max(0, totalPersonalGoldEarnedInMatch) + Mathf.RoundToInt(Mathf.Max(0, sharedGoldRemaining) * 0.5f);
-        int convertedSouls = Mathf.FloorToInt(effectiveGoldPool / 120f);
+        int convertedSouls = Mathf.FloorToInt(effectiveGoldPool / 150f);
 
         if (convertedSouls > 0)
         {

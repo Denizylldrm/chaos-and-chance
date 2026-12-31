@@ -44,6 +44,7 @@ public class GameManager : MonoBehaviour
             return;
         }
 
+        JackpotEffects.Reset();
         EnsureSpawnPointsExist();
         SpawnSessionPlayers();
     }
@@ -148,6 +149,7 @@ public class GameManager : MonoBehaviour
 
     private void Update()
     {
+        JackpotEffects.Tick();
         if (isTimerRunning)
         {
             survivalTime += Time.deltaTime;
@@ -192,6 +194,11 @@ public class GameManager : MonoBehaviour
             achievementRunSeconds += seconds;
             AchievementService.RecordPlaytime(seconds, achievementRunSeconds);
         }
+    }
+
+    private void OnDestroy()
+    {
+        if (Instance == this) JackpotEffects.Reset();
     }
 
     private void OnDisable() => AchievementService.FlushPlaytime();
